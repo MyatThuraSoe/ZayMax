@@ -7,6 +7,7 @@ import 'connection/open_connection.dart';
 import 'tables/identity_tables.dart';
 import 'tables/inventory_tables.dart';
 import 'tables/product_tables.dart';
+import 'tables/sales_tables.dart';
 
 part 'app_database.g.dart';
 
@@ -34,6 +35,11 @@ part 'app_database.g.dart';
     StockAdjustmentItems,
     StockTransfers,
     StockTransferItems,
+    Customers,
+    Sales,
+    SaleItems,
+    SalePayments,
+    SaleDiscounts,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -74,6 +80,13 @@ class AppDatabase extends _$AppDatabase {
             await migrator.createTable(stockAdjustmentItems);
             await migrator.createTable(stockTransfers);
             await migrator.createTable(stockTransferItems);
+          }
+          if (from < 5) {
+            await migrator.createTable(customers);
+            await migrator.createTable(sales);
+            await migrator.createTable(saleItems);
+            await migrator.createTable(salePayments);
+            await migrator.createTable(saleDiscounts);
           }
         },
         beforeOpen: (details) async {
