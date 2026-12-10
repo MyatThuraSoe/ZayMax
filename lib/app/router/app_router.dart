@@ -7,11 +7,20 @@ import '../../core/permissions/permissions.dart';
 import '../../features/authentication/presentation/pages/auth_pages.dart';
 import '../../features/authentication/presentation/providers/auth_providers.dart';
 import '../../features/branches/presentation/pages/branches_page.dart';
+import '../../features/customers/presentation/pages/customer_detail_page.dart';
+import '../../features/customers/presentation/pages/customer_editor_page.dart';
+import '../../features/customers/presentation/pages/customers_page.dart';
 import '../../features/dashboard/presentation/pages/dashboard_page.dart';
+import '../../features/delivery/presentation/pages/create_delivery_page.dart';
+import '../../features/delivery/presentation/pages/deliveries_page.dart';
+import '../../features/delivery/presentation/pages/delivery_detail_page.dart';
 import '../../features/inventory/presentation/pages/inventory_page.dart';
 import '../../features/inventory/presentation/pages/stock_adjustment_page.dart';
 import '../../features/inventory/presentation/pages/stock_movements_page.dart';
 import '../../features/inventory/presentation/pages/stock_transfer_page.dart';
+import '../../features/orders/presentation/pages/create_order_page.dart';
+import '../../features/orders/presentation/pages/order_detail_page.dart';
+import '../../features/orders/presentation/pages/orders_page.dart';
 import '../../features/products/presentation/pages/lookups_page.dart';
 import '../../features/products/presentation/pages/product_editor_page.dart';
 import '../../features/products/presentation/pages/products_page.dart';
@@ -76,6 +85,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               !session.can(ZxPermission.refundTransactions.code)) {
             return '/dashboard';
           }
+          if (location.startsWith('/customers')) {
+            final mutation =
+                location == '/customers/new' || location.endsWith('/edit');
+            if (!session.can(ZxPermission.viewCustomers.code) ||
+                (mutation &&
+                    !session.can(ZxPermission.manageCustomers.code))) {
+              return '/dashboard';
+            }
+          }
+          if (location.startsWith('/orders') &&
+              !session.can(ZxPermission.manageOrders.code)) {
+            return '/dashboard';
+          }
+          if (location.startsWith('/deliveries') &&
+              !session.can(ZxPermission.manageDeliveries.code)) {
+            return '/dashboard';
+          }
           if (location.startsWith('/settings/branches') &&
               !session.can(ZxPermission.manageBranches.code)) {
             return '/dashboard';
@@ -116,6 +142,68 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     path: 'return',
                     builder: (_, state) => SaleReturnPage(
                       saleId: state.pathParameters['saleId']!,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/orders',
+            builder: (_, __) => const OrdersPage(),
+            routes: [
+              GoRoute(
+                path: 'new',
+                builder: (_, __) => const CreateOrderPage(),
+              ),
+              GoRoute(
+                path: ':orderId',
+                builder: (_, state) => OrderDetailPage(
+                  orderId: state.pathParameters['orderId']!,
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/deliveries',
+            builder: (_, __) => const DeliveriesPage(),
+            routes: [
+              GoRoute(
+                path: 'new',
+                redirect: (_, state) =>
+                    state.uri.queryParameters['orderId'] == null
+                        ? '/deliveries'
+                        : null,
+                builder: (_, state) => CreateDeliveryPage(
+                  orderId: state.uri.queryParameters['orderId']!,
+                ),
+              ),
+              GoRoute(
+                path: ':deliveryId',
+                builder: (_, state) => DeliveryDetailPage(
+                  deliveryId: state.pathParameters['deliveryId']!,
+                ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/customers',
+            builder: (_, __) => const CustomersPage(),
+            routes: [
+              GoRoute(
+                path: 'new',
+                builder: (_, __) => const CustomerEditorPage(),
+              ),
+              GoRoute(
+                path: ':customerId',
+                builder: (_, state) => CustomerDetailPage(
+                  customerId: state.pathParameters['customerId']!,
+                ),
+                routes: [
+                  GoRoute(
+                    path: 'edit',
+                    builder: (_, state) => CustomerEditorPage(
+                      customerId: state.pathParameters['customerId'],
                     ),
                   ),
                 ],
