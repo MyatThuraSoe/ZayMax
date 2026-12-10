@@ -4,6 +4,7 @@ import '../../app/config/app_config.dart';
 import '../logging/app_logger.dart';
 import '../permissions/permissions.dart';
 import 'connection/open_connection.dart';
+import 'tables/finance_tables.dart';
 import 'tables/identity_tables.dart';
 import 'tables/inventory_tables.dart';
 import 'tables/order_tables.dart';
@@ -57,6 +58,9 @@ part 'app_database.g.dart';
     OrderItems,
     Deliveries,
     DeliveryItems,
+    ExpenseCategories,
+    Expenses,
+    FinancialTransactions,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -125,6 +129,12 @@ class AppDatabase extends _$AppDatabase {
             await migrator.createTable(deliveryItems);
             await applyPhase6PermissionBackfill();
           }
+          if (from < 9) {
+            await migrator.createTable(expenseCategories);
+            await migrator.createTable(expenses);
+            await migrator.createTable(financialTransactions);
+            await applyPhase7PermissionBackfill();
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -155,6 +165,21 @@ class AppDatabase extends _$AppDatabase {
       );
     }
     await _backfillRolePermissions(DefaultRoles.backfillV8);
+  }
+
+  Future<void> applyPhase7PermissionBackfill() async {
+    for (final permission in [
+      ZxPermission.manageExpenses,
+      ZxPermission.viewAccounting,
+    ]) {
+      await into(permissions).insertOnConflictUpdate(
+        PermissionsCompanion.insert(
+          code: permission.code,
+          description: permission.label,
+        ),
+      );
+    }
+    await _backfillRolePermissions(DefaultRoles.backfillV9);
   }
 
   Future<void> _backfillRolePermissions(
