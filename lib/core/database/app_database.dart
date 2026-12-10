@@ -111,34 +111,7 @@ class AppDatabase extends _$AppDatabase {
             await migrator.createTable(refunds);
           }
           if (from < 7) {
-            // New installs are seeded from DefaultRoles. Existing businesses
-            // need the new read-only inventory permission attached to their
-            // existing system roles without changing any custom role.
-            await into(permissions).insertOnConflictUpdate(
-              PermissionsCompanion.insert(
-                code: ZxPermission.viewInventory.code,
-                description: ZxPermission.viewInventory.label,
-              ),
-            );
-            for (final entry in DefaultRoles.backfillV7.entries) {
-              final existingRoles = await (select(roles)
-                    ..where(
-                      (role) =>
-                          role.name.equals(entry.key) &
-                          role.isSystem.equals(true),
-                    ))
-                  .get();
-              for (final role in existingRoles) {
-                for (final permission in entry.value) {
-                  await into(rolePermissions).insertOnConflictUpdate(
-                    RolePermissionsCompanion.insert(
-                      roleId: role.id,
-                      permissionCode: permission.code,
-                    ),
-                  );
-                }
-              }
-            }
+            await applyViewInventoryBackfill();
           }
         },
         beforeOpen: (details) async {
@@ -146,6 +119,39 @@ class AppDatabase extends _$AppDatabase {
           await _seedPermissionCatalog();
         },
       );
+
+  /// Grants `view_inventory` to the system roles that should already have it.
+  ///
+  /// New installs get it from [DefaultRoles] when the business is created.
+  /// Businesses created before v7 have roles without the permission, so this
+  /// adds the missing role_permissions rows. Custom roles are never touched,
+  /// and existing rows are left as they are, so running it twice is safe.
+  Future<void> applyViewInventoryBackfill() async {
+    await into(permissions).insertOnConflictUpdate(
+      PermissionsCompanion.insert(
+        code: ZxPermission.viewInventory.code,
+        description: ZxPermission.viewInventory.label,
+      ),
+    );
+    for (final entry in DefaultRoles.backfillV7.entries) {
+      final existingRoles = await (select(roles)
+            ..where(
+              (role) =>
+                  role.name.equals(entry.key) & role.isSystem.equals(true),
+            ))
+          .get();
+      for (final role in existingRoles) {
+        for (final permission in entry.value) {
+          await into(rolePermissions).insertOnConflictUpdate(
+            RolePermissionsCompanion.insert(
+              roleId: role.id,
+              permissionCode: permission.code,
+            ),
+          );
+        }
+      }
+    }
+  }
 
   Future<void> _seedPermissionCatalog() async {
     await batch((batch) {
