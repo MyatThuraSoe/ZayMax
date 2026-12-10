@@ -13,6 +13,8 @@ enum ZxPermission {
   managePurchases('manage_purchases', 'Manage purchases'),
   viewCustomers('view_customers', 'View customers'),
   manageCustomers('manage_customers', 'Manage customers'),
+  manageOrders('manage_orders', 'Manage orders'),
+  manageDeliveries('manage_deliveries', 'Manage deliveries'),
   viewReports('view_reports', 'View reports'),
   manageEmployees('manage_employees', 'Manage employees'),
   manageRoles('manage_roles', 'Manage roles'),
@@ -55,6 +57,8 @@ abstract final class DefaultRoles {
       ZxPermission.managePurchases,
       ZxPermission.viewCustomers,
       ZxPermission.manageCustomers,
+      ZxPermission.manageOrders,
+      ZxPermission.manageDeliveries,
       ZxPermission.viewReports,
       ZxPermission.manageEmployees,
     },
@@ -79,6 +83,8 @@ abstract final class DefaultRoles {
       ZxPermission.viewInventory,
       ZxPermission.viewCustomers,
       ZxPermission.manageCustomers,
+      ZxPermission.manageOrders,
+      ZxPermission.manageDeliveries,
     },
     accountant: {
       ZxPermission.viewProducts,
@@ -90,12 +96,20 @@ abstract final class DefaultRoles {
     },
   };
 
-  /// Permissions that must exist on an existing role after the v7 upgrade,
-  /// keyed by role name. Used by the migration to back-fill role_permissions
-  /// rows for businesses created before view_inventory existed.
   static Map<String, Set<ZxPermission>> get backfillV7 => {
         for (final entry in permissions.entries)
           if (entry.key != owner && entry.value.contains(ZxPermission.viewInventory))
             entry.key: {ZxPermission.viewInventory},
       };
+
+  static const Map<String, Set<ZxPermission>> backfillV8 = {
+    branchManager: {
+      ZxPermission.manageOrders,
+      ZxPermission.manageDeliveries,
+    },
+    salesStaff: {
+      ZxPermission.manageOrders,
+      ZxPermission.manageDeliveries,
+    },
+  };
 }
