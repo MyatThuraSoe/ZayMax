@@ -28,6 +28,13 @@ class _OrderPermissionException implements Exception {
 /// Completing an order keeps the allocation, so the stock movement history
 /// shows `order_allocated` at confirmation and nothing further on completion.
 ///
+/// Completing an order also converts it into a sale (`sales`, `sale_items`,
+/// `sale_payments`, `sale_discounts`) in the same transaction. The sale is the
+/// single revenue source of truth: the dashboard and reports only read sales,
+/// so an order counts as revenue exactly once, when it is completed. The sale
+/// uses `order:<id>` as its idempotency key so a retried completion can never
+/// create a second sale.
+///
 /// Customer ledger (customer_transactions, positive = customer owes):
 /// * confirm             -> `order_charge`    +total
 /// * cancel after confirm -> `order_cancelled` -total
@@ -419,6 +426,20 @@ class OrderRepositoryImpl implements OrderRepository {
             );
           }
         }
+        if (status == OrderStatus.completed) {
+          if (order.amountPaidMinor < order.totalMinor) {
+            throw const _OrderRuleException(
+              'Record the remaining payment before completing the order.',
+            );
+          }
+          await _recordSaleForOrder(
+            order: order,
+            items: items,
+            userId: userId,
+            deviceId: deviceId,
+            now: now,
+          );
+        }
         await (_database.update(_database.orders)
               ..where((row) => row.id.equals(orderId)))
             .write(
@@ -467,6 +488,9 @@ class OrderRepositoryImpl implements OrderRepository {
         if (order.status == OrderStatus.cancelled.code) {
           throw const _OrderRuleException('Cancelled orders cannot be paid.');
         }
+        if (order.status == OrderStatus.completed.code) {
+          throw const _OrderRuleException('Completed orders are already paid.');
+        }
         final paid = order.amountPaidMinor + amountMinor;
         if (paid > order.totalMinor) {
           throw const _OrderRuleException('Payment exceeds the order balance.');
@@ -504,6 +528,124 @@ class OrderRepositoryImpl implements OrderRepository {
       AppLogger.error('Order payment failed', error: error, stackTrace: stack);
       return const FailureResult(DatabaseFailure('Could not record the payment.'));
     }
+  }
+
+  /// Writes the sale that represents a completed order. Must run inside the
+  /// completion transaction. Idempotent on `order:<orderId>`.
+  ///
+  /// The delivery fee is treated as part of the sale total (it is money the
+  /// customer paid), while the order discount is recorded as a fixed sale
+  /// discount so profit reports see the same figures as the order.
+  Future<void> _recordSaleForOrder({
+    required OrderRow order,
+    required List<OrderItemRow> items,
+    required String userId,
+    required String deviceId,
+    required DateTime now,
+  }) async {
+    final saleKey = 'order:${order.id}';
+    final existing = await (_database.select(_database.sales)
+          ..where((row) => row.idempotencyKey.equals(saleKey)))
+        .getSingleOrNull();
+    if (existing != null) return;
+
+    final saleId = _uuid.v4();
+    final receiptNumber = _documentNumber('RCP', now, saleId);
+    // The order subtotal plus delivery fee is what the customer was billed
+    // before the discount; the sale total matches the order total exactly.
+    final subtotal = order.subtotalMinor + order.deliveryFeeMinor;
+
+    await _database.into(_database.sales).insert(
+          SalesCompanion.insert(
+            id: saleId,
+            organizationId: order.organizationId,
+            branchId: order.branchId,
+            receiptNumber: receiptNumber,
+            customerId: Value(order.customerId),
+            status: const Value('completed'),
+            currencyCode: Value(order.currencyCode),
+            subtotalMinor: subtotal,
+            discountMinor: Value(order.discountMinor),
+            totalMinor: order.totalMinor,
+            amountPaidMinor: order.amountPaidMinor,
+            changeMinor: const Value(0),
+            note: Value('Order ${order.orderNumber} (${order.source})'),
+            idempotencyKey: saleKey,
+            createdBy: userId,
+            deviceId: Value(deviceId),
+            completedAt: Value(now),
+            createdAt: Value(now),
+            updatedAt: Value(now),
+          ),
+        );
+
+    for (final item in items) {
+      final variant = await (_database.select(_database.productVariants)
+            ..where((row) => row.id.equals(item.productVariantId)))
+          .getSingleOrNull();
+      await _database.into(_database.saleItems).insert(
+            SaleItemsCompanion.insert(
+              id: _uuid.v4(),
+              saleId: saleId,
+              productVariantId: item.productVariantId,
+              productName: item.productName,
+              variantName: Value(item.variantName),
+              sku: item.sku,
+              quantity: item.quantity,
+              unitPriceMinor: item.unitPriceMinor,
+              unitCostMinor: variant?.costPriceMinor ?? 0,
+              lineTotalMinor: item.lineTotalMinor,
+            ),
+          );
+    }
+
+    if (order.deliveryFeeMinor > 0) {
+      // Delivery fee as a non-stock sale line so the receipt and reports
+      // account for every unit of money the customer paid.
+      await _database.into(_database.saleItems).insert(
+            SaleItemsCompanion.insert(
+              id: _uuid.v4(),
+              saleId: saleId,
+              productVariantId: items.first.productVariantId,
+              productName: 'Delivery fee',
+              variantName: const Value(null),
+              sku: 'DELIVERY',
+              quantity: 0,
+              unitPriceMinor: order.deliveryFeeMinor,
+              unitCostMinor: 0,
+              lineTotalMinor: order.deliveryFeeMinor,
+            ),
+          );
+    }
+
+    if (order.discountMinor > 0) {
+      await _database.into(_database.saleDiscounts).insert(
+            SaleDiscountsCompanion.insert(
+              id: _uuid.v4(),
+              saleId: saleId,
+              discountType: 'fixed',
+              value: order.discountMinor,
+              amountMinor: order.discountMinor,
+              reason: Value('Order ${order.orderNumber} discount'),
+              authorizedBy: userId,
+              createdAt: Value(now),
+            ),
+          );
+    }
+
+    await _database.into(_database.salePayments).insert(
+          SalePaymentsCompanion.insert(
+            id: _uuid.v4(),
+            saleId: saleId,
+            paymentMethod: const Value('cash'),
+            amountMinor: order.amountPaidMinor,
+            tenderedMinor: order.amountPaidMinor,
+            changeMinor: const Value(0),
+            reference: Value(order.orderNumber),
+            paidAt: Value(now),
+            createdBy: userId,
+          ),
+        );
   }
 
   /// Appends a ledger entry. The running balance is computed from the sum of
