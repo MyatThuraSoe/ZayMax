@@ -7,5 +7,5 @@ class AppConfig {
   static const String organization = 'com.megacode';
   static const String appId = 'com.megacode.zaymax';
   static const String databaseName = 'zaymax.sqlite';
-  static const int databaseSchemaVersion = 6;
+  static const int databaseSchemaVersion = 7;
 }
