@@ -110,6 +110,36 @@ class AppDatabase extends _$AppDatabase {
             await migrator.createTable(saleReturnItems);
             await migrator.createTable(refunds);
           }
+          if (from < 7) {
+            // New installs are seeded from DefaultRoles. Existing businesses
+            // need the new read-only inventory permission attached to their
+            // existing system roles without changing any custom role.
+            await into(permissions).insertOnConflictUpdate(
+              PermissionsCompanion.insert(
+                code: ZxPermission.viewInventory.code,
+                description: ZxPermission.viewInventory.label,
+              ),
+            );
+            for (final entry in DefaultRoles.backfillV7.entries) {
+              final existingRoles = await (select(roles)
+                    ..where(
+                      (role) =>
+                          role.name.equals(entry.key) &
+                          role.isSystem.equals(true),
+                    ))
+                  .get();
+              for (final role in existingRoles) {
+                for (final permission in entry.value) {
+                  await into(rolePermissions).insertOnConflictUpdate(
+                    RolePermissionsCompanion.insert(
+                      roleId: role.id,
+                      permissionCode: permission.code,
+                    ),
+                  );
+                }
+              }
+            }
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
