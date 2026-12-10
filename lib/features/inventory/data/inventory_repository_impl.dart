@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/permissions/branch_access.dart';
 import '../../../core/utils/result.dart';
 import '../domain/entities/inventory_entities.dart';
 import '../domain/repositories/inventory_repository.dart';
@@ -14,6 +15,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
 
   final AppDatabase _database;
   final Uuid _uuid = const Uuid();
+
+  BranchAccess get _branchAccess => BranchAccess(_database);
 
   @override
   Stream<List<InventoryItem>> watchInventory({
@@ -122,9 +125,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
       select.where(_database.stockMovements.branchId.equals(branchId));
     }
     if (variantId != null) {
-      select.where(
-        _database.stockMovements.productVariantId.equals(variantId),
-      );
+      select.where(_database.stockMovements.productVariantId.equals(variantId));
     }
     if (type != null) {
       select.where(_database.stockMovements.movementType.equals(type.code));
@@ -208,10 +209,13 @@ class InventoryRepositoryImpl implements InventoryRepository {
       final adjustmentId = _uuid.v4();
 
       await _database.transaction(() async {
-        final current = await _currentQuantity(
-          draft.branchId,
-          draft.variantId,
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: draft.branchId,
+          action: 'adjust stock in this branch',
         );
+        final current = await _currentQuantity(draft.branchId, draft.variantId);
         final delta = StockRules.adjustmentDelta(
           currentQuantity: current,
           countedQuantity: draft.countedQuantity,
@@ -260,16 +264,14 @@ class InventoryRepositoryImpl implements InventoryRepository {
         );
       });
       return Success(adjustmentId);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
     } on _InventoryRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } on ArgumentError catch (error) {
       return FailureResult(ValidationFailure(error.message.toString()));
     } catch (error, stack) {
-      AppLogger.error(
-        'Stock adjustment failed',
-        error: error,
-        stackTrace: stack,
-      );
+      AppLogger.error('Stock adjustment failed', error: error, stackTrace: stack);
       return const FailureResult(
         DatabaseFailure('Could not save the stock adjustment.'),
       );
@@ -316,6 +318,18 @@ class InventoryRepositoryImpl implements InventoryRepository {
       final transferId = _uuid.v4();
 
       await _database.transaction(() async {
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: draft.sourceBranchId,
+          action: 'transfer stock from this branch',
+        );
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: draft.destinationBranchId,
+          action: 'transfer stock to this branch',
+        );
         await _database.into(_database.stockTransfers).insert(
               StockTransfersCompanion.insert(
                 id: transferId,
@@ -330,10 +344,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
 
         for (final line in draft.lines) {
           StockRules.validateTransferQuantity(line.quantity);
-          final sourceQuantity = await _currentQuantity(
-            draft.sourceBranchId,
-            line.variantId,
-          );
+          final sourceQuantity =
+              await _currentQuantity(draft.sourceBranchId, line.variantId);
           if (sourceQuantity < line.quantity) {
             throw _InventoryRuleException(
               'Insufficient stock for variant ${line.variantId}. '
@@ -378,6 +390,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
         }
       });
       return Success(transferId);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
     } on _InventoryRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } on ArgumentError catch (error) {
@@ -405,9 +419,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
     String? note,
   }) async {
     final duplicate = await (_database.select(_database.stockMovements)
-          ..where(
-            (movement) => movement.idempotencyKey.equals(idempotencyKey),
-          ))
+          ..where((movement) => movement.idempotencyKey.equals(idempotencyKey)))
         .getSingleOrNull();
     if (duplicate != null) return;
 

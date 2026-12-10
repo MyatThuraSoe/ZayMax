@@ -7,6 +7,8 @@ import 'connection/open_connection.dart';
 import 'tables/identity_tables.dart';
 import 'tables/inventory_tables.dart';
 import 'tables/product_tables.dart';
+import 'tables/purchase_tables.dart';
+import 'tables/return_tables.dart';
 import 'tables/sales_tables.dart';
 
 part 'app_database.g.dart';
@@ -40,6 +42,15 @@ part 'app_database.g.dart';
     SaleItems,
     SalePayments,
     SaleDiscounts,
+    Suppliers,
+    Purchases,
+    PurchaseItems,
+    PurchasePayments,
+    SupplierReturns,
+    SupplierReturnItems,
+    SaleReturns,
+    SaleReturnItems,
+    Refunds,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -88,12 +99,59 @@ class AppDatabase extends _$AppDatabase {
             await migrator.createTable(salePayments);
             await migrator.createTable(saleDiscounts);
           }
+          if (from < 6) {
+            await migrator.createTable(suppliers);
+            await migrator.createTable(purchases);
+            await migrator.createTable(purchaseItems);
+            await migrator.createTable(purchasePayments);
+            await migrator.createTable(supplierReturns);
+            await migrator.createTable(supplierReturnItems);
+            await migrator.createTable(saleReturns);
+            await migrator.createTable(saleReturnItems);
+            await migrator.createTable(refunds);
+          }
+          if (from < 7) {
+            await applyViewInventoryBackfill();
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
           await _seedPermissionCatalog();
         },
       );
+
+  /// Grants `view_inventory` to the system roles that should already have it.
+  ///
+  /// New installs get it from [DefaultRoles] when the business is created.
+  /// Businesses created before v7 have roles without the permission, so this
+  /// adds the missing role_permissions rows. Custom roles are never touched,
+  /// and existing rows are left as they are, so running it twice is safe.
+  Future<void> applyViewInventoryBackfill() async {
+    await into(permissions).insertOnConflictUpdate(
+      PermissionsCompanion.insert(
+        code: ZxPermission.viewInventory.code,
+        description: ZxPermission.viewInventory.label,
+      ),
+    );
+    for (final entry in DefaultRoles.backfillV7.entries) {
+      final existingRoles = await (select(roles)
+            ..where(
+              (role) =>
+                  role.name.equals(entry.key) & role.isSystem.equals(true),
+            ))
+          .get();
+      for (final role in existingRoles) {
+        for (final permission in entry.value) {
+          await into(rolePermissions).insertOnConflictUpdate(
+            RolePermissionsCompanion.insert(
+              roleId: role.id,
+              permissionCode: permission.code,
+            ),
+          );
+        }
+      }
+    }
+  }
 
   Future<void> _seedPermissionCatalog() async {
     await batch((batch) {

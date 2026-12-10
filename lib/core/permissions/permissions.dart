@@ -6,6 +6,7 @@ enum ZxPermission {
   processSales('process_sales', 'Process sales'),
   applyDiscounts('apply_discounts', 'Apply discounts'),
   refundTransactions('refund_transactions', 'Refund transactions'),
+  viewInventory('view_inventory', 'View inventory'),
   manageInventory('manage_inventory', 'Manage inventory'),
   viewCostPrices('view_cost_prices', 'View cost prices'),
   viewProfitReports('view_profit_reports', 'View profit reports'),
@@ -21,6 +22,13 @@ enum ZxPermission {
   const ZxPermission(this.code, this.label);
   final String code;
   final String label;
+
+  static ZxPermission? fromCode(String code) {
+    for (final permission in ZxPermission.values) {
+      if (permission.code == code) return permission;
+    }
+    return null;
+  }
 }
 
 abstract final class DefaultRoles {
@@ -40,6 +48,7 @@ abstract final class DefaultRoles {
       ZxPermission.processSales,
       ZxPermission.applyDiscounts,
       ZxPermission.refundTransactions,
+      ZxPermission.viewInventory,
       ZxPermission.manageInventory,
       ZxPermission.viewCostPrices,
       ZxPermission.viewProfitReports,
@@ -52,12 +61,14 @@ abstract final class DefaultRoles {
     cashier: {
       ZxPermission.viewProducts,
       ZxPermission.processSales,
+      ZxPermission.viewInventory,
       ZxPermission.viewCustomers,
     },
     inventoryStaff: {
       ZxPermission.viewProducts,
       ZxPermission.createProducts,
       ZxPermission.editProducts,
+      ZxPermission.viewInventory,
       ZxPermission.manageInventory,
       ZxPermission.viewCostPrices,
     },
@@ -65,15 +76,26 @@ abstract final class DefaultRoles {
       ZxPermission.viewProducts,
       ZxPermission.processSales,
       ZxPermission.applyDiscounts,
+      ZxPermission.viewInventory,
       ZxPermission.viewCustomers,
       ZxPermission.manageCustomers,
     },
     accountant: {
       ZxPermission.viewProducts,
+      ZxPermission.viewInventory,
       ZxPermission.viewCostPrices,
       ZxPermission.viewProfitReports,
       ZxPermission.managePurchases,
       ZxPermission.viewReports,
     },
   };
+
+  /// Permissions that must exist on an existing role after the v7 upgrade,
+  /// keyed by role name. Used by the migration to back-fill role_permissions
+  /// rows for businesses created before view_inventory existed.
+  static Map<String, Set<ZxPermission>> get backfillV7 => {
+        for (final entry in permissions.entries)
+          if (entry.key != owner && entry.value.contains(ZxPermission.viewInventory))
+            entry.key: {ZxPermission.viewInventory},
+      };
 }

@@ -208,14 +208,52 @@ class AuthRepositoryImpl implements AuthRepository {
                 t.deletedAt.isNull(),
           ))
         .getSingleOrNull();
-    return row == null
-        ? null
-        : BranchSummary(
-            id: row.id,
-            organizationId: row.organizationId,
-            name: row.name,
-            isMain: row.isMain,
-          );
+    return row == null ? null : _mapBranch(row);
+  }
+
+  @override
+  Future<List<BranchSummary>> branchesFor(
+    String userId,
+    String organizationId,
+  ) async {
+    final membership = await (_database.select(_database.memberships)
+          ..where(
+            (t) =>
+                t.userId.equals(userId) &
+                t.organizationId.equals(organizationId) &
+                t.status.equals('active') &
+                t.deletedAt.isNull(),
+          ))
+        .getSingleOrNull();
+    if (membership == null) return const [];
+
+    final permissions = await permissionsFor(userId, organizationId);
+    final unrestricted = membership.isOwner ||
+        permissions.contains(ZxPermission.manageBranches.code);
+
+    final query = _database.select(_database.branches)
+      ..where(
+        (t) =>
+            t.organizationId.equals(organizationId) &
+            t.isActive.equals(true) &
+            t.deletedAt.isNull(),
+      )
+      ..orderBy([
+        (t) => OrderingTerm.desc(t.isMain),
+        (t) => OrderingTerm.asc(t.name),
+      ]);
+
+    if (!unrestricted) {
+      final links = await (_database.select(_database.memberBranches)
+            ..where((t) => t.membershipId.equals(membership.id)))
+          .get();
+      final allowedIds = links.map((link) => link.branchId).toSet();
+      if (allowedIds.isEmpty) return const [];
+      query.where((t) => t.id.isIn(allowedIds));
+    }
+
+    final rows = await query.get();
+    return rows.map(_mapBranch).toList();
   }
 
   @override
@@ -253,5 +291,12 @@ class AuthRepositoryImpl implements AuthRepository {
         id: row.id,
         username: row.username,
         displayName: row.displayName,
+      );
+
+  BranchSummary _mapBranch(BranchRow row) => BranchSummary(
+        id: row.id,
+        organizationId: row.organizationId,
+        name: row.name,
+        isMain: row.isMain,
       );
 }

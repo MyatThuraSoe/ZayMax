@@ -43,6 +43,16 @@ void main() {
             ),
           );
     }
+    // BranchAccess refuses any stock mutation from a user without an active
+    // membership, so the fixture user must be a real owner of `org`.
+    await database.into(database.memberships).insert(
+          MembershipsCompanion.insert(
+            id: 'membership-owner',
+            userId: user,
+            organizationId: org,
+            isOwner: const Value(true),
+          ),
+        );
     await database.into(database.branches).insert(
           BranchesCompanion.insert(
             id: mainBranch,
@@ -56,6 +66,14 @@ void main() {
             id: secondBranch,
             organizationId: org,
             name: 'Second',
+          ),
+        );
+    await database.into(database.branches).insert(
+          BranchesCompanion.insert(
+            id: 'other-branch',
+            organizationId: otherOrg,
+            name: 'Other',
+            isMain: const Value(true),
           ),
         );
     await database.into(database.units).insert(

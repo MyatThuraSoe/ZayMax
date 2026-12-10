@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/permissions/permissions.dart';
 import '../../features/authentication/presentation/providers/auth_providers.dart';
+import '../theme/app_theme.dart';
 
 class AppShell extends ConsumerWidget {
   const AppShell({
@@ -28,17 +29,20 @@ class AppShell extends ConsumerWidget {
         Icons.dashboard_outlined,
       ),
       if (session.can(ZxPermission.processSales.code))
-        const _NavDestination(
-          '/pos',
-          'POS',
-          Icons.point_of_sale_outlined,
-        ),
+        const _NavDestination('/pos', 'POS', Icons.point_of_sale_outlined),
       if (session.can(ZxPermission.processSales.code) ||
-          session.can(ZxPermission.viewReports.code))
+          session.can(ZxPermission.viewReports.code) ||
+          session.can(ZxPermission.refundTransactions.code))
         const _NavDestination(
           '/sales',
           'Sales',
           Icons.receipt_long_outlined,
+        ),
+      if (session.can(ZxPermission.managePurchases.code))
+        const _NavDestination(
+          '/purchases',
+          'Purchases',
+          Icons.local_shipping_outlined,
         ),
       if (session.can(ZxPermission.viewProducts.code))
         const _NavDestination(
@@ -46,36 +50,26 @@ class AppShell extends ConsumerWidget {
           'Products',
           Icons.inventory_2_outlined,
         ),
-      if (session.can(ZxPermission.manageInventory.code))
+      if (session.can(ZxPermission.viewInventory.code))
         const _NavDestination(
           '/inventory',
           'Inventory',
           Icons.warehouse_outlined,
         ),
+      if (session.can(ZxPermission.manageBranches.code))
+        const _NavDestination(
+          '/settings/branches',
+          'Branches',
+          Icons.store_mall_directory_outlined,
+        ),
     ];
     final selected = items.indexWhere(
-      (item) =>
-          currentLocation == item.route ||
+      (item) => currentLocation == item.route ||
           currentLocation.startsWith('${item.route}/'),
     );
-
     final navigation = NavigationRail(
       extended: wide,
       minExtendedWidth: 220,
-      selectedIndex: selected < 0 ? 0 : selected,
-      onDestinationSelected: (index) => context.go(items[index].route),
-      leading: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 20, 14, 24),
-        child: wide
-            ? const SizedBox(
-                width: 180,
-                child: Text(
-                  'ZayMax',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-                ),
-              )
-            : const Icon(Icons.storefront, size: 28),
-      ),
       destinations: [
         for (final item in items)
           NavigationRailDestination(
@@ -83,33 +77,51 @@ class AppShell extends ConsumerWidget {
             label: Text(item.label),
           ),
       ],
-      trailing: Expanded(
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: IconButton(
-              tooltip: 'Sign out',
-              onPressed: ref.read(sessionControllerProvider.notifier).logout,
-              icon: const Icon(Icons.logout),
-            ),
-          ),
-        ),
-      ),
+      selectedIndex: selected < 0 ? null : selected,
+      onDestinationSelected: (index) {
+        if (index >= 0 && index < items.length) {
+          context.go(items[index].route);
+        }
+      },
     );
-
     return Scaffold(
       appBar: AppBar(
         title: Text(session.business?.name ?? 'ZayMax'),
         actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Center(
-              child: Text(
-                '${session.user?.displayName ?? ''} · ${session.branch?.name ?? 'No branch'}',
+          if (session.allowedBranches.length > 1)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: session.branch?.id,
+                  tooltip: 'Active branch',
+                  items: [
+                    for (final branch in session.allowedBranches)
+                      DropdownMenuItem(
+                        value: branch.id,
+                        child: Text(branch.name),
+                      ),
+                  ],
+                  onChanged: (branchId) {
+                    if (branchId != null) {
+                      ref
+                          .read(sessionControllerProvider.notifier)
+                          .selectBranch(branchId);
+                    }
+                  },
+                ),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Center(
+                child: Text(
+                  '${session.user?.displayName ?? ''} · '
+                  '${session.branch?.name ?? 'No branch'}',
+                ),
               ),
             ),
-          ),
           IconButton(
             tooltip: 'Switch business',
             onPressed:
@@ -121,16 +133,16 @@ class AppShell extends ConsumerWidget {
       ),
       body: Row(
         children: [
-          navigation,
-          const VerticalDivider(width: 1),
+          if (wide) navigation,
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(AppSpacing.xl),
               child: child,
             ),
           ),
         ],
       ),
+      drawer: wide ? null : Drawer(child: navigation),
     );
   }
 }

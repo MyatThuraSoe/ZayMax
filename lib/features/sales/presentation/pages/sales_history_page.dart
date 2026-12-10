@@ -124,17 +124,30 @@ class SaleReceiptPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionControllerProvider);
     final receipt = ref.watch(saleReceiptProvider(saleId));
+    final canRefund = session.can(ZxPermission.refundTransactions.code);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
           title: 'Receipt',
           subtitle: 'Stored sale record. Printing arrives in Phase 8.',
-          action: OutlinedButton.icon(
-            onPressed: () => context.go('/sales'),
-            icon: const Icon(Icons.arrow_back),
-            label: const Text('All sales'),
+          action: Wrap(
+            spacing: AppSpacing.sm,
+            children: [
+              OutlinedButton.icon(
+                onPressed: () => context.go('/sales'),
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('All sales'),
+              ),
+              if (canRefund)
+                FilledButton.icon(
+                  onPressed: () => context.go('/sales/$saleId/return'),
+                  icon: const Icon(Icons.assignment_return_outlined),
+                  label: const Text('Return items'),
+                ),
+            ],
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
