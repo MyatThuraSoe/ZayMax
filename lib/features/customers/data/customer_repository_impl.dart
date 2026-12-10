@@ -4,6 +4,8 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/permissions/permission_check.dart';
+import '../../../core/permissions/permissions.dart';
 import '../../../core/utils/result.dart';
 import '../domain/entities/customer_entities.dart';
 import '../domain/repositories/customer_repository.dart';
@@ -14,49 +16,58 @@ class CustomerRepositoryImpl implements CustomerRepository {
   final AppDatabase _database;
   final Uuid _uuid = const Uuid();
 
+  PermissionCheck get _permissions => PermissionCheck(_database);
+
+  /// One query for the whole list. `readsFrom` includes orders and the
+  /// ledger, so the list refreshes when an order or payment changes.
   @override
   Stream<List<CustomerListItem>> watchCustomers({
     required String organizationId,
     String query = '',
   }) {
-    final customerQuery = _database.select(_database.customers)
-      ..where(
-        (row) =>
-            row.organizationId.equals(organizationId) & row.deletedAt.isNull(),
-      )
-      ..orderBy([(row) => OrderingTerm.asc(row.name)]);
-    return customerQuery.watch().asyncMap((rows) async {
-      final needle = query.trim().toLowerCase();
+    final needle = query.trim().toLowerCase();
+    return _database
+        .customSelect(
+          'SELECT c.id, c.name, c.phone, c.email, c.is_active, '
+          '(SELECT COUNT(*) FROM orders o '
+          ' WHERE o.organization_id = c.organization_id '
+          ' AND o.customer_id = c.id) AS order_count, '
+          '(SELECT COALESCE(SUM(t.amount_minor), 0) '
+          ' FROM customer_transactions t '
+          ' WHERE t.organization_id = c.organization_id '
+          ' AND t.customer_id = c.id) AS balance_minor '
+          'FROM customers c '
+          'WHERE c.organization_id = ? AND c.deleted_at IS NULL '
+          'ORDER BY c.name COLLATE NOCASE',
+          variables: [Variable.withString(organizationId)],
+          readsFrom: {
+            _database.customers,
+            _database.orders,
+            _database.customerTransactions,
+          },
+        )
+        .watch()
+        .map((rows) {
       final result = <CustomerListItem>[];
       for (final row in rows) {
+        final name = row.read<String>('name');
+        final phone = row.read<String?>('phone');
+        final email = row.read<String?>('email');
         if (needle.isNotEmpty &&
-            !row.name.toLowerCase().contains(needle) &&
-            !(row.phone ?? '').toLowerCase().contains(needle) &&
-            !(row.email ?? '').toLowerCase().contains(needle)) continue;
-        final orderRows = await (_database.select(_database.orders)
-              ..where(
-                (order) =>
-                    order.organizationId.equals(organizationId) &
-                    order.customerId.equals(row.id),
-              ))
-            .get();
-        final balanceRows = await (_database.select(_database.customerTransactions)
-              ..where(
-                (entry) =>
-                    entry.organizationId.equals(organizationId) &
-                    entry.customerId.equals(row.id),
-              ))
-            .get();
+            !name.toLowerCase().contains(needle) &&
+            !(phone ?? '').toLowerCase().contains(needle) &&
+            !(email ?? '').toLowerCase().contains(needle)) {
+          continue;
+        }
         result.add(
           CustomerListItem(
-            id: row.id,
-            name: row.name,
-            phone: row.phone,
-            email: row.email,
-            isActive: row.isActive,
-            orderCount: orderRows.length,
-            balanceMinor:
-                balanceRows.fold(0, (sum, entry) => sum + entry.amountMinor),
+            id: row.read<String>('id'),
+            name: name,
+            phone: phone,
+            email: email,
+            isActive: row.read<bool>('is_active'),
+            orderCount: row.read<int>('order_count'),
+            balanceMinor: row.read<int>('balance_minor'),
           ),
         );
       }
@@ -107,6 +118,9 @@ class CustomerRepositoryImpl implements CustomerRepository {
             row.organizationId.equals(organizationId) &
             row.customerId.equals(customerId),
       );
+    // Every order status change that matters to the customer (confirm,
+    // cancel, payment) writes a ledger row, so watching the ledger also
+    // refreshes the order lines below.
     return transactionQuery.watch().asyncMap((transactions) async {
       final orders = await orderQuery.get();
       final rows = <CustomerActivity>[
@@ -143,19 +157,19 @@ class CustomerRepositoryImpl implements CustomerRepository {
     try {
       final name = draft.name.trim();
       if (name.isEmpty) {
-        return const FailureResult(ValidationFailure('Customer name is required.'));
+        return const FailureResult(
+          ValidationFailure('Customer name is required.'),
+        );
       }
-      final member = await (_database.select(_database.memberships)
-            ..where(
-              (row) =>
-                  row.organizationId.equals(organizationId) &
-                  row.userId.equals(userId) &
-                  row.status.equals('active') &
-                  row.deletedAt.isNull(),
-            ))
-          .getSingleOrNull();
-      if (member == null) {
-        return const FailureResult(PermissionFailure('Business access denied.'));
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.manageCustomers.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure('You do not have permission to manage customers.'),
+        );
       }
       final id = customerId ?? _uuid.v4();
       if (customerId == null) {
@@ -170,10 +184,14 @@ class CustomerRepositoryImpl implements CustomerRepository {
               ),
             );
       } else {
-        final current = await customerDetail(
-          organizationId: organizationId,
-          customerId: customerId,
-        );
+        final current = await (_database.select(_database.customers)
+              ..where(
+                (row) =>
+                    row.id.equals(customerId) &
+                    row.organizationId.equals(organizationId) &
+                    row.deletedAt.isNull(),
+              ))
+            .getSingleOrNull();
         if (current == null) {
           return const FailureResult(NotFoundFailure('Customer not found.'));
         }
@@ -186,7 +204,7 @@ class CustomerRepositoryImpl implements CustomerRepository {
             email: Value(_clean(draft.email)),
             address: Value(_clean(draft.address)),
             updatedAt: Value(DateTime.now()),
-            version: const Value.absent(),
+            version: Value(current.version + 1),
           ),
         );
       }
@@ -205,23 +223,22 @@ class CustomerRepositoryImpl implements CustomerRepository {
     required bool isActive,
   }) async {
     try {
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.manageCustomers.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure('You do not have permission to manage customers.'),
+        );
+      }
       final current = await customerDetail(
         organizationId: organizationId,
         customerId: customerId,
       );
       if (current == null) {
         return const FailureResult(NotFoundFailure('Customer not found.'));
-      }
-      final member = await (_database.select(_database.memberships)
-            ..where(
-              (row) =>
-                  row.organizationId.equals(organizationId) &
-                  row.userId.equals(userId) &
-                  row.status.equals('active'),
-            ))
-          .getSingleOrNull();
-      if (member == null) {
-        return const FailureResult(PermissionFailure('Business access denied.'));
       }
       await (_database.update(_database.customers)
             ..where((row) => row.id.equals(customerId)))

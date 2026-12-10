@@ -5,6 +5,8 @@ import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/permissions/branch_access.dart';
+import '../../../core/permissions/permission_check.dart';
+import '../../../core/permissions/permissions.dart';
 import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
@@ -17,10 +19,24 @@ class _OrderRuleException implements Exception {
   final String message;
 }
 
+class _OrderPermissionException implements Exception {
+  const _OrderPermissionException(this.message);
+  final String message;
+}
+
 /// Orders reserve stock when confirmed and release it when cancelled.
 /// Completing an order keeps the allocation, so the stock movement history
 /// shows `order_allocated` at confirmation and nothing further on completion.
-/// Every balance change is a stock_movements row in the same transaction.
+///
+/// Customer ledger (customer_transactions, positive = customer owes):
+/// * confirm             -> `order_charge`    +total
+/// * cancel after confirm -> `order_cancelled` -total
+/// * payment             -> `order_payment`   -amount
+/// The balance is always the sum of entries, so a cancelled order that was
+/// partly paid correctly leaves a credit the shop owes back to the customer.
+///
+/// Every balance and ledger change happens in the same transaction as the
+/// status change.
 class OrderRepositoryImpl implements OrderRepository {
   OrderRepositoryImpl(this._database);
 
@@ -28,6 +44,7 @@ class OrderRepositoryImpl implements OrderRepository {
   final Uuid _uuid = const Uuid();
 
   BranchAccess get _branchAccess => BranchAccess(_database);
+  PermissionCheck get _permissions => PermissionCheck(_database);
 
   @override
   Stream<List<OrderProduct>> watchProducts({
@@ -66,7 +83,9 @@ class OrderRepositoryImpl implements OrderRepository {
             : '${product.name} · ${variant.name}';
         if (needle.isNotEmpty &&
             !name.toLowerCase().contains(needle) &&
-            !variant.sku.toLowerCase().contains(needle)) continue;
+            !variant.sku.toLowerCase().contains(needle)) {
+          continue;
+        }
         items.add(
           OrderProduct(
             variantId: variant.id,
@@ -167,6 +186,11 @@ class OrderRepositoryImpl implements OrderRepository {
         ValidationFailure('A product can appear only once in an order.'),
       );
     }
+    if (draft.idempotencyKey.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Order operation identifier is missing.'),
+      );
+    }
     try {
       await _branchAccess.require(
         userId: userId,
@@ -174,9 +198,7 @@ class OrderRepositoryImpl implements OrderRepository {
         branchId: draft.branchId,
         action: 'record orders in this branch',
       );
-      final existing = await (_database.select(_database.orders)
-            ..where((row) => row.idempotencyKey.equals(draft.idempotencyKey)))
-          .getSingleOrNull();
+      final existing = await _orderByKey(draft.idempotencyKey);
       if (existing != null) return Success(existing.id);
 
       final organization = await (_database.select(_database.organizations)
@@ -191,24 +213,49 @@ class OrderRepositoryImpl implements OrderRepository {
                     row.deletedAt.isNull(),
               ))
             .getSingleOrNull();
-        if (customer == null) throw const _OrderRuleException('Customer not found.');
+        if (customer == null) {
+          throw const _OrderRuleException('Customer not found.');
+        }
       }
 
       final checked = <(ProductVariantRow, ProductRow, OrderLineDraft)>[];
+      var priceOverridden = false;
       for (final line in draft.lines) {
         final variant = await (_database.select(_database.productVariants)
               ..where(
                 (row) =>
                     row.id.equals(line.variantId) &
                     row.organizationId.equals(organizationId) &
+                    row.isActive.equals(true) &
                     row.deletedAt.isNull(),
               ))
             .getSingleOrNull();
-        if (variant == null) throw const _OrderRuleException('Product not found.');
+        if (variant == null) {
+          throw const _OrderRuleException('Product not found.');
+        }
+        if (line.unitPriceMinor != variant.sellingPriceMinor) {
+          priceOverridden = true;
+        }
         final product = await (_database.select(_database.products)
               ..where((row) => row.id.equals(variant.productId)))
             .getSingle();
         checked.add((variant, product, line));
+      }
+
+      // Negotiated prices are allowed (common for Facebook/phone orders) but
+      // only for staff who may give discounts. Same rule as order discounts.
+      if (priceOverridden || draft.discountMinor > 0) {
+        final allowed = await _permissions.has(
+          userId: userId,
+          organizationId: organizationId,
+          permissionCode: ZxPermission.applyDiscounts.code,
+        );
+        if (!allowed) {
+          throw const _OrderPermissionException(
+            'You need discount permission to change prices or give a '
+            'discount on an order.',
+          );
+        }
       }
 
       final subtotal = OrderRules.subtotal(draft.lines);
@@ -228,9 +275,7 @@ class OrderRepositoryImpl implements OrderRepository {
           branchId: draft.branchId,
           action: 'record orders in this branch',
         );
-        final duplicate = await (_database.select(_database.orders)
-              ..where((row) => row.idempotencyKey.equals(draft.idempotencyKey)))
-            .getSingleOrNull();
+        final duplicate = await _orderByKey(draft.idempotencyKey);
         if (duplicate != null) return;
         await _database.into(_database.orders).insert(
               OrdersCompanion.insert(
@@ -272,12 +317,12 @@ class OrderRepositoryImpl implements OrderRepository {
               );
         }
       });
-      final created = await (_database.select(_database.orders)
-            ..where((row) => row.idempotencyKey.equals(draft.idempotencyKey)))
-          .getSingle();
-      return Success(created.id);
+      final created = await _orderByKey(draft.idempotencyKey);
+      return Success(created!.id);
     } on BranchAccessException catch (error) {
       return FailureResult(error.toFailure());
+    } on _OrderPermissionException catch (error) {
+      return FailureResult(PermissionFailure(error.message));
     } on _OrderRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } on ArgumentError catch (error) {
@@ -332,8 +377,21 @@ class OrderRepositoryImpl implements OrderRepository {
               idempotencyKey: 'order:$orderId:allocate:${item.id}',
             );
           }
+          if (order.customerId != null) {
+            await _appendCustomerEntry(
+              organizationId: organizationId,
+              customerId: order.customerId!,
+              type: 'order_charge',
+              orderId: orderId,
+              amountMinor: order.totalMinor,
+              note: 'Order ${order.orderNumber} confirmed',
+              userId: userId,
+              now: now,
+            );
+          }
         }
-        if (status == OrderStatus.cancelled && current != OrderStatus.draft) {
+        final wasAllocated = current != OrderStatus.draft;
+        if (status == OrderStatus.cancelled && wasAllocated) {
           for (final item in items) {
             await _applyMovement(
               organizationId: organizationId,
@@ -346,6 +404,18 @@ class OrderRepositoryImpl implements OrderRepository {
               deviceId: deviceId,
               displayName: item.productName,
               idempotencyKey: 'order:$orderId:release:${item.id}',
+            );
+          }
+          if (order.customerId != null) {
+            await _appendCustomerEntry(
+              organizationId: organizationId,
+              customerId: order.customerId!,
+              type: 'order_cancelled',
+              orderId: orderId,
+              amountMinor: -order.totalMinor,
+              note: 'Order ${order.orderNumber} cancelled',
+              userId: userId,
+              now: now,
             );
           }
         }
@@ -413,27 +483,16 @@ class OrderRepositoryImpl implements OrderRepository {
           ),
         );
         if (order.customerId != null) {
-          final previous = await (_database.select(_database.customerTransactions)
-                ..where((row) => row.customerId.equals(order.customerId!))
-                ..orderBy([(row) => OrderingTerm.desc(row.createdAt)])
-                ..limit(1))
-              .getSingleOrNull();
-          final balanceAfter = (previous?.balanceAfterMinor ?? 0) - amountMinor;
-          await _database.into(_database.customerTransactions).insert(
-                CustomerTransactionsCompanion.insert(
-                  id: _uuid.v4(),
-                  organizationId: organizationId,
-                  customerId: order.customerId!,
-                  transactionType: 'order_payment',
-                  referenceType: const Value('order'),
-                  referenceId: Value(orderId),
-                  amountMinor: -amountMinor,
-                  balanceAfterMinor: balanceAfter,
-                  note: Value('Payment for ${order.orderNumber}'),
-                  createdBy: Value(userId),
-                  createdAt: Value(now),
-                ),
-              );
+          await _appendCustomerEntry(
+            organizationId: organizationId,
+            customerId: order.customerId!,
+            type: 'order_payment',
+            orderId: orderId,
+            amountMinor: -amountMinor,
+            note: 'Payment for ${order.orderNumber}',
+            userId: userId,
+            now: now,
+          );
         }
       });
       return const Success(null);
@@ -445,6 +504,46 @@ class OrderRepositoryImpl implements OrderRepository {
       AppLogger.error('Order payment failed', error: error, stackTrace: stack);
       return const FailureResult(DatabaseFailure('Could not record the payment.'));
     }
+  }
+
+  /// Appends a ledger entry. The running balance is computed from the sum of
+  /// existing entries (not the "latest" row), so entries written in the same
+  /// millisecond can never produce a wrong balance.
+  Future<void> _appendCustomerEntry({
+    required String organizationId,
+    required String customerId,
+    required String type,
+    required String orderId,
+    required int amountMinor,
+    required String note,
+    required String userId,
+    required DateTime now,
+  }) async {
+    final sum = _database.customerTransactions.amountMinor.sum();
+    final row = await (_database.selectOnly(_database.customerTransactions)
+          ..addColumns([sum])
+          ..where(
+            _database.customerTransactions.organizationId
+                    .equals(organizationId) &
+                _database.customerTransactions.customerId.equals(customerId),
+          ))
+        .getSingle();
+    final balanceAfter = (row.read(sum) ?? 0) + amountMinor;
+    await _database.into(_database.customerTransactions).insert(
+          CustomerTransactionsCompanion.insert(
+            id: _uuid.v4(),
+            organizationId: organizationId,
+            customerId: customerId,
+            transactionType: type,
+            referenceType: const Value('order'),
+            referenceId: Value(orderId),
+            amountMinor: amountMinor,
+            balanceAfterMinor: balanceAfter,
+            note: Value(note),
+            createdBy: Value(userId),
+            createdAt: Value(now),
+          ),
+        );
   }
 
   Future<void> _applyMovement({
@@ -520,6 +619,11 @@ class OrderRepositoryImpl implements OrderRepository {
           ),
         );
   }
+
+  Future<OrderRow?> _orderByKey(String key) =>
+      (_database.select(_database.orders)
+            ..where((row) => row.idempotencyKey.equals(key)))
+          .getSingleOrNull();
 
   Future<OrderRow?> _orderRow(String organizationId, String orderId) =>
       (_database.select(_database.orders)
