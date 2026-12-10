@@ -1,0 +1,41 @@
+import '../../../../core/utils/result.dart';
+import '../entities/catalog_entities.dart';
+
+abstract interface class ProductRepository {
+  Stream<List<ProductDetail>> watchProducts({
+    required String organizationId,
+    String query = '',
+    String? categoryId,
+    bool activeOnly = false,
+  });
+
+  Future<ProductDetail?> productById(String organizationId, String id);
+  Future<ProductVariantDetail?> variantByBarcode(
+    String organizationId,
+    String barcode,
+  );
+  Future<Result<String>> saveProduct(String organizationId, ProductDraft draft);
+  Future<Result<void>> archiveProduct(String organizationId, String productId);
+
+  Stream<List<LookupItem>> watchCategories(String organizationId);
+  Stream<List<LookupItem>> watchBrands(String organizationId);
+  Stream<List<LookupItem>> watchUnits(String organizationId);
+  Future<Result<String>> saveCategory(
+    String organizationId,
+    String name, {
+    String? id,
+  });
+  Future<Result<String>> saveBrand(
+    String organizationId,
+    String name, {
+    String? id,
+  });
+  Future<Result<String>> saveUnit(
+    String organizationId,
+    String name,
+    String symbol, {
+    String? id,
+  });
+  Future<void> ensureDefaultUnits(String organizationId);
+  Future<String> generateSku(String organizationId, String productName);
+}
