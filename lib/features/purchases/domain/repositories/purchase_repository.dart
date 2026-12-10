@@ -1,0 +1,53 @@
+import '../../../../core/utils/result.dart';
+import '../entities/purchase_entities.dart';
+
+abstract interface class PurchaseRepository {
+  Stream<List<SupplierSummary>> watchSuppliers({
+    required String organizationId,
+    String query = '',
+  });
+
+  Future<Result<String>> createSupplier({
+    required String organizationId,
+    required String name,
+    String? contactName,
+    String? phone,
+  });
+
+  Stream<List<PurchaseProduct>> watchPurchaseProducts({
+    required String organizationId,
+    String query = '',
+  });
+
+  Stream<List<PurchaseSummary>> watchPurchases({
+    required String organizationId,
+    String? branchId,
+  });
+
+  Future<Result<String>> createPurchase({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required PurchaseDraft draft,
+  });
+
+  Future<Result<void>> receivePurchase({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required String purchaseId,
+  });
+
+  Future<Result<String>> addPayment({
+    required String organizationId,
+    required String userId,
+    required PurchasePaymentDraft draft,
+  });
+
+  Future<Result<String>> returnToSupplier({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required SupplierReturnDraft draft,
+  });
+}

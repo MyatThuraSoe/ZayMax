@@ -1,0 +1,640 @@
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../core/database/app_database.dart';
+import '../../../core/errors/app_failure.dart';
+import '../../../core/logging/app_logger.dart';
+import '../../../core/utils/result.dart';
+import '../../inventory/domain/entities/inventory_entities.dart';
+import '../../inventory/domain/services/stock_rules.dart';
+import '../domain/entities/purchase_entities.dart';
+import '../domain/repositories/purchase_repository.dart';
+import '../domain/services/purchase_rules.dart';
+
+class PurchaseRepositoryImpl implements PurchaseRepository {
+  PurchaseRepositoryImpl(this._database);
+
+  final AppDatabase _database;
+  final Uuid _uuid = const Uuid();
+
+  @override
+  Stream<List<SupplierSummary>> watchSuppliers({
+    required String organizationId,
+    String query = '',
+  }) {
+    final select = _database.select(_database.suppliers)
+      ..where(
+        (row) =>
+            row.organizationId.equals(organizationId) &
+            row.isActive.equals(true) &
+            row.deletedAt.isNull(),
+      )
+      ..orderBy([(row) => OrderingTerm.asc(row.name)]);
+    final normalized = query.trim().toLowerCase();
+    return select.watch().map(
+          (rows) => rows
+              .where(
+                (row) =>
+                    normalized.isEmpty ||
+                    row.name.toLowerCase().contains(normalized) ||
+                    (row.phone ?? '').toLowerCase().contains(normalized),
+              )
+              .map(
+                (row) => SupplierSummary(
+                  id: row.id,
+                  name: row.name,
+                  contactName: row.contactName,
+                  phone: row.phone,
+                ),
+              )
+              .toList(),
+        );
+  }
+
+  @override
+  Future<Result<String>> createSupplier({
+    required String organizationId,
+    required String name,
+    String? contactName,
+    String? phone,
+  }) async {
+    final normalized = name.trim();
+    if (normalized.isEmpty) {
+      return const FailureResult(ValidationFailure('Supplier name is required.'));
+    }
+    try {
+      final id = _uuid.v4();
+      await _database.into(_database.suppliers).insert(
+            SuppliersCompanion.insert(
+              id: id,
+              organizationId: organizationId,
+              name: normalized,
+              contactName: Value(_nullableTrim(contactName)),
+              phone: Value(_nullableTrim(phone)),
+            ),
+          );
+      return Success(id);
+    } catch (error, stack) {
+      AppLogger.error('Supplier creation failed', error: error, stackTrace: stack);
+      return const FailureResult(DatabaseFailure('Could not create supplier.'));
+    }
+  }
+
+  @override
+  Stream<List<PurchaseProduct>> watchPurchaseProducts({
+    required String organizationId,
+    String query = '',
+  }) {
+    final select = _database.select(_database.productVariants).join([
+      innerJoin(
+        _database.products,
+        _database.products.id.equalsExp(_database.productVariants.productId),
+      ),
+    ])
+      ..where(
+        _database.productVariants.organizationId.equals(organizationId) &
+            _database.productVariants.isActive.equals(true) &
+            _database.productVariants.deletedAt.isNull() &
+            _database.products.isActive.equals(true) &
+            _database.products.deletedAt.isNull(),
+      )
+      ..orderBy([
+        OrderingTerm.asc(_database.products.name),
+        OrderingTerm.asc(_database.productVariants.sku),
+      ]);
+    final normalized = query.trim().toLowerCase();
+    return select.watch().map(
+          (rows) => rows
+              .map((result) {
+                final variant = result.readTable(_database.productVariants);
+                final product = result.readTable(_database.products);
+                return PurchaseProduct(
+                  variantId: variant.id,
+                  productName: product.name,
+                  variantName: variant.name,
+                  sku: variant.sku,
+                  unitCostMinor: variant.costPriceMinor,
+                );
+              })
+              .where(
+                (item) =>
+                    normalized.isEmpty ||
+                    item.displayName.toLowerCase().contains(normalized) ||
+                    item.sku.toLowerCase().contains(normalized),
+              )
+              .toList(),
+        );
+  }
+
+  @override
+  Stream<List<PurchaseSummary>> watchPurchases({
+    required String organizationId,
+    String? branchId,
+  }) {
+    final select = _database.select(_database.purchases).join([
+      innerJoin(
+        _database.suppliers,
+        _database.suppliers.id.equalsExp(_database.purchases.supplierId),
+      ),
+    ])
+      ..where(_database.purchases.organizationId.equals(organizationId))
+      ..orderBy([OrderingTerm.desc(_database.purchases.orderedAt)]);
+    if (branchId != null) {
+      select.where(_database.purchases.branchId.equals(branchId));
+    }
+    return select.watch().map(
+          (rows) => rows.map((result) {
+            final purchase = result.readTable(_database.purchases);
+            return PurchaseSummary(
+              id: purchase.id,
+              purchaseNumber: purchase.purchaseNumber,
+              supplierName: result.readTable(_database.suppliers).name,
+              status: purchase.status,
+              totalMinor: purchase.totalMinor,
+              amountPaidMinor: purchase.amountPaidMinor,
+              orderedAt: purchase.orderedAt,
+              receivedAt: purchase.receivedAt,
+            );
+          }).toList(),
+        );
+  }
+
+  @override
+  Future<Result<String>> createPurchase({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required PurchaseDraft draft,
+  }) async {
+    if (draft.lines.isEmpty) {
+      return const FailureResult(ValidationFailure('Add at least one product.'));
+    }
+    if (draft.lines.map((line) => line.variantId).toSet().length !=
+        draft.lines.length) {
+      return const FailureResult(
+        ValidationFailure('A product variant can appear only once.'),
+      );
+    }
+    if (draft.idempotencyKey.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Purchase operation identifier is missing.'),
+      );
+    }
+    try {
+      final duplicate = await _purchaseByKey(draft.idempotencyKey);
+      if (duplicate != null) return Success(duplicate.id);
+      await _validateBranch(organizationId, draft.branchId);
+      await _validateSupplier(organizationId, draft.supplierId);
+
+      final lines = <_CheckedPurchaseLine>[];
+      for (final line in draft.lines) {
+        lines.add(await _loadLine(organizationId, line));
+      }
+      final total = PurchaseRules.total(draft.lines);
+      final id = _uuid.v4();
+      final now = DateTime.now();
+      final number = _documentNumber('PO', now, id);
+      await _database.transaction(() async {
+        final inTransaction = await _purchaseByKey(draft.idempotencyKey);
+        if (inTransaction != null) return;
+        await _database.into(_database.purchases).insert(
+              PurchasesCompanion.insert(
+                id: id,
+                organizationId: organizationId,
+                branchId: draft.branchId,
+                supplierId: draft.supplierId,
+                purchaseNumber: number,
+                supplierInvoiceNumber:
+                    Value(_nullableTrim(draft.supplierInvoiceNumber)),
+                subtotalMinor: Value(total),
+                totalMinor: Value(total),
+                note: Value(_nullableTrim(draft.note)),
+                idempotencyKey: draft.idempotencyKey,
+                createdBy: userId,
+                deviceId: Value(deviceId),
+                orderedAt: Value(now),
+                createdAt: Value(now),
+                updatedAt: Value(now),
+              ),
+            );
+        for (final line in lines) {
+          await _database.into(_database.purchaseItems).insert(
+                PurchaseItemsCompanion.insert(
+                  id: _uuid.v4(),
+                  purchaseId: id,
+                  productVariantId: line.variant.id,
+                  productName: line.product.name,
+                  variantName: Value(line.variant.name),
+                  sku: line.variant.sku,
+                  quantityOrdered: line.quantity,
+                  unitCostMinor: line.unitCostMinor,
+                  lineTotalMinor: PurchaseRules.lineTotal(
+                    unitCostMinor: line.unitCostMinor,
+                    quantity: line.quantity,
+                  ),
+                ),
+              );
+        }
+      });
+      return Success(id);
+    } on _PurchaseRuleException catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } on ArgumentError catch (error) {
+      return FailureResult(ValidationFailure(error.message.toString()));
+    } catch (error, stack) {
+      AppLogger.error('Purchase creation failed', error: error, stackTrace: stack);
+      return const FailureResult(DatabaseFailure('Could not create purchase.'));
+    }
+  }
+
+  @override
+  Future<Result<void>> receivePurchase({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required String purchaseId,
+  }) async {
+    try {
+      final purchase = await (_database.select(_database.purchases)
+            ..where(
+              (row) =>
+                  row.id.equals(purchaseId) &
+                  row.organizationId.equals(organizationId),
+            ))
+          .getSingleOrNull();
+      if (purchase == null) {
+        throw const _PurchaseRuleException('Purchase was not found.');
+      }
+      if (purchase.status == 'received') return const Success(null);
+      if (purchase.status != 'draft') {
+        throw const _PurchaseRuleException('Only draft purchases can be received.');
+      }
+      final items = await (_database.select(_database.purchaseItems)
+            ..where((row) => row.purchaseId.equals(purchaseId)))
+          .get();
+      if (items.isEmpty) {
+        throw const _PurchaseRuleException('Purchase has no items.');
+      }
+      final now = DateTime.now();
+      await _database.transaction(() async {
+        for (var index = 0; index < items.length; index++) {
+          final item = items[index];
+          final level = await (_database.select(_database.inventoryLevels)
+                ..where(
+                  (row) =>
+                      row.branchId.equals(purchase.branchId) &
+                      row.productVariantId.equals(item.productVariantId),
+                ))
+              .getSingleOrNull();
+          final current = level?.quantityOnHand ?? 0;
+          final next = StockRules.quantityAfter(
+            currentQuantity: current,
+            quantityDelta: item.quantityOrdered,
+          );
+          if (level == null) {
+            await _database.into(_database.inventoryLevels).insert(
+                  InventoryLevelsCompanion.insert(
+                    id: _uuid.v4(),
+                    organizationId: organizationId,
+                    branchId: purchase.branchId,
+                    productVariantId: item.productVariantId,
+                    quantityOnHand: Value(next),
+                  ),
+                );
+          } else {
+            await (_database.update(_database.inventoryLevels)
+                  ..where((row) => row.id.equals(level.id)))
+                .write(
+              InventoryLevelsCompanion(
+                quantityOnHand: Value(next),
+                updatedAt: Value(now),
+                version: Value(level.version + 1),
+              ),
+            );
+          }
+          await _database.into(_database.stockMovements).insert(
+                StockMovementsCompanion.insert(
+                  id: _uuid.v4(),
+                  organizationId: organizationId,
+                  branchId: purchase.branchId,
+                  productVariantId: item.productVariantId,
+                  movementType: StockMovementType.purchaseReceived.code,
+                  quantityDelta: item.quantityOrdered,
+                  quantityAfter: next,
+                  referenceType: const Value('purchase'),
+                  referenceId: Value(purchaseId),
+                  createdBy: Value(userId),
+                  deviceId: Value(deviceId),
+                  idempotencyKey:
+                      Value('purchase:$purchaseId:item:$index:receive'),
+                  createdAt: Value(now),
+                ),
+              );
+          await (_database.update(_database.purchaseItems)
+                ..where((row) => row.id.equals(item.id)))
+              .write(PurchaseItemsCompanion(
+            quantityReceived: Value(item.quantityOrdered),
+          ));
+        }
+        await (_database.update(_database.purchases)
+              ..where((row) => row.id.equals(purchaseId)))
+            .write(
+          PurchasesCompanion(
+            status: const Value('received'),
+            receivedBy: Value(userId),
+            receivedAt: Value(now),
+            updatedAt: Value(now),
+            version: Value(purchase.version + 1),
+          ),
+        );
+      });
+      return const Success(null);
+    } on _PurchaseRuleException catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } catch (error, stack) {
+      AppLogger.error('Purchase receiving failed', error: error, stackTrace: stack);
+      return const FailureResult(
+        DatabaseFailure('Could not receive purchase. No stock was changed.'),
+      );
+    }
+  }
+
+  @override
+  Future<Result<String>> addPayment({
+    required String organizationId,
+    required String userId,
+    required PurchasePaymentDraft draft,
+  }) async {
+    try {
+      final purchase = await (_database.select(_database.purchases)
+            ..where(
+              (row) =>
+                  row.id.equals(draft.purchaseId) &
+                  row.organizationId.equals(organizationId),
+            ))
+          .getSingleOrNull();
+      if (purchase == null) {
+        throw const _PurchaseRuleException('Purchase was not found.');
+      }
+      PurchaseRules.validatePayment(
+        totalMinor: purchase.totalMinor,
+        alreadyPaidMinor: purchase.amountPaidMinor,
+        paymentMinor: draft.amountMinor,
+      );
+      final id = _uuid.v4();
+      final now = DateTime.now();
+      await _database.transaction(() async {
+        await _database.into(_database.purchasePayments).insert(
+              PurchasePaymentsCompanion.insert(
+                id: id,
+                purchaseId: purchase.id,
+                paymentMethod: Value(draft.paymentMethod),
+                amountMinor: draft.amountMinor,
+                reference: Value(_nullableTrim(draft.reference)),
+                createdBy: userId,
+                paidAt: Value(now),
+              ),
+            );
+        await (_database.update(_database.purchases)
+              ..where((row) => row.id.equals(purchase.id)))
+            .write(
+          PurchasesCompanion(
+            amountPaidMinor:
+                Value(purchase.amountPaidMinor + draft.amountMinor),
+            updatedAt: Value(now),
+            version: Value(purchase.version + 1),
+          ),
+        );
+      });
+      return Success(id);
+    } on _PurchaseRuleException catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } on ArgumentError catch (error) {
+      return FailureResult(ValidationFailure(error.message.toString()));
+    } on StateError catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } catch (error, stack) {
+      AppLogger.error('Purchase payment failed', error: error, stackTrace: stack);
+      return const FailureResult(DatabaseFailure('Could not record payment.'));
+    }
+  }
+
+  @override
+  Future<Result<String>> returnToSupplier({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required SupplierReturnDraft draft,
+  }) async {
+    if (draft.lines.isEmpty || draft.reason.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Return items and a reason are required.'),
+      );
+    }
+    try {
+      final existing = await (_database.select(_database.supplierReturns)
+            ..where((row) => row.idempotencyKey.equals(draft.idempotencyKey)))
+          .getSingleOrNull();
+      if (existing != null) return Success(existing.id);
+      await _validateBranch(organizationId, draft.branchId);
+      await _validateSupplier(organizationId, draft.supplierId);
+      final total = draft.lines.fold(
+        0,
+        (sum, line) =>
+            sum +
+            PurchaseRules.lineTotal(
+              unitCostMinor: line.unitCostMinor,
+              quantity: line.quantity,
+            ),
+      );
+      final id = _uuid.v4();
+      final now = DateTime.now();
+      await _database.transaction(() async {
+        await _database.into(_database.supplierReturns).insert(
+              SupplierReturnsCompanion.insert(
+                id: id,
+                organizationId: organizationId,
+                branchId: draft.branchId,
+                supplierId: draft.supplierId,
+                purchaseId: Value(draft.purchaseId),
+                returnNumber: _documentNumber('SR', now, id),
+                totalMinor: total,
+                reason: draft.reason.trim(),
+                note: Value(_nullableTrim(draft.note)),
+                idempotencyKey: draft.idempotencyKey,
+                createdBy: userId,
+                deviceId: Value(deviceId),
+                completedAt: Value(now),
+                createdAt: Value(now),
+              ),
+            );
+        for (var index = 0; index < draft.lines.length; index++) {
+          final line = draft.lines[index];
+          final variant = await (_database.select(_database.productVariants)
+                ..where(
+                  (row) =>
+                      row.id.equals(line.variantId) &
+                      row.organizationId.equals(organizationId),
+                ))
+              .getSingleOrNull();
+          if (variant == null) {
+            throw const _PurchaseRuleException('Return product was not found.');
+          }
+          final level = await (_database.select(_database.inventoryLevels)
+                ..where(
+                  (row) =>
+                      row.branchId.equals(draft.branchId) &
+                      row.productVariantId.equals(line.variantId),
+                ))
+              .getSingleOrNull();
+          final current = level?.quantityOnHand ?? 0;
+          final next = StockRules.quantityAfter(
+            currentQuantity: current,
+            quantityDelta: -line.quantity,
+          );
+          await (_database.update(_database.inventoryLevels)
+                ..where((row) => row.id.equals(level!.id)))
+              .write(
+            InventoryLevelsCompanion(
+              quantityOnHand: Value(next),
+              updatedAt: Value(now),
+              version: Value(level.version + 1),
+            ),
+          );
+          await _database.into(_database.supplierReturnItems).insert(
+                SupplierReturnItemsCompanion.insert(
+                  id: _uuid.v4(),
+                  supplierReturnId: id,
+                  productVariantId: line.variantId,
+                  quantity: line.quantity,
+                  unitCostMinor: line.unitCostMinor,
+                  lineTotalMinor: line.unitCostMinor * line.quantity,
+                ),
+              );
+          await _database.into(_database.stockMovements).insert(
+                StockMovementsCompanion.insert(
+                  id: _uuid.v4(),
+                  organizationId: organizationId,
+                  branchId: draft.branchId,
+                  productVariantId: line.variantId,
+                  movementType: StockMovementType.supplierReturn.code,
+                  quantityDelta: -line.quantity,
+                  quantityAfter: next,
+                  referenceType: const Value('supplier_return'),
+                  referenceId: Value(id),
+                  createdBy: Value(userId),
+                  deviceId: Value(deviceId),
+                  idempotencyKey: Value('supplier-return:$id:item:$index'),
+                  createdAt: Value(now),
+                ),
+              );
+        }
+      });
+      return Success(id);
+    } on _PurchaseRuleException catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } on StateError catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } catch (error, stack) {
+      AppLogger.error('Supplier return failed', error: error, stackTrace: stack);
+      return const FailureResult(
+        DatabaseFailure('Could not complete supplier return.'),
+      );
+    }
+  }
+
+  Future<PurchaseRow?> _purchaseByKey(String key) =>
+      (_database.select(_database.purchases)
+            ..where((row) => row.idempotencyKey.equals(key)))
+          .getSingleOrNull();
+
+  Future<_CheckedPurchaseLine> _loadLine(
+    String organizationId,
+    PurchaseLineDraft draft,
+  ) async {
+    PurchaseRules.lineTotal(
+      unitCostMinor: draft.unitCostMinor,
+      quantity: draft.quantity,
+    );
+    final query = _database.select(_database.productVariants).join([
+      innerJoin(
+        _database.products,
+        _database.products.id.equalsExp(_database.productVariants.productId),
+      ),
+    ])
+      ..where(
+        _database.productVariants.id.equals(draft.variantId) &
+            _database.productVariants.organizationId.equals(organizationId) &
+            _database.productVariants.deletedAt.isNull() &
+            _database.products.deletedAt.isNull(),
+      );
+    final result = await query.getSingleOrNull();
+    if (result == null) {
+      throw const _PurchaseRuleException('A selected product was not found.');
+    }
+    return _CheckedPurchaseLine(
+      variant: result.readTable(_database.productVariants),
+      product: result.readTable(_database.products),
+      quantity: draft.quantity,
+      unitCostMinor: draft.unitCostMinor,
+    );
+  }
+
+  Future<void> _validateBranch(String organizationId, String branchId) async {
+    final row = await (_database.select(_database.branches)
+          ..where(
+            (row) =>
+                row.id.equals(branchId) &
+                row.organizationId.equals(organizationId) &
+                row.isActive.equals(true) &
+                row.deletedAt.isNull(),
+          ))
+        .getSingleOrNull();
+    if (row == null) {
+      throw const _PurchaseRuleException('Branch is not available.');
+    }
+  }
+
+  Future<void> _validateSupplier(String organizationId, String supplierId) async {
+    final row = await (_database.select(_database.suppliers)
+          ..where(
+            (row) =>
+                row.id.equals(supplierId) &
+                row.organizationId.equals(organizationId) &
+                row.isActive.equals(true) &
+                row.deletedAt.isNull(),
+          ))
+        .getSingleOrNull();
+    if (row == null) {
+      throw const _PurchaseRuleException('Supplier is not available.');
+    }
+  }
+
+  String _documentNumber(String prefix, DateTime now, String id) =>
+      '$prefix-${now.year}${now.month.toString().padLeft(2, '0')}'
+      '${now.day.toString().padLeft(2, '0')}-${id.substring(0, 6).toUpperCase()}';
+
+  String? _nullableTrim(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+}
+
+class _CheckedPurchaseLine {
+  const _CheckedPurchaseLine({
+    required this.variant,
+    required this.product,
+    required this.quantity,
+    required this.unitCostMinor,
+  });
+
+  final ProductVariantRow variant;
+  final ProductRow product;
+  final int quantity;
+  final int unitCostMinor;
+}
+
+class _PurchaseRuleException implements Exception {
+  const _PurchaseRuleException(this.message);
+  final String message;
+}
