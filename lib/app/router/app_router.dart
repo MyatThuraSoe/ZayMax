@@ -46,9 +46,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         case SessionStatus.authenticated:
           const authLocations = {'/splash', '/setup', '/login', '/businesses'};
           if (authLocations.contains(location)) return '/dashboard';
-          if (location.startsWith('/inventory') &&
-              !session.can(ZxPermission.manageInventory.code)) {
-            return '/dashboard';
+
+          if (location.startsWith('/inventory')) {
+            // Read pages need only view_inventory. Mutating pages continue to
+            // require manage_inventory and are also checked in Actions and the
+            // repository transaction.
+            final mutation = location == '/inventory/adjust' ||
+                location == '/inventory/transfer';
+            if (!session.can(ZxPermission.viewInventory.code) ||
+                (mutation && !session.can(ZxPermission.manageInventory.code))) {
+              return '/dashboard';
+            }
           }
           if (location.startsWith('/purchases') &&
               !session.can(ZxPermission.managePurchases.code)) {

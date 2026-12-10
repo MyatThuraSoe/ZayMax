@@ -49,7 +49,7 @@ class AppShell extends ConsumerWidget {
           'Products',
           Icons.inventory_2_outlined,
         ),
-      if (session.can(ZxPermission.manageInventory.code))
+      if (session.can(ZxPermission.viewInventory.code))
         const _NavDestination(
           '/inventory',
           'Inventory',
@@ -57,11 +57,9 @@ class AppShell extends ConsumerWidget {
         ),
     ];
     final selected = items.indexWhere(
-      (item) =>
-          currentLocation == item.route ||
+      (item) => currentLocation == item.route ||
           currentLocation.startsWith('${item.route}/'),
     );
-
     final navigation = NavigationRail(
       extended: wide,
       minExtendedWidth: 220,
@@ -100,24 +98,47 @@ class AppShell extends ConsumerWidget {
         ),
       ),
     );
-
     return Scaffold(
       appBar: AppBar(
         title: Text(session.business?.name ?? 'ZayMax'),
         actions: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Center(
-              child: Text(
-                '${session.user?.displayName ?? ''} · '
-                '${session.branch?.name ?? 'No branch'}',
+          if (session.allowedBranches.length > 1)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: session.branch?.id,
+                  tooltip: 'Active branch',
+                  items: [
+                    for (final branch in session.allowedBranches)
+                      DropdownMenuItem(
+                        value: branch.id,
+                        child: Text(branch.name),
+                      ),
+                  ],
+                  onChanged: (branchId) {
+                    if (branchId != null) {
+                      ref
+                          .read(sessionControllerProvider.notifier)
+                          .selectBranch(branchId);
+                    }
+                  },
+                ),
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Center(
+                child: Text(
+                  '${session.user?.displayName ?? ''} · '
+                  '${session.branch?.name ?? 'No branch'}',
+                ),
               ),
             ),
-          ),
           IconButton(
             tooltip: 'Switch business',
-            onPressed:
-                ref.read(sessionControllerProvider.notifier).switchBusiness,
+            onPressed: ref.read(sessionControllerProvider.notifier).switchBusiness,
             icon: const Icon(Icons.swap_horiz),
           ),
           const SizedBox(width: 8),

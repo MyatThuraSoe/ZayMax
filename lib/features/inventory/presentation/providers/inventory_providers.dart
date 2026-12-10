@@ -22,9 +22,20 @@ final activeInventoryBranchIdProvider =
 
 class ActiveInventoryBranchController extends Notifier<String?> {
   @override
-  String? build() => ref.watch(sessionControllerProvider).branch?.id;
+  String? build() {
+    final session = ref.watch(sessionControllerProvider);
+    final activeId = session.branch?.id;
+    if (activeId != null && session.canAccessBranch(activeId)) return activeId;
+    return session.allowedBranches.isEmpty
+        ? null
+        : session.allowedBranches.first.id;
+  }
 
-  void select(String branchId) => state = branchId;
+  void select(String branchId) {
+    final session = ref.read(sessionControllerProvider);
+    if (!session.canAccessBranch(branchId)) return;
+    state = branchId;
+  }
 }
 
 @immutable
@@ -59,10 +70,17 @@ class InventoryFilterController extends Notifier<InventoryFilter> {
 }
 
 final inventoryBranchesProvider = StreamProvider<List<InventoryBranch>>((ref) {
-  final organizationId =
-      ref.watch(sessionControllerProvider).business?.id;
+  final session = ref.watch(sessionControllerProvider);
+  final organizationId = session.business?.id;
   if (organizationId == null) return Stream.value(const []);
-  return ref.watch(inventoryRepositoryProvider).watchBranches(organizationId);
+  return ref
+      .watch(inventoryRepositoryProvider)
+      .watchBranches(organizationId)
+      .map(
+        (branches) => branches
+            .where((branch) => session.canAccessBranch(branch.id))
+            .toList(growable: false),
+      );
 });
 
 final inventoryListProvider = StreamProvider<List<InventoryItem>>((ref) {
@@ -70,7 +88,9 @@ final inventoryListProvider = StreamProvider<List<InventoryItem>>((ref) {
   final organizationId = session.business?.id;
   final branchId = ref.watch(activeInventoryBranchIdProvider);
   final filter = ref.watch(inventoryFilterProvider);
-  if (organizationId == null || branchId == null) {
+  if (organizationId == null ||
+      branchId == null ||
+      !session.canAccessBranch(branchId)) {
     return Stream.value(const []);
   }
   return ref.watch(inventoryRepositoryProvider).watchInventory(
@@ -91,7 +111,9 @@ final allBranchInventoryProvider = StreamProvider<List<InventoryItem>>((ref) {
   final session = ref.watch(sessionControllerProvider);
   final organizationId = session.business?.id;
   final branchId = ref.watch(activeInventoryBranchIdProvider);
-  if (organizationId == null || branchId == null) {
+  if (organizationId == null ||
+      branchId == null ||
+      !session.canAccessBranch(branchId)) {
     return Stream.value(const []);
   }
   return ref.watch(inventoryRepositoryProvider).watchInventory(
@@ -120,7 +142,8 @@ class MovementFilterController extends Notifier<MovementFilter> {
   @override
   MovementFilter build() => const MovementFilter();
 
-  void setType(StockMovementType? type) => state = MovementFilter(type: type);
+  void setType(StockMovementType? type) =>
+      state = MovementFilter(type: type);
 }
 
 final stockMovementsProvider =
@@ -129,7 +152,11 @@ final stockMovementsProvider =
   final organizationId = session.business?.id;
   final branchId = ref.watch(activeInventoryBranchIdProvider);
   final filter = ref.watch(movementFilterProvider);
-  if (organizationId == null) return Stream.value(const []);
+  if (organizationId == null ||
+      branchId == null ||
+      !session.canAccessBranch(branchId)) {
+    return Stream.value(const []);
+  }
   return ref.watch(inventoryRepositoryProvider).watchMovements(
         organizationId: organizationId,
         branchId: branchId,
@@ -139,7 +166,6 @@ final stockMovementsProvider =
 
 class InventoryActions {
   InventoryActions(this._ref);
-
   final Ref _ref;
 
   InventoryRepository get _repository =>
@@ -169,6 +195,10 @@ class InventoryActions {
 
   Future<Result<String>> applyAdjustment(StockAdjustmentDraft draft) async {
     final guard = _guard();
+    final branchFailure = _ref
+        .read(sessionControllerProvider.notifier)
+        .requireBranch(draft.branchId);
+    if (branchFailure != null) return FailureResult(branchFailure);
     final database = _ref.read(appDatabaseProvider);
     final deviceId =
         await database.getSetting(AppConstants.deviceId) ?? 'local-device';
@@ -185,6 +215,11 @@ class InventoryActions {
 
   Future<Result<String>> transferStock(StockTransferDraft draft) async {
     final guard = _guard();
+    final controller = _ref.read(sessionControllerProvider.notifier);
+    final sourceFailure = controller.requireBranch(draft.sourceBranchId);
+    if (sourceFailure != null) return FailureResult(sourceFailure);
+    final destinationFailure = controller.requireBranch(draft.destinationBranchId);
+    if (destinationFailure != null) return FailureResult(destinationFailure);
     final database = _ref.read(appDatabaseProvider);
     final deviceId =
         await database.getSetting(AppConstants.deviceId) ?? 'local-device';
