@@ -24,18 +24,6 @@ void main() {
   const variantA = 'variant-a';
   const customer = 'customer-1';
 
-  Future<void> stock(int quantity) => inventory.applyAdjustment(
-        organizationId: org,
-        userId: owner,
-        deviceId: 'device-1',
-        draft: const StockAdjustmentDraft(
-          branchId: branch,
-          variantId: variantA,
-          countedQuantity: 0,
-          reason: 'Opening',
-        ).copyWithQuantity(quantity),
-      );
-
   Future<Result<void>> move(String orderId, OrderStatus status) =>
       orders.transition(
         organizationId: org,
@@ -229,17 +217,21 @@ void main() {
     expect(items.single.quantity, 2);
   });
 
-  test('a delivery fee becomes its own sale line', () async {
+  test('delivery fee stays in the sale header, not a product line', () async {
     final id = await createOrder();
     await advanceToReady(id);
     await payInFull(id);
     await move(id, OrderStatus.completed);
 
+    final sale = await database.select(database.sales).getSingle();
+    expect(sale.subtotalMinor, 12000);
+    expect(sale.totalMinor, 12000);
+
     final items = await database.select(database.saleItems).get();
-    final fee = items.where((item) => item.sku == 'DELIVERY');
-    expect(fee, hasLength(1));
-    expect(fee.single.lineTotalMinor, 2000);
-    expect(fee.single.unitCostMinor, 0);
+    expect(items, hasLength(1));
+    expect(items.single.productVariantId, variantA);
+    expect(items.single.lineTotalMinor, 10000);
+    expect(items.where((item) => item.sku == 'DELIVERY'), isEmpty);
   });
 
   test('an order discount is recorded as a sale discount', () async {
@@ -285,13 +277,4 @@ void main() {
     expect(second, isA<FailureResult<void>>());
     expect(await database.select(database.sales).get(), hasLength(1));
   });
-}
-
-extension on StockAdjustmentDraft {
-  StockAdjustmentDraft copyWithQuantity(int quantity) => StockAdjustmentDraft(
-        branchId: branchId,
-        variantId: variantId,
-        countedQuantity: quantity,
-        reason: reason,
-      );
 }
