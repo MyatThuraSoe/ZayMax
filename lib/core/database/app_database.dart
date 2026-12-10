@@ -7,6 +7,8 @@ import 'connection/open_connection.dart';
 import 'tables/identity_tables.dart';
 import 'tables/inventory_tables.dart';
 import 'tables/product_tables.dart';
+import 'tables/purchase_tables.dart';
+import 'tables/return_tables.dart';
 import 'tables/sales_tables.dart';
 
 part 'app_database.g.dart';
@@ -40,6 +42,15 @@ part 'app_database.g.dart';
     SaleItems,
     SalePayments,
     SaleDiscounts,
+    Suppliers,
+    Purchases,
+    PurchaseItems,
+    PurchasePayments,
+    SupplierReturns,
+    SupplierReturnItems,
+    SaleReturns,
+    SaleReturnItems,
+    Refunds,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -87,6 +98,17 @@ class AppDatabase extends _$AppDatabase {
             await migrator.createTable(saleItems);
             await migrator.createTable(salePayments);
             await migrator.createTable(saleDiscounts);
+          }
+          if (from < 6) {
+            await migrator.createTable(suppliers);
+            await migrator.createTable(purchases);
+            await migrator.createTable(purchaseItems);
+            await migrator.createTable(purchasePayments);
+            await migrator.createTable(supplierReturns);
+            await migrator.createTable(supplierReturnItems);
+            await migrator.createTable(saleReturns);
+            await migrator.createTable(saleReturnItems);
+            await migrator.createTable(refunds);
           }
         },
         beforeOpen: (details) async {
