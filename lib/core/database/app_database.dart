@@ -5,6 +5,7 @@ import '../logging/app_logger.dart';
 import '../permissions/permissions.dart';
 import 'connection/open_connection.dart';
 import 'tables/identity_tables.dart';
+import 'tables/inventory_tables.dart';
 import 'tables/product_tables.dart';
 
 part 'app_database.g.dart';
@@ -27,6 +28,12 @@ part 'app_database.g.dart';
     Products,
     ProductVariants,
     Barcodes,
+    InventoryLevels,
+    StockMovements,
+    StockAdjustments,
+    StockAdjustmentItems,
+    StockTransfers,
+    StockTransferItems,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -59,6 +66,14 @@ class AppDatabase extends _$AppDatabase {
             await migrator.createTable(products);
             await migrator.createTable(productVariants);
             await migrator.createTable(barcodes);
+          }
+          if (from < 4) {
+            await migrator.createTable(inventoryLevels);
+            await migrator.createTable(stockMovements);
+            await migrator.createTable(stockAdjustments);
+            await migrator.createTable(stockAdjustmentItems);
+            await migrator.createTable(stockTransfers);
+            await migrator.createTable(stockTransferItems);
           }
         },
         beforeOpen: (details) async {
