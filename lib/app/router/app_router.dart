@@ -14,6 +14,11 @@ import '../../features/inventory/presentation/pages/stock_transfer_page.dart';
 import '../../features/products/presentation/pages/lookups_page.dart';
 import '../../features/products/presentation/pages/product_editor_page.dart';
 import '../../features/products/presentation/pages/products_page.dart';
+import '../../features/purchases/presentation/pages/create_purchase_page.dart';
+import '../../features/purchases/presentation/pages/purchase_detail_page.dart';
+import '../../features/purchases/presentation/pages/purchases_page.dart';
+import '../../features/purchases/presentation/pages/suppliers_page.dart';
+import '../../features/returns/presentation/pages/sale_return_page.dart';
 import '../../features/sales/presentation/pages/pos_page.dart';
 import '../../features/sales/presentation/pages/sales_history_page.dart';
 import '../shell/app_shell.dart';
@@ -45,13 +50,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               !session.can(ZxPermission.manageInventory.code)) {
             return '/dashboard';
           }
+          if (location.startsWith('/purchases') &&
+              !session.can(ZxPermission.managePurchases.code)) {
+            return '/dashboard';
+          }
           if (location.startsWith('/pos') &&
               !session.can(ZxPermission.processSales.code)) {
             return '/dashboard';
           }
+          if (location.contains('/return') &&
+              !session.can(ZxPermission.refundTransactions.code)) {
+            return '/dashboard';
+          }
           if (location.startsWith('/sales') &&
               !session.can(ZxPermission.processSales.code) &&
-              !session.can(ZxPermission.viewReports.code)) {
+              !session.can(ZxPermission.viewReports.code) &&
+              !session.can(ZxPermission.refundTransactions.code)) {
             return '/dashboard';
           }
           return null;
@@ -75,10 +89,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             path: '/dashboard',
             builder: (_, __) => const DashboardPage(),
           ),
-          GoRoute(
-            path: '/pos',
-            builder: (_, __) => const PosPage(),
-          ),
+          GoRoute(path: '/pos', builder: (_, __) => const PosPage()),
           GoRoute(
             path: '/sales',
             builder: (_, __) => const SalesHistoryPage(),
@@ -87,6 +98,34 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: ':saleId',
                 builder: (_, state) => SaleReceiptPage(
                   saleId: state.pathParameters['saleId']!,
+                ),
+                routes: [
+                  GoRoute(
+                    path: 'return',
+                    builder: (_, state) => SaleReturnPage(
+                      saleId: state.pathParameters['saleId']!,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/purchases',
+            builder: (_, __) => const PurchasesPage(),
+            routes: [
+              GoRoute(
+                path: 'new',
+                builder: (_, __) => const CreatePurchasePage(),
+              ),
+              GoRoute(
+                path: 'suppliers',
+                builder: (_, __) => const SuppliersPage(),
+              ),
+              GoRoute(
+                path: ':purchaseId',
+                builder: (_, state) => PurchaseDetailPage(
+                  purchaseId: state.pathParameters['purchaseId']!,
                 ),
               ),
             ],

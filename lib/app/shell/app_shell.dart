@@ -28,17 +28,20 @@ class AppShell extends ConsumerWidget {
         Icons.dashboard_outlined,
       ),
       if (session.can(ZxPermission.processSales.code))
-        const _NavDestination(
-          '/pos',
-          'POS',
-          Icons.point_of_sale_outlined,
-        ),
+        const _NavDestination('/pos', 'POS', Icons.point_of_sale_outlined),
       if (session.can(ZxPermission.processSales.code) ||
-          session.can(ZxPermission.viewReports.code))
+          session.can(ZxPermission.viewReports.code) ||
+          session.can(ZxPermission.refundTransactions.code))
         const _NavDestination(
           '/sales',
           'Sales',
           Icons.receipt_long_outlined,
+        ),
+      if (session.can(ZxPermission.managePurchases.code))
+        const _NavDestination(
+          '/purchases',
+          'Purchases',
+          Icons.local_shipping_outlined,
         ),
       if (session.can(ZxPermission.viewProducts.code))
         const _NavDestination(
@@ -106,7 +109,8 @@ class AppShell extends ConsumerWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10),
             child: Center(
               child: Text(
-                '${session.user?.displayName ?? ''} · ${session.branch?.name ?? 'No branch'}',
+                '${session.user?.displayName ?? ''} · '
+                '${session.branch?.name ?? 'No branch'}',
               ),
             ),
           ),

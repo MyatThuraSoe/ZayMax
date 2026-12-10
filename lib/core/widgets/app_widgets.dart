@@ -105,3 +105,49 @@ class PageHeader extends StatelessWidget {
         ],
       );
 }
+
+class ZxSearchField extends StatelessWidget {
+  const ZxSearchField({
+    required this.hint,
+    required this.onChanged,
+    this.controller,
+    super.key,
+  });
+
+  final String hint;
+  final ValueChanged<String> onChanged;
+  final TextEditingController? controller;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        onChanged: onChanged,
+        decoration: InputDecoration(
+          prefixIcon: const Icon(Icons.search),
+          hintText: hint,
+        ),
+      );
+}
+
+class ZxTextField extends StatelessWidget {
+  const ZxTextField({
+    required this.controller,
+    required this.label,
+    this.keyboardType,
+    this.obscureText = false,
+    super.key,
+  });
+
+  final TextEditingController controller;
+  final String label;
+  final TextInputType? keyboardType;
+  final bool obscureText;
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: controller,
+        keyboardType: keyboardType,
+        obscureText: obscureText,
+        decoration: InputDecoration(labelText: label),
+      );
+}
