@@ -35,6 +35,7 @@ class SessionState {
     this.user,
     this.business,
     this.branch,
+    this.allowedBranches = const [],
     this.permissions = const {},
     this.message,
   });
@@ -44,11 +45,44 @@ class SessionState {
   final SessionStatus status;
   final AppUser? user;
   final BusinessSummary? business;
+
+  /// The branch the user is currently working in.
   final BranchSummary? branch;
+
+  /// Every branch the user is authorised to use in the active business.
+  /// Owners and manage_branches holders get all active branches; other
+  /// employees get only the branches linked through member_branches.
+  final List<BranchSummary> allowedBranches;
+
   final Set<String> permissions;
   final String? message;
 
   bool can(String permission) => permissions.contains(permission);
+
+  bool canAccessBranch(String branchId) =>
+      allowedBranches.any((candidate) => candidate.id == branchId);
+
+  Set<String> get allowedBranchIds =>
+      allowedBranches.map((candidate) => candidate.id).toSet();
+
+  SessionState copyWith({
+    SessionStatus? status,
+    AppUser? user,
+    BusinessSummary? business,
+    BranchSummary? branch,
+    List<BranchSummary>? allowedBranches,
+    Set<String>? permissions,
+    String? message,
+  }) =>
+      SessionState(
+        status: status ?? this.status,
+        user: user ?? this.user,
+        business: business ?? this.business,
+        branch: branch ?? this.branch,
+        allowedBranches: allowedBranches ?? this.allowedBranches,
+        permissions: permissions ?? this.permissions,
+        message: message ?? this.message,
+      );
 }
 
 final sessionControllerProvider =
@@ -130,34 +164,84 @@ class SessionController extends Notifier<SessionState> {
       );
       return;
     }
-    await selectBusiness(business);
+    await selectBusiness(business, user: user);
   }
 
-  Future<void> selectBusiness(BusinessSummary business) async {
-    final user = state.user ??
+  Future<void> selectBusiness(
+    BusinessSummary business, {
+    AppUser? user,
+  }) async {
+    final database = ref.read(appDatabaseProvider);
+    final resolvedUser = user ??
+        state.user ??
         await _repository.userById(
-          (await ref
-              .read(appDatabaseProvider)
-              .getSetting(AppConstants.activeUserId))!,
+          (await database.getSetting(AppConstants.activeUserId))!,
         );
-    if (user == null) {
+    if (resolvedUser == null) {
       state = const SessionState(status: SessionStatus.unauthenticated);
       return;
     }
-    final branch = await _repository.mainBranch(business.id);
-    final permissions = await _repository.permissionsFor(user.id, business.id);
-    final database = ref.read(appDatabaseProvider);
+
+    final permissions =
+        await _repository.permissionsFor(resolvedUser.id, business.id);
+    final allowedBranches =
+        await _repository.branchesFor(resolvedUser.id, business.id);
+
+    // Restore the previously active branch only if it is still allowed.
+    // Otherwise fall back to the main branch if allowed, then the first
+    // allowed branch. A user with no allowed branch gets no branch and
+    // every branch-scoped action is refused.
+    final savedBranchId = await database.getSetting(AppConstants.activeBranchId);
+    BranchSummary? branch;
+    for (final candidate in allowedBranches) {
+      if (candidate.id == savedBranchId) branch = candidate;
+    }
+    branch ??= allowedBranches.where((candidate) => candidate.isMain).firstOrNull;
+    branch ??= allowedBranches.firstOrNull;
+
     await database.setSetting(AppConstants.activeOrganizationId, business.id);
     if (branch != null) {
       await database.setSetting(AppConstants.activeBranchId, branch.id);
+    } else {
+      await database.deleteSetting(AppConstants.activeBranchId);
     }
+
     state = SessionState(
       status: SessionStatus.authenticated,
-      user: user,
+      user: resolvedUser,
       business: business,
       branch: branch,
+      allowedBranches: allowedBranches,
       permissions: permissions,
+      message: allowedBranches.isEmpty
+          ? 'You are not assigned to any branch. Ask the owner to assign one.'
+          : null,
     );
+  }
+
+  /// Switch the working branch. Only branches in [SessionState.allowedBranches]
+  /// are accepted; anything else is ignored and reported as a failure.
+  Future<PermissionFailure?> selectBranch(String branchId) async {
+    BranchSummary? target;
+    for (final candidate in state.allowedBranches) {
+      if (candidate.id == branchId) target = candidate;
+    }
+    if (target == null) {
+      return const PermissionFailure('You are not assigned to that branch.');
+    }
+    await ref
+        .read(appDatabaseProvider)
+        .setSetting(AppConstants.activeBranchId, target.id);
+    state = state.copyWith(branch: target);
+    return null;
+  }
+
+  /// Re-read branches and permissions for the active business. Call after
+  /// creating a branch or changing an assignment so the session reflects it.
+  Future<void> refreshAccess() async {
+    final business = state.business;
+    if (business == null || state.status != SessionStatus.authenticated) return;
+    await selectBusiness(business, user: state.user);
   }
 
   Future<List<BusinessSummary>> availableBusinesses() async {
@@ -187,5 +271,17 @@ class SessionController extends Notifier<SessionState> {
     return state.can(permission)
         ? null
         : const PermissionFailure('You do not have permission for this action.');
+  }
+
+  /// Application-layer branch guard used by feature Actions before calling
+  /// a repository. The repository performs the same check against the
+  /// database, so this is a fast fail, not the only line of defence.
+  PermissionFailure? requireBranch(String? branchId) {
+    if (branchId == null) {
+      return const PermissionFailure('Select a branch first.');
+    }
+    return state.canAccessBranch(branchId)
+        ? null
+        : const PermissionFailure('You are not assigned to that branch.');
   }
 }
