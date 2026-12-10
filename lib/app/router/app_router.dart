@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/permissions/permissions.dart';
 import '../../features/authentication/presentation/pages/auth_pages.dart';
 import '../../features/authentication/presentation/providers/auth_providers.dart';
 import '../../features/dashboard/presentation/pages/dashboard_page.dart';
@@ -37,7 +38,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           return location == '/businesses' ? null : '/businesses';
         case SessionStatus.authenticated:
           const authLocations = {'/splash', '/setup', '/login', '/businesses'};
-          return authLocations.contains(location) ? '/dashboard' : null;
+          if (authLocations.contains(location)) return '/dashboard';
+          if (location.startsWith('/inventory') &&
+              !session.can(ZxPermission.manageInventory.code)) {
+            return '/dashboard';
+          }
+          return null;
       }
     },
     routes: [

@@ -58,19 +58,14 @@ class StockMovements extends Table {
   TextColumn get createdBy => text().nullable().references(Users, #id)();
   TextColumn get deviceId => text().nullable()();
 
-  /// Guards against the same logical operation being applied twice, which
-  /// matters once cloud synchronization retries failed batches.
-  TextColumn get idempotencyKey => text().nullable()();
+  /// Guards against the same logical operation being applied twice. SQLite
+  /// allows more than one null in a unique column, while real keys are unique.
+  TextColumn get idempotencyKey => text().nullable().unique()();
 
   DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
-
-  @override
-  List<Set<Column<Object>>> get uniqueKeys => [
-        {idempotencyKey},
-      ];
 }
 
 /// Header of a stock take or manual correction.

@@ -33,8 +33,7 @@ class AppShell extends ConsumerWidget {
           'Products',
           Icons.inventory_2_outlined,
         ),
-      if (session.can(ZxPermission.viewProducts.code) ||
-          session.can(ZxPermission.manageInventory.code))
+      if (session.can(ZxPermission.manageInventory.code))
         const _NavDestination(
           '/inventory',
           'Inventory',
