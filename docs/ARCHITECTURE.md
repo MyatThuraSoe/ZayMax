@@ -9,7 +9,9 @@ lib/
 └── features/
     ├── authentication/  # local users, sessions and business selection
     ├── dashboard/
-    └── products/        # catalog data/domain/presentation layers
+    ├── products/        # catalog data/domain/presentation layers
+    ├── inventory/       # movement ledger, levels, adjustments, transfers
+    └── sales/           # POS, atomic checkout, history and receipt data
 ```
 
 ## Boundaries
@@ -31,4 +33,16 @@ Local authentication is device-local, not cloud identity. Passwords use PBKDF2-H
 
 ## Product model
 
-A `Product` is descriptive catalog data. Every product owns one or more sellable `ProductVariant` rows. Simple products therefore still have exactly one variant, which keeps later inventory and POS logic variant-based. SKUs and barcodes identify variants, while category, brand and unit belong to the product.
+A `Product` is descriptive catalog data. Every product owns one or more sellable `ProductVariant` rows. Simple products therefore still have exactly one variant, which keeps inventory and POS logic variant-based. SKUs and barcodes identify variants, while category, brand and unit belong to the product.
+
+## Inventory ledger
+
+`inventory_levels` is a cached branch balance. It is changed only in a transaction that also appends a `stock_movements` row. Adjustments, transfers and sales share this rule. Failed multi-record operations roll back completely.
+
+## POS and sales
+
+The POS controller owns temporary cart state only. Checkout passes a sale draft to the application action, which enforces `process_sales` and `apply_discounts` before the repository runs.
+
+`SalesRepositoryImpl` is the transaction boundary for a completed cash sale. It reloads product and price data, recomputes all totals with `SaleRules`, checks current stock, then stores sale, items, discount, payment and inventory movements atomically. A per-cart UUID is persisted as the sale idempotency key, making a repeated checkout safe.
+
+The receipt screen reads stored sale-item snapshots instead of joining to mutable current product data.

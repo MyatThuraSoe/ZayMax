@@ -37,20 +37,31 @@
 - Router and application-layer inventory permission enforcement
 - Pure stock-rule tests plus in-memory Drift transaction tests
 
-## Next: Phase 4
+### Phase 4
 
-- Cashier-focused POS interface
-- Product, SKU and barcode search
-- Cart with quantities and permission-aware discounts
-- Customer selection foundation
-- Cash checkout
-- Atomic sale, payment and stock deduction
-- Sales history and receipt data
-- Interrupted-transaction safety and integration tests
+- Cashier-focused POS interface with product, SKU and barcode search
+- Cart quantity controls with current-stock limits
+- Optional customer selection foundation
+- Permission-aware fixed and percentage sale discounts
+- Integer subtotal, discount, total, cash and change calculations
+- Atomic sale, sale items, cash payment, discount and stock deduction
+- Idempotent checkout to prevent duplicate sales on retry
+- Sales history and stored receipt data
+- Real daily transaction/revenue dashboard figures
+- Pure sale-rule tests and in-memory Drift checkout integrity tests
+
+## Next: Phase 5
+
+- Supplier directory
+- Purchase orders and receiving
+- Purchase payments
+- Purchase-received stock movements
+- Sales returns and refund records
+- Restockable and non-restockable return rules
+- Permission checks and atomic rollback tests
 
 ## Later phases
 
-- Phase 5: purchases and returns
 - Phase 6: customers, orders and delivery
 - Phase 7: reports and accounting
 - Phase 8: printing, backup and restore
