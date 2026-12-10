@@ -8,6 +8,8 @@ enum StockMovementType {
   supplierReturn('supplier_return', 'Supplier return'),
   saleIssued('sale_issued', 'Sale'),
   customerReturn('customer_return', 'Customer return'),
+  orderAllocated('order_allocated', 'Order allocated'),
+  orderReleased('order_released', 'Order cancelled'),
   transferOut('transfer_out', 'Transfer out'),
   transferIn('transfer_in', 'Transfer in'),
   damaged('damaged', 'Damaged stock');
@@ -21,6 +23,7 @@ enum StockMovementType {
         adjustmentIncrease ||
         purchaseReceived ||
         customerReturn ||
+        orderReleased ||
         transferIn => true,
         _ => false,
       };
@@ -48,7 +51,6 @@ class InventoryItem {
     this.variantName,
     this.barcode,
   });
-
   final String variantId;
   final String productId;
   final String productName;
@@ -60,7 +62,6 @@ class InventoryItem {
   final int lowStockThreshold;
   final int costPriceMinor;
   final int sellingPriceMinor;
-
   String get displayName => variantName == null || variantName!.trim().isEmpty
       ? productName
       : '$productName · $variantName';
@@ -78,15 +79,12 @@ class InventorySummary {
     required this.outOfStockCount,
     required this.stockValueMinor,
   });
-
   final int variantCount;
   final int totalQuantity;
   final int lowStockCount;
   final int outOfStockCount;
   final int stockValueMinor;
-
-  factory InventorySummary.fromItems(List<InventoryItem> items) =>
-      InventorySummary(
+  factory InventorySummary.fromItems(List<InventoryItem> items) => InventorySummary(
         variantCount: items.length,
         totalQuantity: items.fold(0, (total, item) => total + item.quantityOnHand),
         lowStockCount: items.where((item) => item.isLowStock).length,
@@ -115,7 +113,6 @@ class StockMovementDetail {
     this.note,
     this.createdByName,
   });
-
   final String id;
   final String branchId;
   final String branchName;
@@ -132,7 +129,6 @@ class StockMovementDetail {
   final String? note;
   final String? createdByName;
   final DateTime createdAt;
-
   String get displayName => variantName == null || variantName!.trim().isEmpty
       ? productName
       : '$productName · $variantName';
@@ -140,12 +136,7 @@ class StockMovementDetail {
 
 @immutable
 class InventoryBranch {
-  const InventoryBranch({
-    required this.id,
-    required this.name,
-    required this.isMain,
-  });
-
+  const InventoryBranch({required this.id, required this.name, required this.isMain});
   final String id;
   final String name;
   final bool isMain;
@@ -160,7 +151,6 @@ class StockAdjustmentDraft {
     required this.reason,
     this.note,
   });
-
   final String branchId;
   final String variantId;
   final int countedQuantity;
@@ -170,11 +160,7 @@ class StockAdjustmentDraft {
 
 @immutable
 class StockTransferLineDraft {
-  const StockTransferLineDraft({
-    required this.variantId,
-    required this.quantity,
-  });
-
+  const StockTransferLineDraft({required this.variantId, required this.quantity});
   final String variantId;
   final int quantity;
 }
@@ -187,7 +173,6 @@ class StockTransferDraft {
     required this.lines,
     this.note,
   });
-
   final String sourceBranchId;
   final String destinationBranchId;
   final List<StockTransferLineDraft> lines;
