@@ -70,9 +70,36 @@ class DeliveryDetailPage extends ConsumerWidget {
                       child: const Text('Mark failed'),
                     ),
                   ],
+                  if (status == DeliveryStatus.failed)
+                    FilledButton.icon(
+                      onPressed: () =>
+                          _setStatus(context, ref, DeliveryStatus.dispatched),
+                      icon: const Icon(Icons.replay),
+                      label: const Text('Dispatch again'),
+                    ),
                 ],
               ),
             ),
+            if (status == DeliveryStatus.failed) ...[
+              const SizedBox(height: AppSpacing.md),
+              ZxCard(
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.warning_amber_rounded,
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    const Expanded(
+                      child: Text(
+                        'The last attempt failed. Dispatch again to retry, '
+                        'or cancel the order from the order page.',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: AppSpacing.lg),
             ZxCard(
               child: Column(

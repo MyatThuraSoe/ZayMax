@@ -8,6 +8,7 @@ import '../../../core/permissions/branch_access.dart';
 import '../../../core/utils/result.dart';
 import '../domain/entities/delivery_entities.dart';
 import '../domain/repositories/delivery_repository.dart';
+import '../domain/services/delivery_rules.dart';
 
 class _DeliveryRuleException implements Exception {
   const _DeliveryRuleException(this.message);
@@ -103,6 +104,16 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     required String userId,
     required DeliveryDraft draft,
   }) async {
+    if (draft.recipientName.trim().isEmpty ||
+        draft.recipientPhone.trim().isEmpty ||
+        draft.deliveryAddress.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Recipient name, phone and address are required.'),
+      );
+    }
+    if (draft.feeMinor < 0) {
+      return const FailureResult(ValidationFailure('Delivery fee is invalid.'));
+    }
     try {
       final order = await (_database.select(_database.orders)
             ..where(
@@ -117,6 +128,11 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
       if (order.status == 'cancelled') {
         return const FailureResult(
           ValidationFailure('A cancelled order cannot be delivered.'),
+        );
+      }
+      if (order.status == 'draft') {
+        return const FailureResult(
+          ValidationFailure('Confirm the order before creating a delivery.'),
         );
       }
       // The branch comes from the stored order, never from the caller.
@@ -226,9 +242,9 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
           action: 'manage deliveries in this branch',
         );
         final current = DeliveryStatus.fromCode(delivery.status);
-        if (current == DeliveryStatus.delivered) {
-          throw const _DeliveryRuleException(
-            'A delivered shipment cannot change status.',
+        if (!DeliveryRules.canTransition(current, status)) {
+          throw _DeliveryRuleException(
+            'Cannot move a delivery from ${current.label} to ${status.label}.',
           );
         }
         final now = DateTime.now();
