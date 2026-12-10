@@ -44,6 +44,14 @@ void main() {
             ownerUserId: userId,
           ),
         );
+    await database.into(database.memberships).insert(
+          MembershipsCompanion.insert(
+            id: 'membership-owner',
+            userId: userId,
+            organizationId: organizationId,
+            isOwner: const Value(true),
+          ),
+        );
     await database.into(database.branches).insert(
           BranchesCompanion.insert(
             id: branchId,

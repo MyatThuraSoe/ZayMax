@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zaymax/core/database/app_database.dart';
+import 'package:zaymax/core/errors/app_failure.dart';
 import 'package:zaymax/core/utils/result.dart';
 import 'package:zaymax/features/inventory/data/inventory_repository_impl.dart';
 import 'package:zaymax/features/inventory/domain/entities/inventory_entities.dart';
@@ -21,6 +22,7 @@ void main() {
   const otherOrg = 'org-2';
   const user = 'user-1';
   const branch = 'branch-main';
+  const secondBranch = 'branch-second';
   const variantA = 'variant-a';
   const variantB = 'variant-b';
 
@@ -71,12 +73,27 @@ void main() {
             ),
           );
     }
+    await database.into(database.memberships).insert(
+          MembershipsCompanion.insert(
+            id: 'membership-owner',
+            userId: user,
+            organizationId: org,
+            isOwner: const Value(true),
+          ),
+        );
     await database.into(database.branches).insert(
           BranchesCompanion.insert(
             id: branch,
             organizationId: org,
             name: 'Main',
             isMain: const Value(true),
+          ),
+        );
+    await database.into(database.branches).insert(
+          BranchesCompanion.insert(
+            id: secondBranch,
+            organizationId: org,
+            name: 'Second',
           ),
         );
     await database.into(database.units).insert(
@@ -347,6 +364,52 @@ void main() {
     );
 
     expect(result, isA<FailureResult<CompletedSale>>());
+    expect(await onHand(variantA), 5);
+    expect(await database.select(database.sales).get(), isEmpty);
+  });
+
+  test('employee cannot sell stock in an unassigned branch', () async {
+    await stock(variantA, 5);
+    const employee = 'employee-1';
+    await database.into(database.users).insert(
+          UsersCompanion.insert(
+            id: employee,
+            username: 'cashier',
+            displayName: 'Cashier',
+            passwordHash: 'x',
+          ),
+        );
+    await database.into(database.memberships).insert(
+          MembershipsCompanion.insert(
+            id: 'membership-cashier',
+            userId: employee,
+            organizationId: org,
+          ),
+        );
+    await database.into(database.memberBranches).insert(
+          MemberBranchRow(
+            membershipId: 'membership-cashier',
+            branchId: secondBranch,
+          ),
+        );
+
+    final result = await sales.completeCashSale(
+      organizationId: org,
+      userId: employee,
+      deviceId: 'device-1',
+      draft: const SaleDraft(
+        branchId: branch,
+        lines: [
+          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000),
+        ],
+        tenderedMinor: 5000,
+        idempotencyKey: 'checkout-forbidden-branch',
+      ),
+    );
+
+    expect(result, isA<FailureResult<CompletedSale>>());
+    expect((result as FailureResult<CompletedSale>).failure,
+        isA<PermissionFailure>());
     expect(await onHand(variantA), 5);
     expect(await database.select(database.sales).get(), isEmpty);
   });
