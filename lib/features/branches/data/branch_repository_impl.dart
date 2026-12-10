@@ -62,8 +62,7 @@ class BranchRepositoryImpl implements BranchRepository {
     return row.read(count) ?? 0;
   }
 
-  /// Total units held in a branch. `sum()` is a BigInt aggregate in drift,
-  /// so it is narrowed here rather than at every call site.
+  /// Total units held in a branch. SUM returns null when there are no rows.
   Future<int> _stockUnits(String organizationId, String branchId) async {
     final total = _database.inventoryLevels.quantityOnHand.sum();
     final query = _database.selectOnly(_database.inventoryLevels)
@@ -73,7 +72,7 @@ class BranchRepositoryImpl implements BranchRepository {
             _database.inventoryLevels.branchId.equals(branchId),
       );
     final row = await query.getSingle();
-    return (row.read(total) ?? BigInt.zero).toInt();
+    return row.read(total) ?? 0;
   }
 
   @override
