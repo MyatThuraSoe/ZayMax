@@ -69,24 +69,33 @@ class _CreatePurchasePageState extends ConsumerState<CreatePurchasePage> {
                           message: '$error',
                           icon: Icons.error_outline,
                         ),
-                        data: (rows) => ListView.separated(
-                          itemCount: rows.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: AppSpacing.xs),
-                          itemBuilder: (context, index) {
-                            final product = rows[index];
-                            return ListTile(
-                              title: Text(product.displayName),
-                              subtitle: Text(product.sku),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.add_circle_outline),
-                                onPressed: () => ref
-                                    .read(purchaseCartProvider.notifier)
-                                    .add(product),
+                        data: (rows) => rows.isEmpty
+                            ? const ZxEmptyState(
+                                title: 'No products',
+                                message:
+                                    'Create products first, then record purchases.',
+                                icon: Icons.inventory_2_outlined,
+                              )
+                            : ListView.separated(
+                                itemCount: rows.length,
+                                separatorBuilder: (_, __) =>
+                                    const SizedBox(height: AppSpacing.xs),
+                                itemBuilder: (context, index) {
+                                  final product = rows[index];
+                                  return ListTile(
+                                    title: Text(product.displayName),
+                                    subtitle: Text(product.sku),
+                                    trailing: IconButton(
+                                      icon: const Icon(
+                                        Icons.add_circle_outline,
+                                      ),
+                                      onPressed: () => ref
+                                          .read(purchaseCartProvider.notifier)
+                                          .add(product),
+                                    ),
+                                  );
+                                },
                               ),
-                            );
-                          },
-                        ),
                       ),
                     ),
                   ],
@@ -108,7 +117,7 @@ class _CreatePurchasePageState extends ConsumerState<CreatePurchasePage> {
                         loading: () => const LinearProgressIndicator(),
                         error: (error, _) => Text('$error'),
                         data: (rows) => DropdownButtonFormField<String>(
-                          initialValue: cart.supplier?.id,
+                          value: cart.supplier?.id,
                           decoration:
                               const InputDecoration(labelText: 'Supplier'),
                           items: [
@@ -119,6 +128,7 @@ class _CreatePurchasePageState extends ConsumerState<CreatePurchasePage> {
                               ),
                           ],
                           onChanged: (value) {
+                            if (value == null) return;
                             final supplier = rows.firstWhere(
                               (item) => item.id == value,
                             );
@@ -141,6 +151,7 @@ class _CreatePurchasePageState extends ConsumerState<CreatePurchasePage> {
                                 children: [
                                   for (final line in cart.lines)
                                     _CartLineTile(
+                                      key: ValueKey(line.product.variantId),
                                       variantId: line.product.variantId,
                                       name: line.product.displayName,
                                       quantity: line.quantity,
@@ -165,9 +176,8 @@ class _CreatePurchasePageState extends ConsumerState<CreatePurchasePage> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                       FilledButton.icon(
-                        onPressed: cart.lines.isEmpty || _saving
-                            ? null
-                            : _save,
+                        onPressed:
+                            cart.lines.isEmpty || _saving ? null : _save,
                         icon: const Icon(Icons.save_outlined),
                         label: Text(_saving ? 'Saving...' : 'Save draft'),
                       ),
@@ -205,6 +215,7 @@ class _CartLineTile extends ConsumerWidget {
     required this.name,
     required this.quantity,
     required this.unitCostMinor,
+    super.key,
   });
 
   final String variantId;
@@ -214,43 +225,44 @@ class _CartLineTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final controller = ref.read(purchaseCartProvider.notifier);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
           Expanded(child: Text(name)),
           SizedBox(
-            width: 54,
+            width: 60,
             child: TextFormField(
               initialValue: '$quantity',
               textAlign: TextAlign.center,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(isDense: true, labelText: 'Qty'),
-              onFieldSubmitted: (value) => ref
-                  .read(purchaseCartProvider.notifier)
-                  .update(variantId, quantity: int.tryParse(value) ?? quantity),
+              decoration:
+                  const InputDecoration(isDense: true, labelText: 'Qty'),
+              onFieldSubmitted: (value) => controller.update(
+                variantId,
+                quantity: int.tryParse(value) ?? quantity,
+              ),
             ),
           ),
           const SizedBox(width: 8),
           SizedBox(
-            width: 90,
+            width: 96,
             child: TextFormField(
               initialValue: '$unitCostMinor',
               textAlign: TextAlign.center,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(isDense: true, labelText: 'Cost'),
-              onFieldSubmitted: (value) => ref
-                  .read(purchaseCartProvider.notifier)
-                  .update(
-                    variantId,
-                    unitCostMinor: int.tryParse(value) ?? unitCostMinor,
-                  ),
+              decoration:
+                  const InputDecoration(isDense: true, labelText: 'Cost'),
+              onFieldSubmitted: (value) => controller.update(
+                variantId,
+                unitCostMinor: int.tryParse(value) ?? unitCostMinor,
+              ),
             ),
           ),
           IconButton(
             icon: const Icon(Icons.close),
-            onPressed: () =>
-                ref.read(purchaseCartProvider.notifier).update(variantId, quantity: 0),
+            onPressed: () => controller.update(variantId, quantity: 0),
           ),
         ],
       ),
