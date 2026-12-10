@@ -19,14 +19,31 @@ class AppShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionControllerProvider);
-    final wide = MediaQuery.sizeOf(context).width >= AppConstants.desktopBreakpoint;
+    final wide =
+        MediaQuery.sizeOf(context).width >= AppConstants.desktopBreakpoint;
     final items = <_NavDestination>[
-      const _NavDestination('/dashboard', 'Dashboard', Icons.dashboard_outlined),
+      const _NavDestination(
+        '/dashboard',
+        'Dashboard',
+        Icons.dashboard_outlined,
+      ),
       if (session.can(ZxPermission.viewProducts.code))
-        const _NavDestination('/products', 'Products', Icons.inventory_2_outlined),
+        const _NavDestination(
+          '/products',
+          'Products',
+          Icons.inventory_2_outlined,
+        ),
+      if (session.can(ZxPermission.manageInventory.code))
+        const _NavDestination(
+          '/inventory',
+          'Inventory',
+          Icons.warehouse_outlined,
+        ),
     ];
     final selected = items.indexWhere(
-      (item) => currentLocation == item.route || currentLocation.startsWith('${item.route}/'),
+      (item) =>
+          currentLocation == item.route ||
+          currentLocation.startsWith('${item.route}/'),
     );
 
     final navigation = NavigationRail(
@@ -82,7 +99,8 @@ class AppShell extends ConsumerWidget {
           ),
           IconButton(
             tooltip: 'Switch business',
-            onPressed: ref.read(sessionControllerProvider.notifier).switchBusiness,
+            onPressed:
+                ref.read(sessionControllerProvider.notifier).switchBusiness,
             icon: const Icon(Icons.swap_horiz),
           ),
           const SizedBox(width: 8),

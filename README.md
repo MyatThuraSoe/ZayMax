@@ -2,7 +2,7 @@
 
 **Your Business. Your Control.**
 
-ZayMax is an offline-first retail management application by MegaCode. This branch contains the Flutter Windows foundation plus Phase 1 and Phase 2.
+ZayMax is an offline-first retail management application by MegaCode. This branch contains the Flutter Windows foundation plus Phases 1–3.
 
 ## Included
 
@@ -15,7 +15,12 @@ ZayMax is an offline-first retail management application by MegaCode. This branc
 - Categories, brands and units
 - Simple products and multi-variant products
 - Integer MMK pricing, SKU generation, barcode storage and catalog search
-- Application-layer permission checks for product mutations
+- Branch and variant inventory balances
+- Append-only stock movement history
+- Physical-count stock adjustments with reasons
+- Atomic branch-to-branch stock transfers
+- Live low-stock alerts and stock value at cost
+- Application-layer permission checks for product and inventory mutations
 
 ## Generate and run
 
@@ -27,23 +32,29 @@ flutter pub get
 dart run build_runner build --delete-conflicting-outputs
 dart format .
 flutter analyze
-flutter test
+flutter test -x database
+flutter test --tags database
 flutter run -d windows
 ```
 
-`flutter create ... .` fills in the Windows runner while retaining the existing application source.
+`flutter create ... .` fills in the Windows runner while retaining the existing application source. The database-tagged tests use an in-memory native SQLite database and require a local sqlite3 library. If the database tests cannot locate sqlite3, run the Windows app once or configure Drift's test SQLite library before retrying.
 
 ## App identity
 
 - Organization: `com.megacode`
 - Application ID: `com.megacode.zaymax`
 - Local database: application-support directory / `database/zaymax.sqlite`
+- Database schema: version 4
 
 ## Data rules
 
 - Business operations work without internet access.
 - Passwords are never stored in plaintext.
 - Financial values use integer minor units. MMK currently uses whole kyat.
-- Every catalog query and mutation is scoped by organization.
+- Every business query and mutation is scoped by organization.
+- Inventory is stored by branch and product variant.
+- Stock balances are changed only through an immutable movement row in the same transaction.
+- Transfers debit the source and credit the destination atomically.
+- Inventory mutations require the `manage_inventory` permission in the router and application layer.
 - Deletion is soft deletion for business records.
-- Cloud synchronization is not implemented; UUIDs, timestamps and versions prepare the data model for it.
+- Cloud synchronization is not implemented; UUIDs, timestamps, versions, device IDs and idempotency keys prepare the data model for it.

@@ -1,6 +1,6 @@
 # Development Roadmap
 
-## Completed in this branch
+## Completed
 
 ### Phase 0
 
@@ -25,17 +25,31 @@
 - SKUs, barcode records and catalog search
 - Permission-aware product actions
 
-## Next: Phase 3
+### Phase 3
 
-- Inventory records by branch and variant
-- Immutable stock movement history
-- Transactional stock adjustments
-- Low-stock thresholds and alerts
-- Inventory history and filters
+- Inventory records by branch and sellable product variant
+- Append-only stock movement history with resulting balances
+- Transactional physical-count stock adjustments
+- Low-stock thresholds, filters and dashboard alert
+- Inventory search by product, variant, SKU or barcode
+- Atomic branch-to-branch stock transfers
+- Stock value at cost for authorized users
+- Router and application-layer inventory permission enforcement
+- Pure stock-rule tests plus in-memory Drift transaction tests
+
+## Next: Phase 4
+
+- Cashier-focused POS interface
+- Product, SKU and barcode search
+- Cart with quantities and permission-aware discounts
+- Customer selection foundation
+- Cash checkout
+- Atomic sale, payment and stock deduction
+- Sales history and receipt data
+- Interrupted-transaction safety and integration tests
 
 ## Later phases
 
-- Phase 4: POS and sales
 - Phase 5: purchases and returns
 - Phase 6: customers, orders and delivery
 - Phase 7: reports and accounting
