@@ -5,10 +5,13 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/config/app_config.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
+import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../../inventory/presentation/providers/inventory_providers.dart';
 import '../../../products/presentation/providers/product_providers.dart';
+import '../../../sales/domain/entities/sales_entities.dart';
+import '../../../sales/presentation/providers/sales_providers.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -18,25 +21,51 @@ class DashboardPage extends ConsumerWidget {
     final session = ref.watch(sessionControllerProvider);
     final products = ref.watch(productListProvider).value ?? const [];
     final lowStockCount = ref.watch(lowStockCountProvider);
+    final canSell = session.can(ZxPermission.processSales.code);
+    final canSeeSales =
+        canSell || session.can(ZxPermission.viewReports.code);
+    final today = canSeeSales
+        ? ref.watch(dailySalesSummaryProvider).value ?? DailySalesSummary.empty
+        : DailySalesSummary.empty;
 
     return ListView(
       children: [
         PageHeader(
           title: 'Dashboard',
           subtitle: AppConfig.tagline,
-          action: session.can(ZxPermission.createProducts.code)
+          action: canSell
               ? FilledButton.icon(
-                  onPressed: () => context.go('/products/new'),
-                  icon: const Icon(Icons.add),
-                  label: const Text('New product'),
+                  onPressed: () => context.go('/pos'),
+                  icon: const Icon(Icons.point_of_sale_outlined),
+                  label: const Text('Open POS'),
                 )
-              : null,
+              : session.can(ZxPermission.createProducts.code)
+                  ? FilledButton.icon(
+                      onPressed: () => context.go('/products/new'),
+                      icon: const Icon(Icons.add),
+                      label: const Text('New product'),
+                    )
+                  : null,
         ),
         const SizedBox(height: AppSpacing.xl),
         Wrap(
           spacing: AppSpacing.lg,
           runSpacing: AppSpacing.lg,
           children: [
+            if (canSeeSales) ...[
+              _MetricCard(
+                label: "Today's revenue",
+                value: Money(today.revenueMinor).format(),
+                icon: Icons.payments_outlined,
+                onTap: () => context.go('/sales'),
+              ),
+              _MetricCard(
+                label: "Today's transactions",
+                value: '${today.transactionCount}',
+                icon: Icons.receipt_long_outlined,
+                onTap: () => context.go('/sales'),
+              ),
+            ],
             _MetricCard(
               label: 'Products',
               value: '${products.length}',
@@ -44,27 +73,19 @@ class DashboardPage extends ConsumerWidget {
               onTap: () => context.go('/products'),
             ),
             _MetricCard(
-              label: 'Active variants',
-              value:
-                  '${products.expand((product) => product.variants).where((variant) => variant.isActive).length}',
-              icon: Icons.style_outlined,
-            ),
-            const _MetricCard(
-              label: "Today's sales",
-              value: 'Not available',
-              icon: Icons.point_of_sale_outlined,
-            ),
-            _MetricCard(
               label: 'Low stock',
               value: '$lowStockCount',
               icon: Icons.warning_amber_outlined,
               warning: lowStockCount > 0,
-              onTap: () {
-                final controller = ref.read(inventoryFilterProvider.notifier);
-                final filter = ref.read(inventoryFilterProvider);
-                if (!filter.lowStockOnly) controller.toggleLowStock();
-                context.go('/inventory');
-              },
+              onTap: session.can(ZxPermission.manageInventory.code)
+                  ? () {
+                      final controller =
+                          ref.read(inventoryFilterProvider.notifier);
+                      final filter = ref.read(inventoryFilterProvider);
+                      if (!filter.lowStockOnly) controller.toggleLowStock();
+                      context.go('/inventory');
+                    }
+                  : null,
             ),
           ],
         ),
@@ -135,6 +156,7 @@ class _MetricCard extends StatelessWidget {
                       Text(
                         value,
                         style: Theme.of(context).textTheme.titleLarge,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),

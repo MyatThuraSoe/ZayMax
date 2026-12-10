@@ -14,6 +14,8 @@ import '../../features/inventory/presentation/pages/stock_transfer_page.dart';
 import '../../features/products/presentation/pages/lookups_page.dart';
 import '../../features/products/presentation/pages/product_editor_page.dart';
 import '../../features/products/presentation/pages/products_page.dart';
+import '../../features/sales/presentation/pages/pos_page.dart';
+import '../../features/sales/presentation/pages/sales_history_page.dart';
 import '../shell/app_shell.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -43,6 +45,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               !session.can(ZxPermission.manageInventory.code)) {
             return '/dashboard';
           }
+          if (location.startsWith('/pos') &&
+              !session.can(ZxPermission.processSales.code)) {
+            return '/dashboard';
+          }
+          if (location.startsWith('/sales') &&
+              !session.can(ZxPermission.processSales.code) &&
+              !session.can(ZxPermission.viewReports.code)) {
+            return '/dashboard';
+          }
           return null;
       }
     },
@@ -63,6 +74,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/dashboard',
             builder: (_, __) => const DashboardPage(),
+          ),
+          GoRoute(
+            path: '/pos',
+            builder: (_, __) => const PosPage(),
+          ),
+          GoRoute(
+            path: '/sales',
+            builder: (_, __) => const SalesHistoryPage(),
+            routes: [
+              GoRoute(
+                path: ':saleId',
+                builder: (_, state) => SaleReceiptPage(
+                  saleId: state.pathParameters['saleId']!,
+                ),
+              ),
+            ],
           ),
           GoRoute(
             path: '/products',
