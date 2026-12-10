@@ -50,22 +50,43 @@ class SaleReturnActions {
         PermissionFailure('You are not allowed to refund transactions.'),
       );
     }
+
+    final repository = _ref.read(saleReturnRepositoryProvider);
+
+    // The branch of a return is the branch of the original sale, never the
+    // branch the cashier happens to be working in. Checked here so a denied
+    // user is told immediately; the repository repeats the check inside its
+    // transaction, which remains the authoritative boundary.
+    final sale = await repository.returnableSale(
+      organizationId: organizationId,
+      saleId: saleId,
+    );
+    if (sale == null) {
+      return const FailureResult(NotFoundFailure('Sale was not found.'));
+    }
+    final branchFailure = _ref
+        .read(sessionControllerProvider.notifier)
+        .requireBranch(sale.branchId);
+    if (branchFailure != null) {
+      return FailureResult(branchFailure);
+    }
+
     final deviceId = await _ref
             .read(appDatabaseProvider)
             .getSetting(AppConstants.deviceId) ??
         'local-device';
-    return _ref.read(saleReturnRepositoryProvider).completeCashReturn(
-          organizationId: organizationId,
-          userId: userId,
-          deviceId: deviceId,
-          draft: SaleReturnDraft(
-            saleId: saleId,
-            lines: lines,
-            reason: reason,
-            note: note,
-            idempotencyKey: idempotencyKey ?? _uuid.v4(),
-          ),
-        );
+    return repository.completeCashReturn(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: deviceId,
+      draft: SaleReturnDraft(
+        saleId: saleId,
+        lines: lines,
+        reason: reason,
+        note: note,
+        idempotencyKey: idempotencyKey ?? _uuid.v4(),
+      ),
+    );
   }
 }
 

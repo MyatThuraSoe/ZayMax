@@ -62,6 +62,8 @@ class BranchRepositoryImpl implements BranchRepository {
     return row.read(count) ?? 0;
   }
 
+  /// Total units held in a branch. `sum()` is a BigInt aggregate in drift,
+  /// so it is narrowed here rather than at every call site.
   Future<int> _stockUnits(String organizationId, String branchId) async {
     final total = _database.inventoryLevels.quantityOnHand.sum();
     final query = _database.selectOnly(_database.inventoryLevels)
@@ -71,7 +73,7 @@ class BranchRepositoryImpl implements BranchRepository {
             _database.inventoryLevels.branchId.equals(branchId),
       );
     final row = await query.getSingle();
-    return row.read(total) ?? 0;
+    return (row.read(total) ?? BigInt.zero).toInt();
   }
 
   @override
@@ -199,6 +201,7 @@ class BranchRepositoryImpl implements BranchRepository {
                 id: id,
                 organizationId: organizationId,
                 name: trimmed,
+                address: Value(_nullableTrim(address)),
                 isMain: const Value(false),
               ),
             );
@@ -207,7 +210,11 @@ class BranchRepositoryImpl implements BranchRepository {
     } on _BranchPermissionException catch (error) {
       return FailureResult(PermissionFailure(error.message));
     } catch (error, stackTrace) {
-      AppLogger.error('createBranch failed', error, stackTrace);
+      AppLogger.error(
+        'createBranch failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
       return const FailureResult(
         DatabaseFailure('Could not create the branch.'),
       );
@@ -255,7 +262,11 @@ class BranchRepositoryImpl implements BranchRepository {
     } on _BranchPermissionException catch (error) {
       return FailureResult(PermissionFailure(error.message));
     } catch (error, stackTrace) {
-      AppLogger.error('renameBranch failed', error, stackTrace);
+      AppLogger.error(
+        'renameBranch failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
       return const FailureResult(
         DatabaseFailure('Could not rename the branch.'),
       );
@@ -318,7 +329,11 @@ class BranchRepositoryImpl implements BranchRepository {
     } on _BranchPermissionException catch (error) {
       return FailureResult(PermissionFailure(error.message));
     } catch (error, stackTrace) {
-      AppLogger.error('setBranchActive failed', error, stackTrace);
+      AppLogger.error(
+        'setBranchActive failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
       return const FailureResult(
         DatabaseFailure('Could not update the branch.'),
       );
@@ -388,10 +403,19 @@ class BranchRepositoryImpl implements BranchRepository {
     } on _BranchPermissionException catch (error) {
       return FailureResult(PermissionFailure(error.message));
     } catch (error, stackTrace) {
-      AppLogger.error('setMemberBranches failed', error, stackTrace);
+      AppLogger.error(
+        'setMemberBranches failed',
+        error: error,
+        stackTrace: stackTrace,
+      );
       return const FailureResult(
         DatabaseFailure('Could not update branch access.'),
       );
     }
+  }
+
+  String? _nullableTrim(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
 }
