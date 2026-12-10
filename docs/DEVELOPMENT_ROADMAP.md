@@ -2,73 +2,58 @@
 
 ## Completed
 
-### Phase 0
+### Phase 0 — Foundation
 
-- Flutter application bootstrap
-- Riverpod and GoRouter
-- Drift/SQLite database and migrations
-- Theme, responsive Windows shell, logging and reusable widgets
+- Flutter bootstrap, Windows target, Riverpod, GoRouter and Drift/SQLite
+- Theme, responsive desktop shell, logging and reusable widgets
 
-### Phase 1
+### Phase 1 — Shop and user foundation
 
-- Local owner registration and login
-- Organizations, branches and memberships
-- Seeded roles and permissions
-- Persistent active session and business selection
-- Local device identity
+- Offline owner registration/login, businesses, branches and memberships
+- Roles, permissions, session restoration and local device identity
 
-### Phase 2
+### Phase 2 — Product management
 
-- Categories, brands and units
-- Simple and variant products
-- Integer cost, selling and wholesale prices
-- SKUs, barcode records and catalogue search
-- Permission-aware product actions
+- Categories, brands, units, simple/variant products, SKUs and barcodes
+- Integer cost/selling prices, product search and permission-aware actions
 
-### Phase 3
+### Phase 3 — Inventory
 
-- Inventory records by branch and sellable product variant
-- Append-only stock movement history with resulting balances
-- Transactional physical-count stock adjustments
-- Low-stock thresholds, filters and dashboard alert
-- Inventory search by product, variant, SKU or barcode
-- Atomic branch-to-branch stock transfers
-- Stock value at cost for authorized users
-- Router and application-layer inventory permission enforcement
-- Pure stock-rule tests plus in-memory Drift transaction tests
+- Branch inventory balances and append-only stock movement ledger
+- Adjustments, low-stock alerts, history and atomic branch transfers
 
-### Phase 4
+### Phase 4 — POS and sales
 
-- Cashier-focused POS interface with product, SKU and barcode search
-- Cart quantity controls with current-stock limits
-- Optional customer selection foundation
-- Permission-aware fixed and percentage sale discounts
-- Integer subtotal, discount, total, cash and change calculations
-- Atomic sale, sale items, cash payment, discount and stock deduction
-- Idempotent checkout to prevent duplicate sales on retry
-- Sales history and stored receipt data
-- Real daily transaction/revenue dashboard figures
-- Pure sale-rule tests and in-memory Drift checkout integrity tests
+- POS cart, customer selection, discounts, cash checkout and receipts
+- Atomic sale/payment/inventory write and idempotent checkout
 
-### Phase 5
+### Phase 5 — Purchases and returns
 
-- Supplier directory
-- Purchase creation, line-level detail and receiving
-- Purchase payment recording with balance validation
-- Atomic `purchase_received` stock movements
-- Supplier returns with remaining-quantity caps and `supplier_return` movements
-- Customer returns, cash refunds and optional stock restoration
-- Restockable and non-restockable return rules
-- Idempotent purchase, sale-return and supplier-return operations
-- Dedicated `view_inventory` permission separate from `manage_inventory`
-- Branch access enforcement via owner status, `manage_branches` or `member_branches`
-- Active branch selection in the application shell
-- Branch settings for creating, renaming, activating/deactivating and assigning employees
-- Tests for purchase rules, receiving, payments, supplier returns, customer returns and cross-branch sale/purchase rejection
+- Suppliers, purchases, receiving, payments and supplier returns
+- Customer returns, refunds and restock rules
+- Branch-level access enforcement and `view_inventory` permission split
 
-## Verification gate before Phase 5 merge
+### Phase 6 — Customers, orders and delivery
 
-Run on a Windows machine with the Flutter toolchain:
+- Customer contact management and account activity
+- Facebook/Messenger/phone order recording
+- Order confirmation allocates stock; cancellation releases it
+- Delivery creation, dispatch, delivery/failure and retry flow
+- Completing a fully paid order creates one sale, preserving a single revenue source
+
+### Phase 7 — Reports and accounting
+
+- Expense categories and branch expenses
+- Append-only financial transaction ledger for cash inflows/outflows
+- Date-range revenue, sales returns, COGS, gross-profit and net-profit reports
+- Expense breakdown, cash-flow summary and top-product report
+- Inventory valuation by active branch
+- Multi-branch performance comparison
+- `manage_expenses` and `view_accounting` permissions with v9 role backfill
+
+## Verification gate
+
+Before merging Phase 7, run on Windows:
 
 ```bash
 flutter pub get
@@ -80,17 +65,19 @@ flutter test --tags database
 flutter run -d windows
 ```
 
-The Phase 5 pull request remains a draft until this gate passes.
+The pull request remains a draft until this gate passes.
 
-## Next: Phase 6
+## Next phases
 
-- Complete customer management and transaction history
-- Online/social order recording
-- Order status and payment status
-- Delivery records, items and documents
+### Phase 8 — Printing and backup
 
-## Later phases
+- Receipt, barcode and product-label printing interfaces
+- Printer configuration and paper sizes
+- Database backup, restore and migration verification
 
-- Phase 7: reports and accounting
-- Phase 8: printing, backup and restore
-- Phase 9: synchronization contracts and cloud readiness
+### Phase 9 — Cloud readiness
+
+- Sync outbox and metadata
+- Device operation identity
+- Conflict policy and API contracts
+- No live Go backend until explicitly requested
