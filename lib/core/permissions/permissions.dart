@@ -16,6 +16,8 @@ enum ZxPermission {
   manageOrders('manage_orders', 'Manage orders'),
   manageDeliveries('manage_deliveries', 'Manage deliveries'),
   viewReports('view_reports', 'View reports'),
+  manageExpenses('manage_expenses', 'Manage expenses'),
+  viewAccounting('view_accounting', 'View accounting'),
   manageEmployees('manage_employees', 'Manage employees'),
   manageRoles('manage_roles', 'Manage roles'),
   manageBranches('manage_branches', 'Manage branches'),
@@ -60,6 +62,8 @@ abstract final class DefaultRoles {
       ZxPermission.manageOrders,
       ZxPermission.manageDeliveries,
       ZxPermission.viewReports,
+      ZxPermission.manageExpenses,
+      ZxPermission.viewAccounting,
       ZxPermission.manageEmployees,
     },
     cashier: {
@@ -93,12 +97,15 @@ abstract final class DefaultRoles {
       ZxPermission.viewProfitReports,
       ZxPermission.managePurchases,
       ZxPermission.viewReports,
+      ZxPermission.manageExpenses,
+      ZxPermission.viewAccounting,
     },
   };
 
   static Map<String, Set<ZxPermission>> get backfillV7 => {
         for (final entry in permissions.entries)
-          if (entry.key != owner && entry.value.contains(ZxPermission.viewInventory))
+          if (entry.key != owner &&
+              entry.value.contains(ZxPermission.viewInventory))
             entry.key: {ZxPermission.viewInventory},
       };
 
@@ -110,6 +117,17 @@ abstract final class DefaultRoles {
     salesStaff: {
       ZxPermission.manageOrders,
       ZxPermission.manageDeliveries,
+    },
+  };
+
+  static const Map<String, Set<ZxPermission>> backfillV9 = {
+    branchManager: {
+      ZxPermission.manageExpenses,
+      ZxPermission.viewAccounting,
+    },
+    accountant: {
+      ZxPermission.manageExpenses,
+      ZxPermission.viewAccounting,
     },
   };
 }
