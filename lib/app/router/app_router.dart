@@ -6,6 +6,10 @@ import 'package:go_router/go_router.dart';
 import '../../features/authentication/presentation/pages/auth_pages.dart';
 import '../../features/authentication/presentation/providers/auth_providers.dart';
 import '../../features/dashboard/presentation/pages/dashboard_page.dart';
+import '../../features/inventory/presentation/pages/inventory_page.dart';
+import '../../features/inventory/presentation/pages/stock_adjustment_page.dart';
+import '../../features/inventory/presentation/pages/stock_movements_page.dart';
+import '../../features/inventory/presentation/pages/stock_transfer_page.dart';
 import '../../features/products/presentation/pages/lookups_page.dart';
 import '../../features/products/presentation/pages/product_editor_page.dart';
 import '../../features/products/presentation/pages/products_page.dart';
@@ -71,6 +75,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (_, state) => ProductEditorPage(
                   productId: state.pathParameters['productId'],
                 ),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/inventory',
+            builder: (_, __) => const InventoryPage(),
+            routes: [
+              GoRoute(
+                path: 'movements',
+                builder: (_, __) => const StockMovementsPage(),
+              ),
+              GoRoute(
+                path: 'adjust',
+                builder: (_, state) => StockAdjustmentPage(
+                  initialVariantId: state.uri.queryParameters['variantId'],
+                ),
+              ),
+              GoRoute(
+                path: 'transfer',
+                builder: (_, __) => const StockTransferPage(),
               ),
             ],
           ),
