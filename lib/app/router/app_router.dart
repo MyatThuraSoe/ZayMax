@@ -14,6 +14,7 @@ import '../../features/dashboard/presentation/pages/dashboard_page.dart';
 import '../../features/delivery/presentation/pages/create_delivery_page.dart';
 import '../../features/delivery/presentation/pages/deliveries_page.dart';
 import '../../features/delivery/presentation/pages/delivery_detail_page.dart';
+import '../../features/expenses/presentation/pages/expenses_page.dart';
 import '../../features/inventory/presentation/pages/inventory_page.dart';
 import '../../features/inventory/presentation/pages/stock_adjustment_page.dart';
 import '../../features/inventory/presentation/pages/stock_movements_page.dart';
@@ -29,6 +30,7 @@ import '../../features/purchases/presentation/pages/purchase_detail_page.dart';
 import '../../features/purchases/presentation/pages/purchases_page.dart';
 import '../../features/purchases/presentation/pages/supplier_return_page.dart';
 import '../../features/purchases/presentation/pages/suppliers_page.dart';
+import '../../features/reports/presentation/pages/reports_page.dart';
 import '../../features/returns/presentation/pages/sale_return_page.dart';
 import '../../features/sales/presentation/pages/pos_page.dart';
 import '../../features/sales/presentation/pages/sales_history_page.dart';
@@ -100,6 +102,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           }
           if (location.startsWith('/deliveries') &&
               !session.can(ZxPermission.manageDeliveries.code)) {
+            return '/dashboard';
+          }
+          if (location.startsWith('/reports') &&
+              !session.can(ZxPermission.viewReports.code) &&
+              !session.can(ZxPermission.viewAccounting.code)) {
+            return '/dashboard';
+          }
+          if (location.startsWith('/expenses') &&
+              !session.can(ZxPermission.manageExpenses.code)) {
             return '/dashboard';
           }
           if (location.startsWith('/settings/branches') &&
@@ -277,6 +288,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (_, __) => const StockTransferPage(),
               ),
             ],
+          ),
+          GoRoute(
+            path: '/reports',
+            builder: (_, __) => const ReportsPage(),
+          ),
+          GoRoute(
+            path: '/expenses',
+            builder: (_, __) => const ExpensesPage(),
           ),
           GoRoute(
             path: '/settings',

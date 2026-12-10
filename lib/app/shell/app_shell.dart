@@ -74,6 +74,19 @@ class AppShell extends ConsumerWidget {
           'Inventory',
           Icons.warehouse_outlined,
         ),
+      if (session.can(ZxPermission.manageExpenses.code))
+        const _NavDestination(
+          '/expenses',
+          'Expenses',
+          Icons.payments_outlined,
+        ),
+      if (session.can(ZxPermission.viewReports.code) ||
+          session.can(ZxPermission.viewAccounting.code))
+        const _NavDestination(
+          '/reports',
+          'Reports',
+          Icons.bar_chart_outlined,
+        ),
       if (session.can(ZxPermission.manageBranches.code))
         const _NavDestination(
           '/settings/branches',
