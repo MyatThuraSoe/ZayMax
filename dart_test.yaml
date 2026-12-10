@@ -1,0 +1,3 @@
+tags:
+  database:
+    description: Needs a native sqlite3 library. Skip with `flutter test -x database`.
