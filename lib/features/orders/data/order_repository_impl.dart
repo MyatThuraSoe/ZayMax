@@ -249,8 +249,6 @@ class OrderRepositoryImpl implements OrderRepository {
         checked.add((variant, product, line));
       }
 
-      // Negotiated prices are allowed (common for Facebook/phone orders) but
-      // only for staff who may give discounts. Same rule as order discounts.
       if (priceOverridden || draft.discountMinor > 0) {
         final allowed = await _permissions.has(
           userId: userId,
@@ -533,9 +531,10 @@ class OrderRepositoryImpl implements OrderRepository {
   /// Writes the sale that represents a completed order. Must run inside the
   /// completion transaction. Idempotent on `order:<orderId>`.
   ///
-  /// The delivery fee is treated as part of the sale total (it is money the
-  /// customer paid), while the order discount is recorded as a fixed sale
-  /// discount so profit reports see the same figures as the order.
+  /// Delivery revenue remains in the sale header only: sale.subtotal equals
+  /// product subtotal + delivery fee, while sale_items contain product lines
+  /// only. This prevents delivery revenue from being attributed to a product
+  /// variant in best-seller and product-profit reports.
   Future<void> _recordSaleForOrder({
     required OrderRow order,
     required List<OrderItemRow> items,
@@ -551,8 +550,6 @@ class OrderRepositoryImpl implements OrderRepository {
 
     final saleId = _uuid.v4();
     final receiptNumber = _documentNumber('RCP', now, saleId);
-    // The order subtotal plus delivery fee is what the customer was billed
-    // before the discount; the sale total matches the order total exactly.
     final subtotal = order.subtotalMinor + order.deliveryFeeMinor;
 
     await _database.into(_database.sales).insert(
@@ -599,25 +596,6 @@ class OrderRepositoryImpl implements OrderRepository {
           );
     }
 
-    if (order.deliveryFeeMinor > 0) {
-      // Delivery fee as a non-stock sale line so the receipt and reports
-      // account for every unit of money the customer paid.
-      await _database.into(_database.saleItems).insert(
-            SaleItemsCompanion.insert(
-              id: _uuid.v4(),
-              saleId: saleId,
-              productVariantId: items.first.productVariantId,
-              productName: 'Delivery fee',
-              variantName: const Value(null),
-              sku: 'DELIVERY',
-              quantity: 0,
-              unitPriceMinor: order.deliveryFeeMinor,
-              unitCostMinor: 0,
-              lineTotalMinor: order.deliveryFeeMinor,
-            ),
-          );
-    }
-
     if (order.discountMinor > 0) {
       await _database.into(_database.saleDiscounts).insert(
             SaleDiscountsCompanion.insert(
@@ -648,9 +626,6 @@ class OrderRepositoryImpl implements OrderRepository {
         );
   }
 
-  /// Appends a ledger entry. The running balance is computed from the sum of
-  /// existing entries (not the "latest" row), so entries written in the same
-  /// millisecond can never produce a wrong balance.
   Future<void> _appendCustomerEntry({
     required String organizationId,
     required String customerId,
