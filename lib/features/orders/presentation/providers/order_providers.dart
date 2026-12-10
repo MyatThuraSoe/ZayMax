@@ -84,12 +84,13 @@ class OrderCartState {
     String? idempotencyKey,
     List<OrderCartLine>? lines,
     CustomerListItem? customer,
+    bool clearCustomer = false,
     OrderSource? source,
   }) =>
       OrderCartState(
         idempotencyKey: idempotencyKey ?? this.idempotencyKey,
         lines: lines ?? this.lines,
-        customer: customer ?? this.customer,
+        customer: clearCustomer ? null : customer ?? this.customer,
         source: source ?? this.source,
       );
 }
@@ -120,7 +121,9 @@ class OrderCart extends Notifier<OrderCartState> {
     }
     state = state.copyWith(lines: lines);
   }
-  void customer(CustomerListItem value) => state = state.copyWith(customer: value);
+  void customer(CustomerListItem? value) => state = value == null
+      ? state.copyWith(clearCustomer: true)
+      : state.copyWith(customer: value);
   void source(OrderSource value) => state = state.copyWith(source: value);
   void clear() => state = OrderCartState(idempotencyKey: _uuid.v4());
 }
