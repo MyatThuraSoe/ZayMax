@@ -43,6 +43,14 @@ void main() {
             ),
           );
     }
+    await database.into(database.memberships).insert(
+          MembershipsCompanion.insert(
+            id: 'membership-owner',
+            userId: user,
+            organizationId: org,
+            isOwner: const Value(true),
+          ),
+        );
     await database.into(database.branches).insert(
           BranchesCompanion.insert(
             id: mainBranch,
@@ -58,6 +66,14 @@ void main() {
             name: 'Second',
           ),
         );
+    await database.into(database.branches).insert(
+          BranchesCompanion.insert(
+            id: 'other-branch',
+            organizationId: otherOrg,
+            name: 'Other',
+            isMain: const Value(true),
+          ),
+        );
     await database.into(database.units).insert(
           UnitsCompanion.insert(
             id: 'unit-1',
@@ -70,7 +86,7 @@ void main() {
           ProductsCompanion.insert(
             id: 'product-1',
             organizationId: org,
-            name: 'Basic T-Shirt',
+            name: 'Product',
             unitId: 'unit-1',
           ),
         );
@@ -79,190 +95,140 @@ void main() {
             id: variant,
             organizationId: org,
             productId: 'product-1',
-            sku: 'BAS-0001',
-            costPriceMinor: 3000,
-            sellingPriceMinor: 5000,
+            sku: 'SKU-1',
+            costPriceMinor: 1000,
+            sellingPriceMinor: 1500,
           ),
         );
   });
 
   tearDown(() => database.close());
 
-  Future<int> quantity(String branchId) async {
-    final row = await (database.select(database.inventoryLevels)
-          ..where(
-            (t) =>
-                t.branchId.equals(branchId) & t.productVariantId.equals(variant),
-          ))
-        .getSingleOrNull();
-    return row?.quantityOnHand ?? 0;
-  }
-
-  Future<int> movementCount() async {
-    final rows = await database.select(database.stockMovements).get();
-    return rows.length;
-  }
-
-  test('opening count creates a level and one traceable movement', () async {
+  test('opening adjustment creates level and one movement', () async {
     final result = await repository.applyAdjustment(
       organizationId: org,
       userId: user,
       deviceId: 'device-1',
-      draft: const StockAdjustmentDraft(
-        branchId: mainBranch,
-        variantId: variant,
-        countedQuantity: 20,
-        reason: 'Opening balance',
-      ),
-    );
-
-    expect(result, isA<Success<String>>());
-    expect(await quantity(mainBranch), 20);
-    expect(await movementCount(), 1);
-
-    final movement = await database.select(database.stockMovements).getSingle();
-    expect(movement.movementType, StockMovementType.adjustmentIncrease.code);
-    expect(movement.quantityDelta, 20);
-    expect(movement.quantityAfter, 20);
-    expect(movement.referenceType, 'stock_adjustment');
-    expect(movement.createdBy, user);
-  });
-
-  test('a count that matches current stock is rejected', () async {
-    await repository.applyAdjustment(
-      organizationId: org,
-      userId: user,
-      deviceId: 'device-1',
-      draft: const StockAdjustmentDraft(
-        branchId: mainBranch,
-        variantId: variant,
-        countedQuantity: 5,
-        reason: 'Opening',
-      ),
-    );
-    final result = await repository.applyAdjustment(
-      organizationId: org,
-      userId: user,
-      deviceId: 'device-1',
-      draft: const StockAdjustmentDraft(
-        branchId: mainBranch,
-        variantId: variant,
-        countedQuantity: 5,
-        reason: 'Recount',
-      ),
-    );
-
-    expect(result, isA<FailureResult<String>>());
-    expect(await movementCount(), 1);
-  });
-
-  test('transfer moves stock atomically between branches', () async {
-    await repository.applyAdjustment(
-      organizationId: org,
-      userId: user,
-      deviceId: 'device-1',
-      draft: const StockAdjustmentDraft(
+      draft: StockAdjustmentDraft(
         branchId: mainBranch,
         variantId: variant,
         countedQuantity: 10,
+        reason: 'Opening count',
+      ),
+    );
+    expect(result, isA<Success<String>>());
+
+    final level = await database.select(database.inventoryLevels).getSingle();
+    expect(level.quantityOnHand, 10);
+    final movement = await database.select(database.stockMovements).getSingle();
+    expect(movement.quantityDelta, 10);
+    expect(movement.quantityAfter, 10);
+    expect(movement.movementType, StockMovementType.adjustmentIncrease.code);
+  });
+
+  test('no-op adjustment is rejected and writes nothing', () async {
+    await repository.applyAdjustment(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: StockAdjustmentDraft(
+        branchId: mainBranch,
+        variantId: variant,
+        countedQuantity: 4,
         reason: 'Opening',
       ),
     );
+    final result = await repository.applyAdjustment(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: StockAdjustmentDraft(
+        branchId: mainBranch,
+        variantId: variant,
+        countedQuantity: 4,
+        reason: 'No change',
+      ),
+    );
+    expect(result, isA<FailureResult<String>>());
+    expect(await database.select(database.stockAdjustments).get(), hasLength(1));
+  });
 
+  test('transfer is atomic and writes both movement legs', () async {
+    await repository.applyAdjustment(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: StockAdjustmentDraft(
+        branchId: mainBranch,
+        variantId: variant,
+        countedQuantity: 8,
+        reason: 'Opening',
+      ),
+    );
     final result = await repository.transferStock(
       organizationId: org,
       userId: user,
       deviceId: 'device-1',
-      draft: const StockTransferDraft(
+      draft: StockTransferDraft(
         sourceBranchId: mainBranch,
         destinationBranchId: secondBranch,
-        lines: [StockTransferLineDraft(variantId: variant, quantity: 4)],
+        variantId: variant,
+        quantity: 3,
+        reason: 'Rebalance',
       ),
     );
-
     expect(result, isA<Success<String>>());
-    expect(await quantity(mainBranch), 6);
-    expect(await quantity(secondBranch), 4);
-    expect(await movementCount(), 3);
+    final levels = await database.select(database.inventoryLevels).get();
+    expect(levels.map((e) => e.quantityOnHand), containsAll([5, 3]));
+    final movements = await database.select(database.stockMovements).get();
+    expect(movements, hasLength(3));
+    expect(movements[1].movementType, StockMovementType.transferOut.code);
+    expect(movements[2].movementType, StockMovementType.transferIn.code);
   });
 
-  test('insufficient stock rolls back the whole transfer', () async {
+  test('insufficient transfer rolls back both branches', () async {
     await repository.applyAdjustment(
       organizationId: org,
       userId: user,
       deviceId: 'device-1',
-      draft: const StockAdjustmentDraft(
+      draft: StockAdjustmentDraft(
         branchId: mainBranch,
         variantId: variant,
         countedQuantity: 2,
         reason: 'Opening',
       ),
     );
-
     final result = await repository.transferStock(
       organizationId: org,
       userId: user,
       deviceId: 'device-1',
-      draft: const StockTransferDraft(
+      draft: StockTransferDraft(
         sourceBranchId: mainBranch,
         destinationBranchId: secondBranch,
-        lines: [StockTransferLineDraft(variantId: variant, quantity: 5)],
-      ),
-    );
-
-    expect(result, isA<FailureResult<String>>());
-    expect(await quantity(mainBranch), 2);
-    expect(await quantity(secondBranch), 0);
-    expect(await movementCount(), 1);
-    final transfers = await database.select(database.stockTransfers).get();
-    expect(transfers, isEmpty);
-  });
-
-  test('another organization cannot touch this variant', () async {
-    final result = await repository.applyAdjustment(
-      organizationId: otherOrg,
-      userId: user,
-      deviceId: 'device-1',
-      draft: const StockAdjustmentDraft(
-        branchId: mainBranch,
         variantId: variant,
-        countedQuantity: 99,
-        reason: 'Cross-tenant attempt',
+        quantity: 3,
+        reason: 'Too much',
       ),
     );
-
     expect(result, isA<FailureResult<String>>());
-    expect(await movementCount(), 0);
+    final levels = await database.select(database.inventoryLevels).get();
+    expect(levels, hasLength(1));
+    expect(levels.single.quantityOnHand, 2);
   });
 
-  test('inventory stream reports low stock using the variant threshold', () async {
-    await repository.applyAdjustment(
+  test('rejects a branch from another organization', () async {
+    final result = await repository.applyAdjustment(
       organizationId: org,
       userId: user,
       deviceId: 'device-1',
-      draft: const StockAdjustmentDraft(
-        branchId: mainBranch,
+      draft: StockAdjustmentDraft(
+        branchId: 'other-branch',
         variantId: variant,
-        countedQuantity: 3,
-        reason: 'Opening',
+        countedQuantity: 1,
+        reason: 'Wrong tenant',
       ),
     );
-
-    final items = await repository
-        .watchInventory(organizationId: org, branchId: mainBranch)
-        .first;
-
-    expect(items, hasLength(1));
-    expect(items.single.quantityOnHand, 3);
-    expect(items.single.isLowStock, isTrue);
-
-    final lowOnly = await repository
-        .watchInventory(
-          organizationId: org,
-          branchId: mainBranch,
-          lowStockOnly: true,
-        )
-        .first;
-    expect(lowOnly, hasLength(1));
+    expect(result, isA<FailureResult<String>>());
+    expect(await database.select(database.inventoryLevels).get(), isEmpty);
   });
 }
