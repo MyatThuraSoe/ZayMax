@@ -93,6 +93,57 @@ class PurchaseSummary {
   int get balanceMinor => totalMinor - amountPaidMinor;
 }
 
+/// A single line of a purchase, enriched with how much has been received and
+/// how much has already been returned to the supplier. Used by the detail and
+/// supplier-return screens, which need per-variant quantities that the flat
+/// [PurchaseSummary] header does not carry.
+@immutable
+class PurchaseDetailLine {
+  const PurchaseDetailLine({
+    required this.variantId,
+    required this.displayName,
+    required this.sku,
+    required this.quantityOrdered,
+    required this.quantityReceived,
+    required this.quantityReturned,
+    required this.unitCostMinor,
+  });
+
+  final String variantId;
+  final String displayName;
+  final String sku;
+  final int quantityOrdered;
+  final int quantityReceived;
+  final int quantityReturned;
+  final int unitCostMinor;
+
+  /// Units still eligible to be returned to the supplier.
+  int get returnableQuantity => quantityReceived - quantityReturned;
+
+  int get lineTotalMinor => unitCostMinor * quantityOrdered;
+}
+
+@immutable
+class PurchaseDetail {
+  const PurchaseDetail({
+    required this.id,
+    required this.purchaseNumber,
+    required this.branchId,
+    required this.supplierId,
+    required this.supplierName,
+    required this.status,
+    required this.lines,
+  });
+
+  final String id;
+  final String purchaseNumber;
+  final String branchId;
+  final String supplierId;
+  final String supplierName;
+  final String status;
+  final List<PurchaseDetailLine> lines;
+}
+
 @immutable
 class PurchasePaymentDraft {
   const PurchasePaymentDraft({

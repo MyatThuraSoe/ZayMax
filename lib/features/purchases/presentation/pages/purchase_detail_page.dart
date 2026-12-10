@@ -16,6 +16,7 @@ class PurchaseDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final purchases = ref.watch(purchasesProvider);
+    final detail = ref.watch(purchaseDetailProvider(purchaseId));
     final session = ref.watch(sessionControllerProvider);
     final canManage = session.can(ZxPermission.managePurchases.code);
 
@@ -59,10 +60,8 @@ class PurchaseDetailPage extends ConsumerWidget {
                               ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(content: Text(failure.message)),
                           ),
-                          (_) =>
-                              ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                                content: Text('Stock received.')),
+                          (_) => ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Stock received.')),
                           ),
                         );
                       },
@@ -78,7 +77,8 @@ class PurchaseDetailPage extends ConsumerWidget {
                     ),
                   if (canManage)
                     OutlinedButton.icon(
-                      onPressed: () => _showPaymentDialog(context, ref, purchase.id),
+                      onPressed: () =>
+                          _showPaymentDialog(context, ref, purchase.id),
                       icon: const Icon(Icons.payment_outlined),
                       label: const Text('Record payment'),
                     ),
@@ -98,48 +98,67 @@ class PurchaseDetailPage extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Items',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
+                        Text('Items',
+                            style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: AppSpacing.sm),
-                        DataTable(
-                          columns: const [
-                            DataColumn(label: Text('Product')),
-                            DataColumn(label: Text('Qty'), numeric: true),
-                            DataColumn(label: Text('Cost'), numeric: true),
-                            DataColumn(label: Text('Total'), numeric: true),
-                          ],
-                          rows: [
-                            for (final item in purchase.items)
-                              DataRow(
-                                cells: [
-                                  DataCell(Text(item.displayName)),
-                                  DataCell(
-                                      Text('${item.quantityOrdered}')),
-                                  DataCell(Text(
-                                      Money(item.unitCostMinor).format())),
-                                  DataCell(Text(
-                                    Money(item.unitCostMinor *
-                                            item.quantityOrdered)
-                                        .format(),
-                                  )),
+                        detail.when(
+                          loading: () => const Padding(
+                            padding: EdgeInsets.all(AppSpacing.md),
+                            child: ZxLoading(),
+                          ),
+                          error: (error, _) =>
+                              Text('Could not load items: $error'),
+                          data: (value) {
+                            if (value == null || value.lines.isEmpty) {
+                              return const Text('This purchase has no items.');
+                            }
+                            return SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: DataTable(
+                                columns: const [
+                                  DataColumn(label: Text('Product')),
+                                  DataColumn(
+                                      label: Text('Ordered'), numeric: true),
+                                  DataColumn(
+                                      label: Text('Received'), numeric: true),
+                                  DataColumn(
+                                      label: Text('Returned'), numeric: true),
+                                  DataColumn(label: Text('Cost'), numeric: true),
+                                  DataColumn(
+                                      label: Text('Total'), numeric: true),
+                                ],
+                                rows: [
+                                  for (final line in value.lines)
+                                    DataRow(cells: [
+                                      DataCell(Text(line.displayName)),
+                                      DataCell(Text('${line.quantityOrdered}')),
+                                      DataCell(Text('${line.quantityReceived}')),
+                                      DataCell(Text('${line.quantityReturned}')),
+                                      DataCell(Text(
+                                          Money(line.unitCostMinor).format())),
+                                      DataCell(Text(
+                                          Money(line.lineTotalMinor).format())),
+                                    ]),
                                 ],
                               ),
-                          ],
+                            );
+                          },
                         ),
                       ],
                     ),
                   ),
                   const SizedBox(height: AppSpacing.md),
                   ZxCard(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    child: Column(
                       children: [
-                        Text('Total',
-                            style:
-                                Theme.of(context).textTheme.titleMedium),
-                        Text(Money(purchase.totalMinor).format()),
+                        _summaryRow(context, 'Total',
+                            Money(purchase.totalMinor).format()),
+                        const SizedBox(height: AppSpacing.xs),
+                        _summaryRow(context, 'Paid',
+                            Money(purchase.amountPaidMinor).format()),
+                        const SizedBox(height: AppSpacing.xs),
+                        _summaryRow(context, 'Balance',
+                            Money(purchase.balanceMinor).format()),
                       ],
                     ),
                   ),
@@ -151,6 +170,14 @@ class PurchaseDetailPage extends ConsumerWidget {
       },
     );
   }
+
+  Widget _summaryRow(BuildContext context, String label, String value) => Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.titleMedium),
+          Text(value),
+        ],
+      );
 
   void _showPaymentDialog(
     BuildContext context,
@@ -177,11 +204,10 @@ class PurchaseDetailPage extends ConsumerWidget {
             onPressed: () async {
               final amount = int.tryParse(amountController.text);
               if (amount == null || amount <= 0) return;
-              final result =
-                  await ref.read(purchaseActionsProvider).pay(
-                        purchaseId: purchaseId,
-                        amountMinor: amount,
-                      );
+              final result = await ref.read(purchaseActionsProvider).pay(
+                    purchaseId: purchaseId,
+                    amountMinor: amount,
+                  );
               if (!ctx.mounted) return;
               Navigator.pop(ctx);
               result.fold(
@@ -198,6 +224,5 @@ class PurchaseDetailPage extends ConsumerWidget {
         ],
       ),
     );
-    amountController.dispose();
   }
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
@@ -18,8 +19,12 @@ class SupplierReturnPage extends ConsumerStatefulWidget {
 
 class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
   final _reasonController = TextEditingController();
-  /// variantId -> quantity to return
+
+  /// variantId -> quantity to return.
   final Map<String, int> _quantities = {};
+
+  /// One key per page instance so a double submit returns the same stock once.
+  final String _idempotencyKey = const Uuid().v4();
   bool _saving = false;
 
   @override
@@ -30,32 +35,29 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
 
   @override
   Widget build(BuildContext context) {
-    final purchases = ref.watch(purchasesProvider);
+    final detail = ref.watch(purchaseDetailProvider(widget.purchaseId));
 
-    return purchases.when(
+    return detail.when(
       loading: () => const ZxLoading(),
       error: (error, _) => ZxEmptyState(
         title: 'Could not load purchase',
         message: '$error',
         icon: Icons.error_outline,
       ),
-      data: (rows) {
-        final matches = rows.where((row) => row.id == widget.purchaseId);
-        if (matches.isEmpty) {
+      data: (purchase) {
+        if (purchase == null) {
           return const ZxEmptyState(
             title: 'Purchase not found',
             message: 'This purchase does not belong to the active business.',
             icon: Icons.local_shipping_outlined,
           );
         }
-        final purchase = matches.first;
-
         if (purchase.status != 'received') {
           return ZxEmptyState(
             title: 'Cannot return',
             message:
                 'Stock can only be returned for received purchases. '
-                'This purchase has status \'${purchase.status}\'.',
+                "This purchase has status '${purchase.status}'.",
             icon: Icons.block_outlined,
             action: OutlinedButton(
               onPressed: () => context.go('/purchases/${widget.purchaseId}'),
@@ -64,9 +66,8 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
           );
         }
 
-        // Initialise quantity map to 0 for items that haven't been touched.
-        for (final item in purchase.items) {
-          _quantities.putIfAbsent(item.variantId, () => 0);
+        for (final line in purchase.lines) {
+          _quantities.putIfAbsent(line.variantId, () => 0);
         }
 
         return Column(
@@ -74,7 +75,8 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
           children: [
             PageHeader(
               title: 'Return to supplier',
-              subtitle: 'PO ${purchase.purchaseNumber} · ${purchase.supplierName}',
+              subtitle:
+                  'PO ${purchase.purchaseNumber} · ${purchase.supplierName}',
               action: OutlinedButton.icon(
                 onPressed: () => context.go('/purchases/${widget.purchaseId}'),
                 icon: const Icon(Icons.arrow_back),
@@ -89,22 +91,21 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Items to return',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
+                        Text('Items to return',
+                            style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
-                          'Enter how many units to send back. Leave 0 to skip a line.',
+                          'Enter how many units to send back. '
+                          'Leave 0 to skip a line.',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                         const SizedBox(height: AppSpacing.md),
-                        for (final item in purchase.items)
+                        for (final line in purchase.lines)
                           _LineRow(
-                            item: item,
-                            current: _quantities[item.variantId] ?? 0,
-                            onChange: (qty) => setState(() =>
-                                _quantities[item.variantId] = qty),
+                            line: line,
+                            current: _quantities[line.variantId] ?? 0,
+                            onChange: (qty) => setState(
+                                () => _quantities[line.variantId] = qty),
                           ),
                       ],
                     ),
@@ -114,10 +115,8 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Return details',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
+                        Text('Return details',
+                            style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: AppSpacing.md),
                         TextFormField(
                           controller: _reasonController,
@@ -131,7 +130,8 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   FilledButton.icon(
-                    onPressed: _saving ? null : () => _submit(context, purchase),
+                    onPressed:
+                        _saving ? null : () => _submit(context, purchase),
                     icon: _saving
                         ? const SizedBox(
                             height: 18,
@@ -150,7 +150,7 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
     );
   }
 
-  Future<void> _submit(BuildContext context, PurchaseSummary purchase) async {
+  Future<void> _submit(BuildContext context, PurchaseDetail purchase) async {
     final reason = _reasonController.text.trim();
     if (reason.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -159,23 +159,24 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
       return;
     }
     final lines = <SupplierReturnLineDraft>[];
-    for (final item in purchase.items) {
-      final qty = _quantities[item.variantId] ?? 0;
+    for (final line in purchase.lines) {
+      final qty = _quantities[line.variantId] ?? 0;
       if (qty <= 0) continue;
-      if (qty > item.quantityReceived) {
+      if (qty > line.returnableQuantity) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Cannot return more than ${item.quantityReceived} '
-              'units of ${item.displayName}.',
+              'Cannot return more than ${line.returnableQuantity} '
+              'units of ${line.displayName}.',
             ),
           ),
         );
         return;
       }
       lines.add(SupplierReturnLineDraft(
-        purchaseItemId: item.purchaseItemId,
+        variantId: line.variantId,
         quantity: qty,
+        unitCostMinor: line.unitCostMinor,
       ));
     }
     if (lines.isEmpty) {
@@ -190,8 +191,10 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
           SupplierReturnDraft(
             purchaseId: widget.purchaseId,
             branchId: purchase.branchId,
+            supplierId: purchase.supplierId,
             lines: lines,
             reason: reason,
+            idempotencyKey: _idempotencyKey,
           ),
         );
     if (!mounted) return;
@@ -213,17 +216,18 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
 
 class _LineRow extends StatelessWidget {
   const _LineRow({
-    required this.item,
+    required this.line,
     required this.current,
     required this.onChange,
   });
-  final PurchaseSummaryLine item;
+  final PurchaseDetailLine line;
   final int current;
   final ValueChanged<int> onChange;
 
   @override
   Widget build(BuildContext context) {
-    final cost = Money(item.unitCostMinor);
+    final cost = Money(line.unitCostMinor);
+    final max = line.returnableQuantity;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
       child: Row(
@@ -232,9 +236,9 @@ class _LineRow extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.displayName),
+                Text(line.displayName),
                 Text(
-                  'Received: ${item.quantityReceived} · ${cost.format()}',
+                  'Returnable: $max · ${cost.format()}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -256,9 +260,7 @@ class _LineRow extends StatelessWidget {
               ),
               IconButton(
                 icon: const Icon(Icons.add),
-                onPressed: current < item.quantityReceived
-                    ? () => onChange(current + 1)
-                    : null,
+                onPressed: current < max ? () => onChange(current + 1) : null,
               ),
             ],
           ),

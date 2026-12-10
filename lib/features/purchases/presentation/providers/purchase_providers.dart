@@ -61,6 +61,20 @@ final purchasesProvider = StreamProvider<List<PurchaseSummary>>((ref) {
       );
 });
 
+/// Line-level detail for one purchase. Re-reads whenever the purchases list
+/// changes, so receiving stock or returning to a supplier refreshes the
+/// received and returned quantities shown on the detail and return screens.
+final purchaseDetailProvider =
+    FutureProvider.family<PurchaseDetail?, String>((ref, purchaseId) {
+  final organizationId = ref.watch(sessionControllerProvider).business?.id;
+  if (organizationId == null) return Future.value();
+  ref.watch(purchasesProvider);
+  return ref.watch(purchaseRepositoryProvider).purchaseDetail(
+        organizationId: organizationId,
+        purchaseId: purchaseId,
+      );
+});
+
 @immutable
 class PurchaseCartLine {
   const PurchaseCartLine({
@@ -205,6 +219,13 @@ class PurchaseActions {
         PermissionFailure('You are not allowed to create purchases.'),
       );
     }
+    // Fast application-layer branch guard. The repository re-checks the same
+    // rule inside its transaction, so this only improves the error, it is not
+    // the security boundary.
+    final branchFailure = _ref
+        .read(sessionControllerProvider.notifier)
+        .requireBranch(branchId);
+    if (branchFailure != null) return FailureResult(branchFailure);
     if (cart.supplier == null) {
       return const FailureResult(ValidationFailure('Select a supplier.'));
     }
@@ -277,6 +298,10 @@ class PurchaseActions {
         PermissionFailure('You are not allowed to return supplier stock.'),
       );
     }
+    final branchFailure = _ref
+        .read(sessionControllerProvider.notifier)
+        .requireBranch(draft.branchId);
+    if (branchFailure != null) return FailureResult(branchFailure);
     return _ref.read(purchaseRepositoryProvider).returnToSupplier(
           organizationId: values.$1,
           userId: values.$2,

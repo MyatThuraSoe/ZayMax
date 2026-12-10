@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/constants/app_constants.dart';
 import '../../core/permissions/permissions.dart';
 import '../../features/authentication/presentation/providers/auth_providers.dart';
+import '../theme/app_theme.dart';
 
 class AppShell extends ConsumerWidget {
   const AppShell({
@@ -123,7 +124,8 @@ class AppShell extends ConsumerWidget {
             ),
           IconButton(
             tooltip: 'Switch business',
-            onPressed: ref.read(sessionControllerProvider.notifier).switchBusiness,
+            onPressed:
+                ref.read(sessionControllerProvider.notifier).switchBusiness,
             icon: const Icon(Icons.swap_horiz),
           ),
           const SizedBox(width: 8),
@@ -132,10 +134,12 @@ class AppShell extends ConsumerWidget {
       body: Row(
         children: [
           if (wide) navigation,
-          Expanded(child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.xl),
-            child: child,
-          )),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              child: child,
+            ),
+          ),
         ],
       ),
       drawer: wide ? null : Drawer(child: navigation),
@@ -148,12 +152,4 @@ class _NavDestination {
   final String route;
   final String label;
   final IconData icon;
-}
-
-// AppSpacing must be resolvable from this file; we re-export from app_theme
-const AppSpacing = _AppSpacing();
-
-class _AppSpacing {
-  const _AppSpacing();
-  double get xl => 24;
 }

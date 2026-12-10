@@ -24,6 +24,14 @@ abstract interface class PurchaseRepository {
     String? branchId,
   });
 
+  /// Full line-level view of one purchase, including received and returned
+  /// quantities. Returns null when the purchase does not belong to the
+  /// organization.
+  Future<PurchaseDetail?> purchaseDetail({
+    required String organizationId,
+    required String purchaseId,
+  });
+
   Future<Result<String>> createPurchase({
     required String organizationId,
     required String userId,
