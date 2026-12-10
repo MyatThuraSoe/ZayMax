@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_theme.dart';
+import '../../../../core/permissions/permissions.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../providers/purchase_providers.dart';
 
 class PurchaseDetailPage extends ConsumerWidget {
@@ -14,6 +16,9 @@ class PurchaseDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final purchases = ref.watch(purchasesProvider);
+    final session = ref.watch(sessionControllerProvider);
+    final canManage = session.can(ZxPermission.managePurchases.code);
+
     return purchases.when(
       loading: () => const ZxLoading(),
       error: (error, _) => ZxEmptyState(
@@ -32,54 +37,114 @@ class PurchaseDetailPage extends ConsumerWidget {
         }
         final purchase = matches.first;
         final received = purchase.status == 'received';
+        final actions = ref.read(purchaseActionsProvider);
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             PageHeader(
               title: purchase.purchaseNumber,
-              subtitle: '${purchase.supplierName} · '
-                  '${received ? 'Received' : 'Draft'}',
-              action: OutlinedButton.icon(
-                onPressed: () => context.go('/purchases'),
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('All purchases'),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.lg),
-            ZxCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              subtitle:
+                  '${purchase.supplierName} · ${purchase.status.toUpperCase()}',
+              action: Wrap(
+                spacing: AppSpacing.sm,
                 children: [
-                  _MetaRow(label: 'Total', value: Money(purchase.totalMinor).format()),
-                  _MetaRow(
-                    label: 'Paid',
-                    value: Money(purchase.amountPaidMinor).format(),
-                  ),
-                  _MetaRow(
-                    label: 'Balance',
-                    value: Money(purchase.balanceMinor).format(),
+                  if (canManage && !received)
+                    FilledButton.icon(
+                      onPressed: () async {
+                        final result = await actions.receive(purchaseId);
+                        if (!context.mounted) return;
+                        result.fold(
+                          (failure) =>
+                              ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(failure.message)),
+                          ),
+                          (_) =>
+                              ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                                content: Text('Stock received.')),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.download_done_outlined),
+                      label: const Text('Receive stock'),
+                    ),
+                  if (canManage && received)
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          context.go('/purchases/$purchaseId/return'),
+                      icon: const Icon(Icons.undo_outlined),
+                      label: const Text('Return to supplier'),
+                    ),
+                  if (canManage)
+                    OutlinedButton.icon(
+                      onPressed: () => _showPaymentDialog(context, ref, purchase.id),
+                      icon: const Icon(Icons.payment_outlined),
+                      label: const Text('Record payment'),
+                    ),
+                  OutlinedButton.icon(
+                    onPressed: () => context.go('/purchases'),
+                    icon: const Icon(Icons.arrow_back),
+                    label: const Text('Back'),
                   ),
                 ],
               ),
             ),
             const SizedBox(height: AppSpacing.lg),
-            Wrap(
-              spacing: AppSpacing.sm,
-              children: [
-                if (!received)
-                  FilledButton.icon(
-                    onPressed: () => _receive(context, ref),
-                    icon: const Icon(Icons.inventory_outlined),
-                    label: const Text('Receive stock'),
+            Expanded(
+              child: ListView(
+                children: [
+                  ZxCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Items',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        DataTable(
+                          columns: const [
+                            DataColumn(label: Text('Product')),
+                            DataColumn(label: Text('Qty'), numeric: true),
+                            DataColumn(label: Text('Cost'), numeric: true),
+                            DataColumn(label: Text('Total'), numeric: true),
+                          ],
+                          rows: [
+                            for (final item in purchase.items)
+                              DataRow(
+                                cells: [
+                                  DataCell(Text(item.displayName)),
+                                  DataCell(
+                                      Text('${item.quantityOrdered}')),
+                                  DataCell(Text(
+                                      Money(item.unitCostMinor).format())),
+                                  DataCell(Text(
+                                    Money(item.unitCostMinor *
+                                            item.quantityOrdered)
+                                        .format(),
+                                  )),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                if (purchase.balanceMinor > 0)
-                  OutlinedButton.icon(
-                    onPressed: () =>
-                        _pay(context, ref, purchase.balanceMinor),
-                    icon: const Icon(Icons.payments_outlined),
-                    label: const Text('Record payment'),
+                  const SizedBox(height: AppSpacing.md),
+                  ZxCard(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Total',
+                            style:
+                                Theme.of(context).textTheme.titleMedium),
+                        Text(Money(purchase.totalMinor).format()),
+                      ],
+                    ),
                   ),
-              ],
+                ],
+              ),
             ),
           ],
         );
@@ -87,77 +152,52 @@ class PurchaseDetailPage extends ConsumerWidget {
     );
   }
 
-  Future<void> _receive(BuildContext context, WidgetRef ref) async {
-    final result = await ref.read(purchaseActionsProvider).receive(purchaseId);
-    if (!context.mounted) return;
-    result.fold(
-      (failure) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(failure.message)),
-      ),
-      (_) => ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Stock received.')),
-      ),
-    );
-  }
-
-  Future<void> _pay(
+  void _showPaymentDialog(
     BuildContext context,
     WidgetRef ref,
-    int balanceMinor,
-  ) async {
-    final controller = TextEditingController(text: '$balanceMinor');
-    final confirmed = await showDialog<bool>(
+    String purchaseId,
+  ) {
+    final amountController = TextEditingController();
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (ctx) => AlertDialog(
         title: const Text('Record payment'),
-        content: ZxTextField(
-          controller: controller,
-          label: 'Amount',
+        content: TextField(
+          controller: amountController,
           keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Amount (K)'),
+          autofocus: true,
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => Navigator.pop(ctx),
             child: const Text('Cancel'),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () async {
+              final amount = int.tryParse(amountController.text);
+              if (amount == null || amount <= 0) return;
+              final result =
+                  await ref.read(purchaseActionsProvider).pay(
+                        purchaseId: purchaseId,
+                        amountMinor: amount,
+                      );
+              if (!ctx.mounted) return;
+              Navigator.pop(ctx);
+              result.fold(
+                (failure) => ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(failure.message)),
+                ),
+                (_) => ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Payment recorded.')),
+                ),
+              );
+            },
             child: const Text('Save'),
           ),
         ],
       ),
     );
-    if (confirmed != true) return;
-    final amount = int.tryParse(controller.text) ?? 0;
-    final result = await ref.read(purchaseActionsProvider).pay(
-          purchaseId: purchaseId,
-          amountMinor: amount,
-        );
-    if (!context.mounted) return;
-    result.fold(
-      (failure) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(failure.message)),
-      ),
-      (_) => ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Payment recorded.')),
-      ),
-    );
+    amountController.dispose();
   }
-}
-
-class _MetaRow extends StatelessWidget {
-  const _MetaRow({required this.label, required this.value});
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          children: [
-            Expanded(child: Text(label)),
-            Text(value, style: Theme.of(context).textTheme.titleMedium),
-          ],
-        ),
-      );
 }

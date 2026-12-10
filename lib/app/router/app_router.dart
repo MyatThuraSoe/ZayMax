@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/permissions/permissions.dart';
 import '../../features/authentication/presentation/pages/auth_pages.dart';
 import '../../features/authentication/presentation/providers/auth_providers.dart';
+import '../../features/branches/presentation/pages/branches_page.dart';
 import '../../features/dashboard/presentation/pages/dashboard_page.dart';
 import '../../features/inventory/presentation/pages/inventory_page.dart';
 import '../../features/inventory/presentation/pages/stock_adjustment_page.dart';
@@ -17,6 +18,7 @@ import '../../features/products/presentation/pages/products_page.dart';
 import '../../features/purchases/presentation/pages/create_purchase_page.dart';
 import '../../features/purchases/presentation/pages/purchase_detail_page.dart';
 import '../../features/purchases/presentation/pages/purchases_page.dart';
+import '../../features/purchases/presentation/pages/supplier_return_page.dart';
 import '../../features/purchases/presentation/pages/suppliers_page.dart';
 import '../../features/returns/presentation/pages/sale_return_page.dart';
 import '../../features/sales/presentation/pages/pos_page.dart';
@@ -48,13 +50,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           if (authLocations.contains(location)) return '/dashboard';
 
           if (location.startsWith('/inventory')) {
-            // Read pages need only view_inventory. Mutating pages continue to
-            // require manage_inventory and are also checked in Actions and the
-            // repository transaction.
             final mutation = location == '/inventory/adjust' ||
                 location == '/inventory/transfer';
             if (!session.can(ZxPermission.viewInventory.code) ||
-                (mutation && !session.can(ZxPermission.manageInventory.code))) {
+                (mutation &&
+                    !session.can(ZxPermission.manageInventory.code))) {
               return '/dashboard';
             }
           }
@@ -74,6 +74,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               !session.can(ZxPermission.processSales.code) &&
               !session.can(ZxPermission.viewReports.code) &&
               !session.can(ZxPermission.refundTransactions.code)) {
+            return '/dashboard';
+          }
+          if (location.startsWith('/settings/branches') &&
+              !session.can(ZxPermission.manageBranches.code)) {
             return '/dashboard';
           }
           return null;
@@ -135,6 +139,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (_, state) => PurchaseDetailPage(
                   purchaseId: state.pathParameters['purchaseId']!,
                 ),
+                routes: [
+                  GoRoute(
+                    path: 'return',
+                    builder: (_, state) => SupplierReturnPage(
+                      purchaseId: state.pathParameters['purchaseId']!,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -177,6 +189,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (_, __) => const StockTransferPage(),
               ),
             ],
+          ),
+          GoRoute(
+            path: '/settings',
+            redirect: (_, __) => '/settings/branches',
+          ),
+          GoRoute(
+            path: '/settings/branches',
+            builder: (_, __) => const BranchesPage(),
           ),
         ],
       ),

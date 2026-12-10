@@ -55,6 +55,12 @@ class AppShell extends ConsumerWidget {
           'Inventory',
           Icons.warehouse_outlined,
         ),
+      if (session.can(ZxPermission.manageBranches.code))
+        const _NavDestination(
+          '/settings/branches',
+          'Branches',
+          Icons.store_mall_directory_outlined,
+        ),
     ];
     final selected = items.indexWhere(
       (item) => currentLocation == item.route ||
@@ -63,20 +69,6 @@ class AppShell extends ConsumerWidget {
     final navigation = NavigationRail(
       extended: wide,
       minExtendedWidth: 220,
-      selectedIndex: selected < 0 ? 0 : selected,
-      onDestinationSelected: (index) => context.go(items[index].route),
-      leading: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 20, 14, 24),
-        child: wide
-            ? const SizedBox(
-                width: 180,
-                child: Text(
-                  'ZayMax',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700),
-                ),
-              )
-            : const Icon(Icons.storefront, size: 28),
-      ),
       destinations: [
         for (final item in items)
           NavigationRailDestination(
@@ -84,19 +76,12 @@ class AppShell extends ConsumerWidget {
             label: Text(item.label),
           ),
       ],
-      trailing: Expanded(
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: const EdgeInsets.only(bottom: 16),
-            child: IconButton(
-              tooltip: 'Sign out',
-              onPressed: ref.read(sessionControllerProvider.notifier).logout,
-              icon: const Icon(Icons.logout),
-            ),
-          ),
-        ),
-      ),
+      selectedIndex: selected < 0 ? null : selected,
+      onDestinationSelected: (index) {
+        if (index >= 0 && index < items.length) {
+          context.go(items[index].route);
+        }
+      },
     );
     return Scaffold(
       appBar: AppBar(
@@ -146,16 +131,14 @@ class AppShell extends ConsumerWidget {
       ),
       body: Row(
         children: [
-          navigation,
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: child,
-            ),
-          ),
+          if (wide) navigation,
+          Expanded(child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.xl),
+            child: child,
+          )),
         ],
       ),
+      drawer: wide ? null : Drawer(child: navigation),
     );
   }
 }
@@ -165,4 +148,12 @@ class _NavDestination {
   final String route;
   final String label;
   final IconData icon;
+}
+
+// AppSpacing must be resolvable from this file; we re-export from app_theme
+const AppSpacing = _AppSpacing();
+
+class _AppSpacing {
+  const _AppSpacing();
+  double get xl => 24;
 }
