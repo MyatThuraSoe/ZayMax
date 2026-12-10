@@ -1,0 +1,98 @@
+import 'package:drift/drift.dart';
+
+import '../../app/config/app_config.dart';
+import '../logging/app_logger.dart';
+import '../permissions/permissions.dart';
+import 'connection/open_connection.dart';
+import 'tables/identity_tables.dart';
+import 'tables/product_tables.dart';
+
+part 'app_database.g.dart';
+
+@DriftDatabase(
+  tables: [
+    AppSettings,
+    Users,
+    Organizations,
+    Branches,
+    Memberships,
+    Permissions,
+    Roles,
+    RolePermissions,
+    MemberRoles,
+    MemberBranches,
+    Categories,
+    Brands,
+    Units,
+    Products,
+    ProductVariants,
+    Barcodes,
+  ],
+)
+class AppDatabase extends _$AppDatabase {
+  AppDatabase() : super(openConnection());
+  AppDatabase.forTesting(super.executor);
+
+  @override
+  int get schemaVersion => AppConfig.databaseSchemaVersion;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onCreate: (migrator) async => migrator.createAll(),
+        onUpgrade: (migrator, from, to) async {
+          AppLogger.info('Migrating database from v$from to v$to');
+          if (from < 2) {
+            await migrator.createTable(users);
+            await migrator.createTable(organizations);
+            await migrator.createTable(branches);
+            await migrator.createTable(memberships);
+            await migrator.createTable(permissions);
+            await migrator.createTable(roles);
+            await migrator.createTable(rolePermissions);
+            await migrator.createTable(memberRoles);
+            await migrator.createTable(memberBranches);
+          }
+          if (from < 3) {
+            await migrator.createTable(categories);
+            await migrator.createTable(brands);
+            await migrator.createTable(units);
+            await migrator.createTable(products);
+            await migrator.createTable(productVariants);
+            await migrator.createTable(barcodes);
+          }
+        },
+        beforeOpen: (details) async {
+          await customStatement('PRAGMA foreign_keys = ON');
+          await _seedPermissionCatalog();
+        },
+      );
+
+  Future<void> _seedPermissionCatalog() async {
+    await batch((batch) {
+      batch.insertAllOnConflictUpdate(
+        permissions,
+        [
+          for (final permission in ZxPermission.values)
+            PermissionsCompanion.insert(
+              code: permission.code,
+              description: permission.label,
+            ),
+        ],
+      );
+    });
+  }
+
+  Future<String?> getSetting(String key) async {
+    final row = await (select(appSettings)..where((t) => t.key.equals(key)))
+        .getSingleOrNull();
+    return row?.value;
+  }
+
+  Future<void> setSetting(String key, String value) =>
+      into(appSettings).insertOnConflictUpdate(
+        AppSettingsCompanion.insert(key: key, value: value),
+      );
+
+  Future<void> deleteSetting(String key) =>
+      (delete(appSettings)..where((t) => t.key.equals(key))).go();
+}

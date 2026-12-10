@@ -1,0 +1,88 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../features/authentication/presentation/pages/auth_pages.dart';
+import '../../features/authentication/presentation/providers/auth_providers.dart';
+import '../../features/dashboard/presentation/pages/dashboard_page.dart';
+import '../../features/products/presentation/pages/lookups_page.dart';
+import '../../features/products/presentation/pages/product_editor_page.dart';
+import '../../features/products/presentation/pages/products_page.dart';
+import '../shell/app_shell.dart';
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final refresh = _RouterRefresh();
+  ref.onDispose(refresh.dispose);
+  ref.listen(sessionControllerProvider, (_, __) => refresh.notify());
+
+  return GoRouter(
+    initialLocation: '/splash',
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final session = ref.read(sessionControllerProvider);
+      final location = state.matchedLocation;
+      switch (session.status) {
+        case SessionStatus.loading:
+          return location == '/splash' ? null : '/splash';
+        case SessionStatus.ownerSetupRequired:
+          return location == '/setup' ? null : '/setup';
+        case SessionStatus.unauthenticated:
+          return location == '/login' ? null : '/login';
+        case SessionStatus.businessSelectionRequired:
+          return location == '/businesses' ? null : '/businesses';
+        case SessionStatus.authenticated:
+          const authLocations = {'/splash', '/setup', '/login', '/businesses'};
+          return authLocations.contains(location) ? '/dashboard' : null;
+      }
+    },
+    routes: [
+      GoRoute(path: '/splash', builder: (_, __) => const SplashPage()),
+      GoRoute(path: '/setup', builder: (_, __) => const OwnerSetupPage()),
+      GoRoute(path: '/login', builder: (_, __) => const LoginPage()),
+      GoRoute(
+        path: '/businesses',
+        builder: (_, __) => const BusinessSelectionPage(),
+      ),
+      ShellRoute(
+        builder: (context, state, child) => AppShell(
+          currentLocation: state.uri.path,
+          child: child,
+        ),
+        routes: [
+          GoRoute(
+            path: '/dashboard',
+            builder: (_, __) => const DashboardPage(),
+          ),
+          GoRoute(
+            path: '/products',
+            builder: (_, __) => const ProductsPage(),
+            routes: [
+              GoRoute(
+                path: 'new',
+                builder: (_, __) => const ProductEditorPage(),
+              ),
+              GoRoute(
+                path: 'lookups',
+                builder: (_, __) => const LookupsPage(),
+              ),
+              GoRoute(
+                path: ':productId',
+                builder: (_, state) => ProductEditorPage(
+                  productId: state.pathParameters['productId'],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+    errorBuilder: (context, state) => Scaffold(
+      body: Center(child: Text('Page not found: ${state.uri}')),
+    ),
+  );
+});
+
+class _RouterRefresh extends ChangeNotifier {
+  void notify() => notifyListeners();
+}
