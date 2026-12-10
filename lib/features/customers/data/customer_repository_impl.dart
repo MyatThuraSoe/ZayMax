@@ -1,0 +1,262 @@
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../core/database/app_database.dart';
+import '../../../core/errors/app_failure.dart';
+import '../../../core/logging/app_logger.dart';
+import '../../../core/permissions/permission_check.dart';
+import '../../../core/permissions/permissions.dart';
+import '../../../core/utils/result.dart';
+import '../domain/entities/customer_entities.dart';
+import '../domain/repositories/customer_repository.dart';
+
+class CustomerRepositoryImpl implements CustomerRepository {
+  CustomerRepositoryImpl(this._database);
+
+  final AppDatabase _database;
+  final Uuid _uuid = const Uuid();
+
+  PermissionCheck get _permissions => PermissionCheck(_database);
+
+  /// One query for the whole list. `readsFrom` includes orders and the
+  /// ledger, so the list refreshes when an order or payment changes.
+  @override
+  Stream<List<CustomerListItem>> watchCustomers({
+    required String organizationId,
+    String query = '',
+  }) {
+    final needle = query.trim().toLowerCase();
+    return _database
+        .customSelect(
+          'SELECT c.id, c.name, c.phone, c.email, c.is_active, '
+          '(SELECT COUNT(*) FROM orders o '
+          ' WHERE o.organization_id = c.organization_id '
+          ' AND o.customer_id = c.id) AS order_count, '
+          '(SELECT COALESCE(SUM(t.amount_minor), 0) '
+          ' FROM customer_transactions t '
+          ' WHERE t.organization_id = c.organization_id '
+          ' AND t.customer_id = c.id) AS balance_minor '
+          'FROM customers c '
+          'WHERE c.organization_id = ? AND c.deleted_at IS NULL '
+          'ORDER BY c.name COLLATE NOCASE',
+          variables: [Variable.withString(organizationId)],
+          readsFrom: {
+            _database.customers,
+            _database.orders,
+            _database.customerTransactions,
+          },
+        )
+        .watch()
+        .map((rows) {
+      final result = <CustomerListItem>[];
+      for (final row in rows) {
+        final name = row.read<String>('name');
+        final phone = row.read<String?>('phone');
+        final email = row.read<String?>('email');
+        if (needle.isNotEmpty &&
+            !name.toLowerCase().contains(needle) &&
+            !(phone ?? '').toLowerCase().contains(needle) &&
+            !(email ?? '').toLowerCase().contains(needle)) {
+          continue;
+        }
+        result.add(
+          CustomerListItem(
+            id: row.read<String>('id'),
+            name: name,
+            phone: phone,
+            email: email,
+            isActive: row.read<bool>('is_active'),
+            orderCount: row.read<int>('order_count'),
+            balanceMinor: row.read<int>('balance_minor'),
+          ),
+        );
+      }
+      return result;
+    });
+  }
+
+  @override
+  Future<CustomerDetail?> customerDetail({
+    required String organizationId,
+    required String customerId,
+  }) async {
+    final row = await (_database.select(_database.customers)
+          ..where(
+            (customer) =>
+                customer.id.equals(customerId) &
+                customer.organizationId.equals(organizationId) &
+                customer.deletedAt.isNull(),
+          ))
+        .getSingleOrNull();
+    return row == null
+        ? null
+        : CustomerDetail(
+            id: row.id,
+            name: row.name,
+            phone: row.phone,
+            email: row.email,
+            address: row.address,
+            isActive: row.isActive,
+            createdAt: row.createdAt,
+          );
+  }
+
+  @override
+  Stream<List<CustomerActivity>> watchActivity({
+    required String organizationId,
+    required String customerId,
+  }) {
+    final transactionQuery = _database.select(_database.customerTransactions)
+      ..where(
+        (row) =>
+            row.organizationId.equals(organizationId) &
+            row.customerId.equals(customerId),
+      );
+    final orderQuery = _database.select(_database.orders)
+      ..where(
+        (row) =>
+            row.organizationId.equals(organizationId) &
+            row.customerId.equals(customerId),
+      );
+    // Every order status change that matters to the customer (confirm,
+    // cancel, payment) writes a ledger row, so watching the ledger also
+    // refreshes the order lines below.
+    return transactionQuery.watch().asyncMap((transactions) async {
+      final orders = await orderQuery.get();
+      final rows = <CustomerActivity>[
+        for (final entry in transactions)
+          CustomerActivity(
+            id: entry.id,
+            type: entry.transactionType,
+            label: entry.note ?? entry.transactionType,
+            amountMinor: entry.amountMinor,
+            occurredAt: entry.createdAt,
+            referenceId: entry.referenceId,
+          ),
+        for (final order in orders)
+          CustomerActivity(
+            id: order.id,
+            type: 'order',
+            label: 'Order ${order.orderNumber} · ${order.status}',
+            amountMinor: order.totalMinor,
+            occurredAt: order.orderedAt,
+            referenceId: order.id,
+          ),
+      ]..sort((a, b) => b.occurredAt.compareTo(a.occurredAt));
+      return rows;
+    });
+  }
+
+  @override
+  Future<Result<String>> saveCustomer({
+    required String organizationId,
+    required String userId,
+    required CustomerDraft draft,
+    String? customerId,
+  }) async {
+    try {
+      final name = draft.name.trim();
+      if (name.isEmpty) {
+        return const FailureResult(
+          ValidationFailure('Customer name is required.'),
+        );
+      }
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.manageCustomers.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure('You do not have permission to manage customers.'),
+        );
+      }
+      final id = customerId ?? _uuid.v4();
+      if (customerId == null) {
+        await _database.into(_database.customers).insert(
+              CustomersCompanion.insert(
+                id: id,
+                organizationId: organizationId,
+                name: name,
+                phone: Value(_clean(draft.phone)),
+                email: Value(_clean(draft.email)),
+                address: Value(_clean(draft.address)),
+              ),
+            );
+      } else {
+        final current = await (_database.select(_database.customers)
+              ..where(
+                (row) =>
+                    row.id.equals(customerId) &
+                    row.organizationId.equals(organizationId) &
+                    row.deletedAt.isNull(),
+              ))
+            .getSingleOrNull();
+        if (current == null) {
+          return const FailureResult(NotFoundFailure('Customer not found.'));
+        }
+        await (_database.update(_database.customers)
+              ..where((row) => row.id.equals(customerId)))
+            .write(
+          CustomersCompanion(
+            name: Value(name),
+            phone: Value(_clean(draft.phone)),
+            email: Value(_clean(draft.email)),
+            address: Value(_clean(draft.address)),
+            updatedAt: Value(DateTime.now()),
+            version: Value(current.version + 1),
+          ),
+        );
+      }
+      return Success(id);
+    } catch (error, stack) {
+      AppLogger.error('Could not save customer.', error: error, stackTrace: stack);
+      return const FailureResult(DatabaseFailure('Could not save customer.'));
+    }
+  }
+
+  @override
+  Future<Result<void>> setActive({
+    required String organizationId,
+    required String userId,
+    required String customerId,
+    required bool isActive,
+  }) async {
+    try {
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.manageCustomers.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure('You do not have permission to manage customers.'),
+        );
+      }
+      final current = await customerDetail(
+        organizationId: organizationId,
+        customerId: customerId,
+      );
+      if (current == null) {
+        return const FailureResult(NotFoundFailure('Customer not found.'));
+      }
+      await (_database.update(_database.customers)
+            ..where((row) => row.id.equals(customerId)))
+          .write(
+        CustomersCompanion(
+          isActive: Value(isActive),
+          updatedAt: Value(DateTime.now()),
+        ),
+      );
+      return const Success(null);
+    } catch (error, stack) {
+      AppLogger.error('Could not update customer.', error: error, stackTrace: stack);
+      return const FailureResult(DatabaseFailure('Could not update customer.'));
+    }
+  }
+
+  String? _clean(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+}

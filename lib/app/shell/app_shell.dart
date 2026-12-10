@@ -38,6 +38,24 @@ class AppShell extends ConsumerWidget {
           'Sales',
           Icons.receipt_long_outlined,
         ),
+      if (session.can(ZxPermission.manageOrders.code))
+        const _NavDestination(
+          '/orders',
+          'Orders',
+          Icons.shopping_bag_outlined,
+        ),
+      if (session.can(ZxPermission.manageDeliveries.code))
+        const _NavDestination(
+          '/deliveries',
+          'Deliveries',
+          Icons.delivery_dining_outlined,
+        ),
+      if (session.can(ZxPermission.viewCustomers.code))
+        const _NavDestination(
+          '/customers',
+          'Customers',
+          Icons.people_outline,
+        ),
       if (session.can(ZxPermission.managePurchases.code))
         const _NavDestination(
           '/purchases',
