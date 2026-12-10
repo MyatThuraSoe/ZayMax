@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/permissions/branch_access.dart';
 import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
@@ -16,6 +17,8 @@ class SalesRepositoryImpl implements SalesRepository {
 
   final AppDatabase _database;
   final Uuid _uuid = const Uuid();
+
+  BranchAccess get _branchAccess => BranchAccess(_database);
 
   @override
   Stream<List<PosProduct>> watchPosProducts({
@@ -175,6 +178,14 @@ class SalesRepositoryImpl implements SalesRepository {
     }
 
     try {
+      // Checked before the idempotency lookup so a retry cannot be used to
+      // read a sale from a branch the caller is not assigned to.
+      await _branchAccess.require(
+        userId: userId,
+        organizationId: organizationId,
+        branchId: draft.branchId,
+        action: 'sell in this branch',
+      );
       final existing = await _saleByIdempotencyKey(draft.idempotencyKey);
       if (existing != null) return Success(_mapCompleted(existing));
       await _validateBranch(organizationId, draft.branchId);
@@ -216,6 +227,14 @@ class SalesRepositoryImpl implements SalesRepository {
       final receiptNumber = _receiptNumber(now, saleId);
 
       final completed = await _database.transaction<CompletedSale>(() async {
+        // Re-checked inside the write transaction so a membership change
+        // between the first check and the write cannot slip through.
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: draft.branchId,
+          action: 'sell in this branch',
+        );
         // Re-check the idempotency key inside the write transaction. SQLite's
         // unique constraint is the final backstop for repeated checkout calls.
         final duplicate = await _saleByIdempotencyKey(draft.idempotencyKey);
@@ -362,6 +381,8 @@ class SalesRepositoryImpl implements SalesRepository {
         );
       });
       return Success(completed);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
     } on _SaleRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } on ArgumentError catch (error) {

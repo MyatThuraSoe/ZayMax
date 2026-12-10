@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/permissions/branch_access.dart';
 import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
@@ -15,6 +16,8 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
 
   final AppDatabase _database;
   final Uuid _uuid = const Uuid();
+
+  BranchAccess get _branchAccess => BranchAccess(_database);
 
   @override
   Future<ReturnableSale?> returnableSale({
@@ -85,9 +88,6 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
     }
 
     try {
-      final duplicate = await _returnByKey(draft.idempotencyKey);
-      if (duplicate != null) return Success(_mapCompleted(duplicate));
-
       final sale = await (_database.select(_database.sales)
             ..where(
               (row) =>
@@ -96,6 +96,20 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
             ))
           .getSingleOrNull();
       if (sale == null) throw const _ReturnRuleException('Sale was not found.');
+
+      // The branch comes from the stored sale, never from the draft. Checked
+      // before the idempotency lookup so a retry cannot be used to read a
+      // return from a branch the caller is not assigned to.
+      await _branchAccess.require(
+        userId: userId,
+        organizationId: organizationId,
+        branchId: sale.branchId,
+        action: 'refund sales from this branch',
+      );
+
+      final duplicate = await _returnByKey(draft.idempotencyKey);
+      if (duplicate != null) return Success(_mapCompleted(duplicate));
+
       if (sale.status != 'completed' && sale.status != 'partially_returned') {
         throw const _ReturnRuleException('This sale cannot be returned.');
       }
@@ -143,6 +157,12 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
       final now = DateTime.now();
       final number = _documentNumber(now, id);
       await _database.transaction(() async {
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: sale.branchId,
+          action: 'refund sales from this branch',
+        );
         final inTransaction = await _returnByKey(draft.idempotencyKey);
         if (inTransaction != null) return;
 
@@ -225,6 +245,8 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
 
       final created = await _returnByKey(draft.idempotencyKey);
       return Success(_mapCompleted(created!));
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
     } on _ReturnRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } on StateError catch (error) {

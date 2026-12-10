@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/permissions/branch_access.dart';
 import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
@@ -16,6 +17,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
 
   final AppDatabase _database;
   final Uuid _uuid = const Uuid();
+
+  BranchAccess get _branchAccess => BranchAccess(_database);
 
   @override
   Stream<List<SupplierSummary>> watchSuppliers({
@@ -181,6 +184,14 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       );
     }
     try {
+      // Checked before the idempotency lookup so a retry cannot be used to
+      // reach a purchase in a branch the caller is not assigned to.
+      await _branchAccess.require(
+        userId: userId,
+        organizationId: organizationId,
+        branchId: draft.branchId,
+        action: 'create purchases for this branch',
+      );
       final duplicate = await _purchaseByKey(draft.idempotencyKey);
       if (duplicate != null) return Success(duplicate.id);
       await _validateBranch(organizationId, draft.branchId);
@@ -195,6 +206,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       final now = DateTime.now();
       final number = _documentNumber('PO', now, id);
       await _database.transaction(() async {
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: draft.branchId,
+          action: 'create purchases for this branch',
+        );
         final inTransaction = await _purchaseByKey(draft.idempotencyKey);
         if (inTransaction != null) return;
         await _database.into(_database.purchases).insert(
@@ -237,6 +254,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         }
       });
       return Success(id);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
     } on _PurchaseRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } on ArgumentError catch (error) {
@@ -265,6 +284,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       if (purchase == null) {
         throw const _PurchaseRuleException('Purchase was not found.');
       }
+      await _branchAccess.require(
+        userId: userId,
+        organizationId: organizationId,
+        branchId: purchase.branchId,
+        action: 'receive stock for this branch',
+      );
       if (purchase.status == 'received') return const Success(null);
       if (purchase.status != 'draft') {
         throw const _PurchaseRuleException('Only draft purchases can be received.');
@@ -277,6 +302,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       }
       final now = DateTime.now();
       await _database.transaction(() async {
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: purchase.branchId,
+          action: 'receive stock for this branch',
+        );
         for (var index = 0; index < items.length; index++) {
           final item = items[index];
           final level = await (_database.select(_database.inventoryLevels)
@@ -349,6 +380,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         );
       });
       return const Success(null);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
     } on _PurchaseRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
@@ -384,6 +417,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       final id = _uuid.v4();
       final now = DateTime.now();
       await _database.transaction(() async {
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: purchase.branchId,
+          action: 'record payments for this branch',
+        );
         await _database.into(_database.purchasePayments).insert(
               PurchasePaymentsCompanion.insert(
                 id: id,
@@ -407,6 +446,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         );
       });
       return Success(id);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
     } on _PurchaseRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } on ArgumentError catch (error) {
@@ -431,7 +472,22 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         ValidationFailure('Return items and a reason are required.'),
       );
     }
+    for (final line in draft.lines) {
+      if (line.quantity <= 0) {
+        return const FailureResult(
+          ValidationFailure('Return quantities must be greater than zero.'),
+        );
+      }
+    }
     try {
+      // Checked before the idempotency lookup so a retry cannot be used to
+      // reach a return in a branch the caller is not assigned to.
+      await _branchAccess.require(
+        userId: userId,
+        organizationId: organizationId,
+        branchId: draft.branchId,
+        action: 'return stock from this branch',
+      );
       final existing = await (_database.select(_database.supplierReturns)
             ..where((row) => row.idempotencyKey.equals(draft.idempotencyKey)))
           .getSingleOrNull();
@@ -450,6 +506,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       final id = _uuid.v4();
       final now = DateTime.now();
       await _database.transaction(() async {
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: draft.branchId,
+          action: 'return stock from this branch',
+        );
         await _database.into(_database.supplierReturns).insert(
               SupplierReturnsCompanion.insert(
                 id: id,
@@ -488,12 +550,20 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 ))
               .getSingleOrNull();
           final current = level?.quantityOnHand ?? 0;
+          // Previously a missing inventory row crashed on a null check and
+          // surfaced as a generic database error. Report it as a rule failure.
+          if (level == null || current < line.quantity) {
+            throw _PurchaseRuleException(
+              'Insufficient stock to return ${variant.sku}. '
+              'Available: $current.',
+            );
+          }
           final next = StockRules.quantityAfter(
             currentQuantity: current,
             quantityDelta: -line.quantity,
           );
           await (_database.update(_database.inventoryLevels)
-                ..where((row) => row.id.equals(level!.id)))
+                ..where((row) => row.id.equals(level.id)))
               .write(
             InventoryLevelsCompanion(
               quantityOnHand: Value(next),
@@ -531,8 +601,12 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         }
       });
       return Success(id);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
     } on _PurchaseRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
+    } on ArgumentError catch (error) {
+      return FailureResult(ValidationFailure(error.message.toString()));
     } on StateError catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
@@ -541,6 +615,75 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         DatabaseFailure('Could not complete supplier return.'),
       );
     }
+  }
+
+  @override
+  Future<PurchaseDetail?> purchaseDetail({
+    required String organizationId,
+    required String purchaseId,
+  }) async {
+    final query = _database.select(_database.purchases).join([
+      innerJoin(
+        _database.suppliers,
+        _database.suppliers.id.equalsExp(_database.purchases.supplierId),
+      ),
+    ])
+      ..where(
+        _database.purchases.id.equals(purchaseId) &
+            _database.purchases.organizationId.equals(organizationId),
+      );
+    final result = await query.getSingleOrNull();
+    if (result == null) return null;
+    final purchase = result.readTable(_database.purchases);
+    final items = await (_database.select(_database.purchaseItems)
+          ..where((row) => row.purchaseId.equals(purchaseId)))
+        .get();
+    final lines = <PurchaseDetailLine>[];
+    for (final item in items) {
+      final returnedRows = await (_database
+              .select(_database.supplierReturnItems)
+              .join([
+        innerJoin(
+          _database.supplierReturns,
+          _database.supplierReturns.id
+              .equalsExp(_database.supplierReturnItems.supplierReturnId),
+        ),
+      ])
+            ..where(
+              _database.supplierReturns.purchaseId.equals(purchaseId) &
+                  _database.supplierReturnItems.productVariantId
+                      .equals(item.productVariantId),
+            ))
+          .get();
+      final returned = returnedRows.fold<int>(
+        0,
+        (sum, row) =>
+            sum + row.readTable(_database.supplierReturnItems).quantity,
+      );
+      lines.add(
+        PurchaseDetailLine(
+          variantId: item.productVariantId,
+          displayName:
+              item.variantName == null || item.variantName!.trim().isEmpty
+                  ? item.productName
+                  : '${item.productName} · ${item.variantName}',
+          sku: item.sku,
+          quantityOrdered: item.quantityOrdered,
+          quantityReceived: item.quantityReceived,
+          quantityReturned: returned,
+          unitCostMinor: item.unitCostMinor,
+        ),
+      );
+    }
+    return PurchaseDetail(
+      id: purchase.id,
+      purchaseNumber: purchase.purchaseNumber,
+      branchId: purchase.branchId,
+      supplierId: purchase.supplierId,
+      supplierName: result.readTable(_database.suppliers).name,
+      status: purchase.status,
+      lines: lines,
+    );
   }
 
   Future<PurchaseRow?> _purchaseByKey(String key) =>
