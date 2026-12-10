@@ -1,0 +1,653 @@
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../core/database/app_database.dart';
+import '../../../core/errors/app_failure.dart';
+import '../../../core/logging/app_logger.dart';
+import '../../../core/utils/result.dart';
+import '../../inventory/domain/entities/inventory_entities.dart';
+import '../../inventory/domain/services/stock_rules.dart';
+import '../domain/entities/sales_entities.dart';
+import '../domain/repositories/sales_repository.dart';
+import '../domain/services/sale_rules.dart';
+
+class SalesRepositoryImpl implements SalesRepository {
+  SalesRepositoryImpl(this._database);
+
+  final AppDatabase _database;
+  final Uuid _uuid = const Uuid();
+
+  @override
+  Stream<List<PosProduct>> watchPosProducts({
+    required String organizationId,
+    required String branchId,
+    String query = '',
+  }) {
+    final select = _database.select(_database.productVariants).join([
+      innerJoin(
+        _database.products,
+        _database.products.id.equalsExp(_database.productVariants.productId),
+      ),
+      innerJoin(
+        _database.units,
+        _database.units.id.equalsExp(_database.products.unitId),
+      ),
+      leftOuterJoin(
+        _database.barcodes,
+        _database.barcodes.productVariantId
+                .equalsExp(_database.productVariants.id) &
+            _database.barcodes.isPrimary.equals(true) &
+            _database.barcodes.deletedAt.isNull(),
+      ),
+      leftOuterJoin(
+        _database.inventoryLevels,
+        _database.inventoryLevels.productVariantId
+                .equalsExp(_database.productVariants.id) &
+            _database.inventoryLevels.branchId.equals(branchId),
+      ),
+    ])
+      ..where(
+        _database.productVariants.organizationId.equals(organizationId) &
+            _database.productVariants.isActive.equals(true) &
+            _database.productVariants.deletedAt.isNull() &
+            _database.products.isActive.equals(true) &
+            _database.products.deletedAt.isNull(),
+      )
+      ..orderBy([
+        OrderingTerm.asc(_database.products.name),
+        OrderingTerm.asc(_database.productVariants.sku),
+      ]);
+
+    final normalized = query.trim().toLowerCase();
+    return select.watch().map((rows) {
+      final products = <PosProduct>[];
+      for (final result in rows) {
+        final variant = result.readTable(_database.productVariants);
+        final product = result.readTable(_database.products);
+        final barcode = result.readTableOrNull(_database.barcodes)?.code;
+        final level = result.readTableOrNull(_database.inventoryLevels);
+        final item = PosProduct(
+          variantId: variant.id,
+          productName: product.name,
+          variantName: variant.name,
+          sku: variant.sku,
+          barcode: barcode,
+          unitSymbol: result.readTable(_database.units).symbol,
+          quantityOnHand: level?.quantityOnHand ?? 0,
+          unitPriceMinor: variant.sellingPriceMinor,
+        );
+        final matches = normalized.isEmpty ||
+            item.displayName.toLowerCase().contains(normalized) ||
+            item.sku.toLowerCase().contains(normalized) ||
+            (item.barcode ?? '').toLowerCase().contains(normalized);
+        if (matches) products.add(item);
+      }
+      return products;
+    });
+  }
+
+  @override
+  Stream<List<CustomerSummary>> watchCustomers({
+    required String organizationId,
+    String query = '',
+  }) {
+    final select = _database.select(_database.customers)
+      ..where(
+        (customer) =>
+            customer.organizationId.equals(organizationId) &
+            customer.isActive.equals(true) &
+            customer.deletedAt.isNull(),
+      )
+      ..orderBy([(customer) => OrderingTerm.asc(customer.name)]);
+    final normalized = query.trim().toLowerCase();
+    return select.watch().map(
+          (rows) => rows
+              .where(
+                (row) =>
+                    normalized.isEmpty ||
+                    row.name.toLowerCase().contains(normalized) ||
+                    (row.phone ?? '').toLowerCase().contains(normalized),
+              )
+              .map(
+                (row) => CustomerSummary(
+                  id: row.id,
+                  name: row.name,
+                  phone: row.phone,
+                ),
+              )
+              .toList(),
+        );
+  }
+
+  @override
+  Future<Result<String>> createCustomer({
+    required String organizationId,
+    required String name,
+    String? phone,
+  }) async {
+    final normalizedName = name.trim();
+    if (normalizedName.isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Customer name is required.'),
+      );
+    }
+    try {
+      final id = _uuid.v4();
+      await _database.into(_database.customers).insert(
+            CustomersCompanion.insert(
+              id: id,
+              organizationId: organizationId,
+              name: normalizedName,
+              phone: Value(_nullableTrim(phone)),
+            ),
+          );
+      return Success(id);
+    } catch (error, stack) {
+      AppLogger.error('Customer creation failed', error: error, stackTrace: stack);
+      return const FailureResult(
+        DatabaseFailure('Could not create the customer.'),
+      );
+    }
+  }
+
+  @override
+  Future<Result<CompletedSale>> completeCashSale({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required SaleDraft draft,
+  }) async {
+    if (draft.lines.isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Add at least one product to the cart.'),
+      );
+    }
+    final uniqueVariants = draft.lines.map((line) => line.variantId).toSet();
+    if (uniqueVariants.length != draft.lines.length) {
+      return const FailureResult(
+        ValidationFailure('A product variant can appear only once in a sale.'),
+      );
+    }
+    if (draft.idempotencyKey.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Checkout operation identifier is missing.'),
+      );
+    }
+
+    try {
+      final existing = await _saleByIdempotencyKey(draft.idempotencyKey);
+      if (existing != null) return Success(_mapCompleted(existing));
+      await _validateBranch(organizationId, draft.branchId);
+      if (draft.customerId != null) {
+        await _validateCustomer(organizationId, draft.customerId!);
+      }
+
+      final lineData = <_CheckedSaleLine>[];
+      for (final line in draft.lines) {
+        final checked = await _loadSaleLine(organizationId, line);
+        lineData.add(checked);
+      }
+      final normalizedLines = [
+        for (final line in lineData)
+          SaleLineDraft(
+            variantId: line.variant.id,
+            quantity: line.quantity,
+            unitPriceMinor: line.unitPriceMinor,
+          ),
+      ];
+      final subtotal = SaleRules.subtotal(normalizedLines);
+      final discount = SaleRules.discountAmount(
+        subtotalMinor: subtotal,
+        discount: draft.discount,
+      );
+      final total = SaleRules.total(
+        subtotalMinor: subtotal,
+        discountMinor: discount,
+      );
+      final change = SaleRules.changeDue(
+        totalMinor: total,
+        tenderedMinor: draft.tenderedMinor,
+      );
+      final organization = await (_database.select(_database.organizations)
+            ..where((row) => row.id.equals(organizationId)))
+          .getSingle();
+      final now = DateTime.now();
+      final saleId = _uuid.v4();
+      final receiptNumber = _receiptNumber(now, saleId);
+
+      final completed = await _database.transaction<CompletedSale>(() async {
+        // Re-check the idempotency key inside the write transaction. SQLite's
+        // unique constraint is the final backstop for repeated checkout calls.
+        final duplicate = await _saleByIdempotencyKey(draft.idempotencyKey);
+        if (duplicate != null) return _mapCompleted(duplicate);
+
+        await _database.into(_database.sales).insert(
+              SalesCompanion.insert(
+                id: saleId,
+                organizationId: organizationId,
+                branchId: draft.branchId,
+                receiptNumber: receiptNumber,
+                customerId: Value(draft.customerId),
+                currencyCode: Value(organization.currencyCode),
+                subtotalMinor: subtotal,
+                discountMinor: Value(discount),
+                totalMinor: total,
+                amountPaidMinor: draft.tenderedMinor,
+                changeMinor: Value(change),
+                note: Value(_nullableTrim(draft.note)),
+                idempotencyKey: draft.idempotencyKey,
+                createdBy: userId,
+                deviceId: Value(deviceId),
+                completedAt: Value(now),
+                createdAt: Value(now),
+                updatedAt: Value(now),
+              ),
+            );
+
+        for (var index = 0; index < lineData.length; index++) {
+          final line = lineData[index];
+          final level = await (_database.select(_database.inventoryLevels)
+                ..where(
+                  (inventory) =>
+                      inventory.branchId.equals(draft.branchId) &
+                      inventory.productVariantId.equals(line.variant.id),
+                ))
+              .getSingleOrNull();
+          final current = level?.quantityOnHand ?? 0;
+          if (current < line.quantity) {
+            throw _SaleRuleException(
+              'Insufficient stock for ${line.displayName}. '
+              'Available: $current.',
+            );
+          }
+          final next = StockRules.quantityAfter(
+            currentQuantity: current,
+            quantityDelta: -line.quantity,
+          );
+          final itemId = _uuid.v4();
+          final lineTotal = SaleRules.lineTotal(
+            unitPriceMinor: line.unitPriceMinor,
+            quantity: line.quantity,
+          );
+
+          await _database.into(_database.saleItems).insert(
+                SaleItemsCompanion.insert(
+                  id: itemId,
+                  saleId: saleId,
+                  productVariantId: line.variant.id,
+                  productName: line.product.name,
+                  variantName: Value(line.variant.name),
+                  sku: line.variant.sku,
+                  barcode: Value(line.barcode),
+                  quantity: line.quantity,
+                  unitPriceMinor: line.unitPriceMinor,
+                  unitCostMinor: line.variant.costPriceMinor,
+                  lineTotalMinor: lineTotal,
+                ),
+              );
+
+          if (level == null) {
+            await _database.into(_database.inventoryLevels).insert(
+                  InventoryLevelsCompanion.insert(
+                    id: _uuid.v4(),
+                    organizationId: organizationId,
+                    branchId: draft.branchId,
+                    productVariantId: line.variant.id,
+                    quantityOnHand: Value(next),
+                  ),
+                );
+          } else {
+            await (_database.update(_database.inventoryLevels)
+                  ..where((row) => row.id.equals(level.id)))
+                .write(
+              InventoryLevelsCompanion(
+                quantityOnHand: Value(next),
+                updatedAt: Value(now),
+                version: Value(level.version + 1),
+              ),
+            );
+          }
+          await _database.into(_database.stockMovements).insert(
+                StockMovementsCompanion.insert(
+                  id: _uuid.v4(),
+                  organizationId: organizationId,
+                  branchId: draft.branchId,
+                  productVariantId: line.variant.id,
+                  movementType: StockMovementType.saleIssued.code,
+                  quantityDelta: -line.quantity,
+                  quantityAfter: next,
+                  referenceType: const Value('sale'),
+                  referenceId: Value(saleId),
+                  createdBy: Value(userId),
+                  deviceId: Value(deviceId),
+                  idempotencyKey: Value('sale:$saleId:item:$index'),
+                  createdAt: Value(now),
+                ),
+              );
+        }
+
+        if (draft.discount case final discountDraft?) {
+          await _database.into(_database.saleDiscounts).insert(
+                SaleDiscountsCompanion.insert(
+                  id: _uuid.v4(),
+                  saleId: saleId,
+                  discountType: discountDraft.type.code,
+                  value: discountDraft.value,
+                  amountMinor: discount,
+                  reason: Value(_nullableTrim(discountDraft.reason)),
+                  authorizedBy: userId,
+                ),
+              );
+        }
+        await _database.into(_database.salePayments).insert(
+              SalePaymentsCompanion.insert(
+                id: _uuid.v4(),
+                saleId: saleId,
+                amountMinor: total,
+                tenderedMinor: draft.tenderedMinor,
+                changeMinor: Value(change),
+                paidAt: Value(now),
+                createdBy: userId,
+              ),
+            );
+        return CompletedSale(
+          id: saleId,
+          receiptNumber: receiptNumber,
+          subtotalMinor: subtotal,
+          discountMinor: discount,
+          totalMinor: total,
+          amountPaidMinor: draft.tenderedMinor,
+          changeMinor: change,
+          completedAt: now,
+        );
+      });
+      return Success(completed);
+    } on _SaleRuleException catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } on ArgumentError catch (error) {
+      return FailureResult(ValidationFailure(error.message.toString()));
+    } on StateError catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } catch (error, stack) {
+      AppLogger.error('Cash sale failed', error: error, stackTrace: stack);
+      return const FailureResult(
+        DatabaseFailure('Could not complete the sale. Nothing was charged.'),
+      );
+    }
+  }
+
+  @override
+  Stream<List<SaleSummary>> watchSales({
+    required String organizationId,
+    String? branchId,
+  }) {
+    final itemCount = _database.saleItems.quantity.sum();
+    final select = _database.select(_database.sales).join([
+      innerJoin(
+        _database.users,
+        _database.users.id.equalsExp(_database.sales.createdBy),
+      ),
+      leftOuterJoin(
+        _database.customers,
+        _database.customers.id.equalsExp(_database.sales.customerId),
+      ),
+      leftOuterJoin(
+        _database.saleItems,
+        _database.saleItems.saleId.equalsExp(_database.sales.id),
+        useColumns: false,
+      ),
+    ])
+      ..addColumns([itemCount])
+      ..where(_database.sales.organizationId.equals(organizationId))
+      ..groupBy([
+        _database.sales.id,
+        _database.users.id,
+        _database.customers.id,
+      ])
+      ..orderBy([OrderingTerm.desc(_database.sales.completedAt)])
+      ..limit(500);
+    if (branchId != null) {
+      select.where(_database.sales.branchId.equals(branchId));
+    }
+    return select.watch().map(
+          (rows) => rows.map((result) {
+            final sale = result.readTable(_database.sales);
+            return SaleSummary(
+              id: sale.id,
+              receiptNumber: sale.receiptNumber,
+              status: sale.status,
+              totalMinor: sale.totalMinor,
+              itemQuantity: result.read(itemCount) ?? 0,
+              completedAt: sale.completedAt,
+              cashierName: result.readTable(_database.users).displayName,
+              customerName:
+                  result.readTableOrNull(_database.customers)?.name,
+            );
+          }).toList(),
+        );
+  }
+
+  @override
+  Stream<DailySalesSummary> watchDailySummary({
+    required String organizationId,
+    required String branchId,
+    required DateTime day,
+  }) {
+    final start = DateTime(day.year, day.month, day.day);
+    final end = start.add(const Duration(days: 1));
+    final count = _database.sales.id.count();
+    final revenue = _database.sales.totalMinor.sum();
+    final query = _database.selectOnly(_database.sales)
+      ..addColumns([count, revenue])
+      ..where(
+        _database.sales.organizationId.equals(organizationId) &
+            _database.sales.branchId.equals(branchId) &
+            _database.sales.status.equals('completed') &
+            _database.sales.completedAt.isBiggerOrEqualValue(start) &
+            _database.sales.completedAt.isSmallerThanValue(end),
+      );
+    return query.watchSingle().map(
+          (row) => DailySalesSummary(
+            transactionCount: row.read(count) ?? 0,
+            revenueMinor: row.read(revenue) ?? 0,
+          ),
+        );
+  }
+
+  @override
+  Future<SaleReceipt?> saleReceipt({
+    required String organizationId,
+    required String saleId,
+  }) async {
+    final saleQuery = _database.select(_database.sales).join([
+      innerJoin(
+        _database.organizations,
+        _database.organizations.id.equalsExp(_database.sales.organizationId),
+      ),
+      innerJoin(
+        _database.branches,
+        _database.branches.id.equalsExp(_database.sales.branchId),
+      ),
+      innerJoin(
+        _database.users,
+        _database.users.id.equalsExp(_database.sales.createdBy),
+      ),
+      leftOuterJoin(
+        _database.customers,
+        _database.customers.id.equalsExp(_database.sales.customerId),
+      ),
+    ])
+      ..where(
+        _database.sales.id.equals(saleId) &
+            _database.sales.organizationId.equals(organizationId),
+      );
+    final result = await saleQuery.getSingleOrNull();
+    if (result == null) return null;
+    final sale = result.readTable(_database.sales);
+    final rows = await (_database.select(_database.saleItems)
+          ..where((item) => item.saleId.equals(saleId)))
+        .get();
+    return SaleReceipt(
+      sale: _mapCompleted(sale),
+      organizationName: result.readTable(_database.organizations).name,
+      branchName: result.readTable(_database.branches).name,
+      cashierName: result.readTable(_database.users).displayName,
+      customerName: result.readTableOrNull(_database.customers)?.name,
+      note: sale.note,
+      lines: [
+        for (final row in rows)
+          SaleReceiptLine(
+            productName: row.productName,
+            variantName: row.variantName,
+            sku: row.sku,
+            barcode: row.barcode,
+            quantity: row.quantity,
+            unitPriceMinor: row.unitPriceMinor,
+            lineTotalMinor: row.lineTotalMinor,
+          ),
+      ],
+    );
+  }
+
+  Future<SaleRow?> _saleByIdempotencyKey(String key) =>
+      (_database.select(_database.sales)
+            ..where((sale) => sale.idempotencyKey.equals(key)))
+          .getSingleOrNull();
+
+  Future<_CheckedSaleLine> _loadSaleLine(
+    String organizationId,
+    SaleLineDraft draft,
+  ) async {
+    if (draft.quantity <= 0) {
+      throw const _SaleRuleException(
+        'Sale quantities must be greater than zero.',
+      );
+    }
+    final query = _database.select(_database.productVariants).join([
+      innerJoin(
+        _database.products,
+        _database.products.id.equalsExp(_database.productVariants.productId),
+      ),
+      leftOuterJoin(
+        _database.barcodes,
+        _database.barcodes.productVariantId
+                .equalsExp(_database.productVariants.id) &
+            _database.barcodes.isPrimary.equals(true) &
+            _database.barcodes.deletedAt.isNull(),
+      ),
+    ])
+      ..where(
+        _database.productVariants.id.equals(draft.variantId) &
+            _database.productVariants.organizationId.equals(organizationId) &
+            _database.productVariants.isActive.equals(true) &
+            _database.productVariants.deletedAt.isNull() &
+            _database.products.isActive.equals(true) &
+            _database.products.deletedAt.isNull(),
+      );
+    final result = await query.getSingleOrNull();
+    if (result == null) {
+      throw const _SaleRuleException(
+        'A selected product is no longer available.',
+      );
+    }
+    final variant = result.readTable(_database.productVariants);
+    if (draft.unitPriceMinor != variant.sellingPriceMinor) {
+      throw _SaleRuleException(
+        '${result.readTable(_database.products).name} has a new price. '
+        'Refresh the cart and try again.',
+      );
+    }
+    return _CheckedSaleLine(
+      variant: variant,
+      product: result.readTable(_database.products),
+      barcode: result.readTableOrNull(_database.barcodes)?.code,
+      quantity: draft.quantity,
+      unitPriceMinor: variant.sellingPriceMinor,
+    );
+  }
+
+  Future<void> _validateBranch(String organizationId, String branchId) async {
+    final branch = await (_database.select(_database.branches)
+          ..where(
+            (row) =>
+                row.id.equals(branchId) &
+                row.organizationId.equals(organizationId) &
+                row.isActive.equals(true) &
+                row.deletedAt.isNull(),
+          ))
+        .getSingleOrNull();
+    if (branch == null) {
+      throw const _SaleRuleException(
+        'The selected branch is not available for this business.',
+      );
+    }
+  }
+
+  Future<void> _validateCustomer(
+    String organizationId,
+    String customerId,
+  ) async {
+    final customer = await (_database.select(_database.customers)
+          ..where(
+            (row) =>
+                row.id.equals(customerId) &
+                row.organizationId.equals(organizationId) &
+                row.isActive.equals(true) &
+                row.deletedAt.isNull(),
+          ))
+        .getSingleOrNull();
+    if (customer == null) {
+      throw const _SaleRuleException(
+        'The selected customer is not available for this business.',
+      );
+    }
+  }
+
+  CompletedSale _mapCompleted(SaleRow row) => CompletedSale(
+        id: row.id,
+        receiptNumber: row.receiptNumber,
+        subtotalMinor: row.subtotalMinor,
+        discountMinor: row.discountMinor,
+        totalMinor: row.totalMinor,
+        amountPaidMinor: row.amountPaidMinor,
+        changeMinor: row.changeMinor,
+        completedAt: row.completedAt,
+      );
+
+  String _receiptNumber(DateTime now, String saleId) {
+    String pad(int value, int width) => value.toString().padLeft(width, '0');
+    return 'ZM-${now.year}${pad(now.month, 2)}${pad(now.day, 2)}-'
+        '${pad(now.hour, 2)}${pad(now.minute, 2)}${pad(now.second, 2)}-'
+        '${saleId.substring(0, 6).toUpperCase()}';
+  }
+
+  String? _nullableTrim(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+}
+
+class _CheckedSaleLine {
+  const _CheckedSaleLine({
+    required this.variant,
+    required this.product,
+    required this.quantity,
+    required this.unitPriceMinor,
+    this.barcode,
+  });
+
+  final ProductVariantRow variant;
+  final ProductRow product;
+  final int quantity;
+  final int unitPriceMinor;
+  final String? barcode;
+
+  String get displayName => variant.name == null || variant.name!.trim().isEmpty
+      ? product.name
+      : '${product.name} · ${variant.name}';
+}
+
+class _SaleRuleException implements Exception {
+  const _SaleRuleException(this.message);
+  final String message;
+}

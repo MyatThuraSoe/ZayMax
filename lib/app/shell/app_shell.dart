@@ -27,6 +27,19 @@ class AppShell extends ConsumerWidget {
         'Dashboard',
         Icons.dashboard_outlined,
       ),
+      if (session.can(ZxPermission.processSales.code))
+        const _NavDestination(
+          '/pos',
+          'POS',
+          Icons.point_of_sale_outlined,
+        ),
+      if (session.can(ZxPermission.processSales.code) ||
+          session.can(ZxPermission.viewReports.code))
+        const _NavDestination(
+          '/sales',
+          'Sales',
+          Icons.receipt_long_outlined,
+        ),
       if (session.can(ZxPermission.viewProducts.code))
         const _NavDestination(
           '/products',

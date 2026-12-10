@@ -1,0 +1,320 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../../core/constants/app_constants.dart';
+import '../../../../core/errors/app_failure.dart';
+import '../../../../core/permissions/permissions.dart';
+import '../../../../core/providers/core_providers.dart';
+import '../../../../core/utils/result.dart';
+import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../data/sales_repository_impl.dart';
+import '../../domain/entities/sales_entities.dart';
+import '../../domain/repositories/sales_repository.dart';
+import '../../domain/services/sale_rules.dart';
+
+final salesRepositoryProvider = Provider<SalesRepository>((ref) {
+  return SalesRepositoryImpl(ref.watch(appDatabaseProvider));
+});
+
+final posSearchProvider = NotifierProvider<PosSearchController, String>(
+  PosSearchController.new,
+);
+
+class PosSearchController extends Notifier<String> {
+  @override
+  String build() => '';
+
+  void setQuery(String value) => state = value;
+  void clear() => state = '';
+}
+
+final posProductsProvider = StreamProvider<List<PosProduct>>((ref) {
+  final session = ref.watch(sessionControllerProvider);
+  final organizationId = session.business?.id;
+  final branchId = session.branch?.id;
+  if (organizationId == null || branchId == null) {
+    return Stream.value(const []);
+  }
+  return ref.watch(salesRepositoryProvider).watchPosProducts(
+        organizationId: organizationId,
+        branchId: branchId,
+        query: ref.watch(posSearchProvider),
+      );
+});
+
+@immutable
+class PosCartState {
+  const PosCartState({
+    required this.checkoutKey,
+    this.lines = const [],
+    this.customer,
+    this.discount,
+    this.note,
+  });
+
+  final String checkoutKey;
+  final List<PosCartLine> lines;
+  final CustomerSummary? customer;
+  final SaleDiscountDraft? discount;
+  final String? note;
+
+  int get subtotalMinor => lines.fold(
+        0,
+        (total, line) => total + line.lineTotalMinor,
+      );
+
+  int get discountMinor => SaleRules.discountAmount(
+        subtotalMinor: subtotalMinor,
+        discount: discount,
+      );
+
+  int get totalMinor => SaleRules.total(
+        subtotalMinor: subtotalMinor,
+        discountMinor: discountMinor,
+      );
+
+  PosCartState copyWith({
+    String? checkoutKey,
+    List<PosCartLine>? lines,
+    CustomerSummary? customer,
+    bool clearCustomer = false,
+    SaleDiscountDraft? discount,
+    bool clearDiscount = false,
+    String? note,
+  }) =>
+      PosCartState(
+        checkoutKey: checkoutKey ?? this.checkoutKey,
+        lines: lines ?? this.lines,
+        customer: clearCustomer ? null : customer ?? this.customer,
+        discount: clearDiscount ? null : discount ?? this.discount,
+        note: note ?? this.note,
+      );
+}
+
+final posCartProvider = NotifierProvider<PosCartController, PosCartState>(
+  PosCartController.new,
+);
+
+class PosCartController extends Notifier<PosCartState> {
+  final Uuid _uuid = const Uuid();
+
+  @override
+  PosCartState build() => PosCartState(checkoutKey: _uuid.v4());
+
+  Result<void> addProduct(PosProduct product) {
+    if (product.quantityOnHand <= 0) {
+      return const FailureResult(
+        ValidationFailure('This product is out of stock.'),
+      );
+    }
+    final lines = [...state.lines];
+    final index = lines.indexWhere(
+      (line) => line.product.variantId == product.variantId,
+    );
+    if (index >= 0) {
+      final current = lines[index];
+      if (current.quantity >= product.quantityOnHand) {
+        return FailureResult(
+          ValidationFailure(
+            'Only ${product.quantityOnHand} ${product.unitSymbol} available.',
+          ),
+        );
+      }
+      lines[index] = current.copyWith(quantity: current.quantity + 1);
+    } else {
+      lines.add(PosCartLine(product: product, quantity: 1));
+    }
+    state = state.copyWith(lines: lines);
+    return const Success(null);
+  }
+
+  Result<void> setQuantity(String variantId, int quantity) {
+    final lines = [...state.lines];
+    final index = lines.indexWhere(
+      (line) => line.product.variantId == variantId,
+    );
+    if (index < 0) {
+      return const FailureResult(ValidationFailure('Cart item not found.'));
+    }
+    if (quantity <= 0) {
+      lines.removeAt(index);
+      state = state.copyWith(lines: lines);
+      return const Success(null);
+    }
+    if (quantity > lines[index].product.quantityOnHand) {
+      return FailureResult(
+        ValidationFailure(
+          'Only ${lines[index].product.quantityOnHand} '
+          '${lines[index].product.unitSymbol} available.',
+        ),
+      );
+    }
+    lines[index] = lines[index].copyWith(quantity: quantity);
+    state = state.copyWith(lines: lines);
+    return const Success(null);
+  }
+
+  void remove(String variantId) {
+    state = state.copyWith(
+      lines: state.lines
+          .where((line) => line.product.variantId != variantId)
+          .toList(),
+    );
+  }
+
+  void selectCustomer(CustomerSummary? customer) {
+    state = customer == null
+        ? state.copyWith(clearCustomer: true)
+        : state.copyWith(customer: customer);
+  }
+
+  void setDiscount(SaleDiscountDraft? discount) {
+    state = discount == null
+        ? state.copyWith(clearDiscount: true)
+        : state.copyWith(discount: discount);
+  }
+
+  void setNote(String note) => state = state.copyWith(note: note);
+
+  void clear() => state = PosCartState(checkoutKey: _uuid.v4());
+}
+
+final customerSearchProvider = NotifierProvider<CustomerSearchController, String>(
+  CustomerSearchController.new,
+);
+
+class CustomerSearchController extends Notifier<String> {
+  @override
+  String build() => '';
+  void setQuery(String value) => state = value;
+}
+
+final customersProvider = StreamProvider<List<CustomerSummary>>((ref) {
+  final organizationId =
+      ref.watch(sessionControllerProvider).business?.id;
+  if (organizationId == null) return Stream.value(const []);
+  return ref.watch(salesRepositoryProvider).watchCustomers(
+        organizationId: organizationId,
+        query: ref.watch(customerSearchProvider),
+      );
+});
+
+final salesHistoryProvider = StreamProvider<List<SaleSummary>>((ref) {
+  final session = ref.watch(sessionControllerProvider);
+  final organizationId = session.business?.id;
+  if (organizationId == null) return Stream.value(const []);
+  return ref.watch(salesRepositoryProvider).watchSales(
+        organizationId: organizationId,
+        branchId: session.branch?.id,
+      );
+});
+
+final dailySalesSummaryProvider = StreamProvider<DailySalesSummary>((ref) {
+  final session = ref.watch(sessionControllerProvider);
+  final organizationId = session.business?.id;
+  final branchId = session.branch?.id;
+  if (organizationId == null || branchId == null) {
+    return Stream.value(DailySalesSummary.empty);
+  }
+  return ref.watch(salesRepositoryProvider).watchDailySummary(
+        organizationId: organizationId,
+        branchId: branchId,
+        day: DateTime.now(),
+      );
+});
+
+final saleReceiptProvider = FutureProvider.family<SaleReceipt?, String>(
+  (ref, saleId) {
+    final organizationId =
+        ref.watch(sessionControllerProvider).business?.id;
+    if (organizationId == null) return Future.value();
+    return ref.watch(salesRepositoryProvider).saleReceipt(
+          organizationId: organizationId,
+          saleId: saleId,
+        );
+  },
+);
+
+class SalesActions {
+  SalesActions(this._ref);
+
+  final Ref _ref;
+
+  Future<Result<CompletedSale>> checkoutCash({
+    required int tenderedMinor,
+  }) async {
+    final session = _ref.read(sessionControllerProvider);
+    final organizationId = session.business?.id;
+    final branchId = session.branch?.id;
+    final userId = session.user?.id;
+    if (organizationId == null || branchId == null || userId == null) {
+      return const FailureResult(
+        PermissionFailure('Select a business and branch before checkout.'),
+      );
+    }
+    if (!session.can(ZxPermission.processSales.code)) {
+      return const FailureResult(
+        PermissionFailure('You are not allowed to process sales.'),
+      );
+    }
+    final cart = _ref.read(posCartProvider);
+    if (cart.discount != null &&
+        !session.can(ZxPermission.applyDiscounts.code)) {
+      return const FailureResult(
+        PermissionFailure('You are not allowed to apply discounts.'),
+      );
+    }
+    final database = _ref.read(appDatabaseProvider);
+    final deviceId =
+        await database.getSetting(AppConstants.deviceId) ?? 'local-device';
+    final result = await _ref.read(salesRepositoryProvider).completeCashSale(
+          organizationId: organizationId,
+          userId: userId,
+          deviceId: deviceId,
+          draft: SaleDraft(
+            branchId: branchId,
+            lines: [
+              for (final line in cart.lines)
+                SaleLineDraft(
+                  variantId: line.product.variantId,
+                  quantity: line.quantity,
+                  unitPriceMinor: line.product.unitPriceMinor,
+                ),
+            ],
+            tenderedMinor: tenderedMinor,
+            idempotencyKey: cart.checkoutKey,
+            customerId: cart.customer?.id,
+            discount: cart.discount,
+            note: cart.note,
+          ),
+        );
+    result.fold((_) {}, (_) => _ref.read(posCartProvider.notifier).clear());
+    return result;
+  }
+
+  Future<Result<String>> createCustomer({
+    required String name,
+    String? phone,
+  }) async {
+    final session = _ref.read(sessionControllerProvider);
+    final organizationId = session.business?.id;
+    if (organizationId == null) {
+      return const FailureResult(
+        PermissionFailure('Select a business before creating a customer.'),
+      );
+    }
+    if (!session.can(ZxPermission.manageCustomers.code)) {
+      return const FailureResult(
+        PermissionFailure('You are not allowed to create customers.'),
+      );
+    }
+    return _ref.read(salesRepositoryProvider).createCustomer(
+          organizationId: organizationId,
+          name: name,
+          phone: phone,
+        );
+  }
+}
+
+final salesActionsProvider = Provider(SalesActions.new);
