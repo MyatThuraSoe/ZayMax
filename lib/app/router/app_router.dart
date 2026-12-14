@@ -33,6 +33,8 @@ import '../../features/purchases/presentation/pages/purchases_page.dart';
 import '../../features/purchases/presentation/pages/supplier_return_page.dart';
 import '../../features/purchases/presentation/pages/suppliers_page.dart';
 import '../../features/reports/presentation/pages/reports_page.dart';
+import '../../features/settings/presentation/pages/app_info_page.dart';
+import '../../features/settings/presentation/pages/shop_info_page.dart';
 import '../../features/returns/presentation/pages/sale_return_page.dart';
 import '../../features/sales/presentation/pages/pos_page.dart';
 import '../../features/sales/presentation/pages/sales_history_page.dart';
@@ -119,8 +121,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               !session.can(ZxPermission.manageExpenses.code)) {
             return '/dashboard';
           }
-          if (location.startsWith('/settings') &&
+          if ((location.startsWith('/settings/branches') ||
+                  location.startsWith('/settings/maintenance')) &&
               !session.can(ZxPermission.manageBranches.code)) {
+            return '/dashboard';
+          }
+          if (location.startsWith('/settings/shop-info') &&
+              !session.can(ZxPermission.manageSettings.code)) {
             return '/dashboard';
           }
           return null;
@@ -309,7 +316,15 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           ),
           GoRoute(
             path: '/settings',
-            redirect: (_, __) => '/settings/maintenance',
+            redirect: (_, __) => '/settings/app-info',
+          ),
+          GoRoute(
+            path: '/settings/app-info',
+            builder: (_, __) => const AppInfoPage(),
+          ),
+          GoRoute(
+            path: '/settings/shop-info',
+            builder: (_, __) => const ShopInfoPage(),
           ),
           GoRoute(
             path: '/settings/maintenance',

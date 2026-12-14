@@ -194,6 +194,40 @@ WHERE p.received_at IS NOT NULL
 ''');
             await applyAccountingPermissionBackfill();
           }
+          if (from < 14) {
+            await customStatement(
+              "ALTER TABLE organizations ADD COLUMN "
+              "shop_type TEXT NOT NULL DEFAULT 'OTHER'",
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN address TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN phone TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN email TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN '
+              'tax_percentage_basis_points INTEGER NOT NULL DEFAULT 0',
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN '
+              'discount_enabled INTEGER NOT NULL DEFAULT 0',
+            );
+            await customStatement(
+              "ALTER TABLE organizations ADD COLUMN "
+              "discount_type TEXT NOT NULL DEFAULT 'PERCENTAGE'",
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN '
+              'discount_value INTEGER NOT NULL DEFAULT 0',
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN logo_path TEXT',
+            );
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');

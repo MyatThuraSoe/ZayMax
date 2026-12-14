@@ -99,12 +99,23 @@ class AppShell extends ConsumerWidget {
           'Branches',
           Icons.store_mall_directory_outlined,
         ),
+      if (session.can(ZxPermission.manageSettings.code))
+        const _NavDestination(
+          '/settings/shop-info',
+          'Shop info',
+          Icons.storefront_outlined,
+        ),
       if (session.can(ZxPermission.manageBranches.code))
         const _NavDestination(
           '/settings/maintenance',
           'Maintenance',
           Icons.settings_outlined,
         ),
+      const _NavDestination(
+        '/settings/app-info',
+        'App info',
+        Icons.info_outline,
+      ),
     ];
     final selected = items.indexWhere(
       (item) => currentLocation == item.route ||
