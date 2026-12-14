@@ -4,8 +4,10 @@ import '../../app/config/app_config.dart';
 import '../logging/app_logger.dart';
 import '../permissions/permissions.dart';
 import 'connection/open_connection.dart';
+import 'tables/finance_tables.dart';
 import 'tables/identity_tables.dart';
 import 'tables/inventory_tables.dart';
+import 'tables/order_tables.dart';
 import 'tables/product_tables.dart';
 import 'tables/purchase_tables.dart';
 import 'tables/return_tables.dart';
@@ -51,6 +53,14 @@ part 'app_database.g.dart';
     SaleReturns,
     SaleReturnItems,
     Refunds,
+    CustomerTransactions,
+    Orders,
+    OrderItems,
+    Deliveries,
+    DeliveryItems,
+    ExpenseCategories,
+    Expenses,
+    FinancialTransactions,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -110,8 +120,20 @@ class AppDatabase extends _$AppDatabase {
             await migrator.createTable(saleReturnItems);
             await migrator.createTable(refunds);
           }
-          if (from < 7) {
-            await applyViewInventoryBackfill();
+          if (from < 7) await applyViewInventoryBackfill();
+          if (from < 8) {
+            await migrator.createTable(customerTransactions);
+            await migrator.createTable(orders);
+            await migrator.createTable(orderItems);
+            await migrator.createTable(deliveries);
+            await migrator.createTable(deliveryItems);
+            await applyPhase6PermissionBackfill();
+          }
+          if (from < 9) {
+            await migrator.createTable(expenseCategories);
+            await migrator.createTable(expenses);
+            await migrator.createTable(financialTransactions);
+            await applyPhase7PermissionBackfill();
           }
         },
         beforeOpen: (details) async {
@@ -120,12 +142,6 @@ class AppDatabase extends _$AppDatabase {
         },
       );
 
-  /// Grants `view_inventory` to the system roles that should already have it.
-  ///
-  /// New installs get it from [DefaultRoles] when the business is created.
-  /// Businesses created before v7 have roles without the permission, so this
-  /// adds the missing role_permissions rows. Custom roles are never touched,
-  /// and existing rows are left as they are, so running it twice is safe.
   Future<void> applyViewInventoryBackfill() async {
     await into(permissions).insertOnConflictUpdate(
       PermissionsCompanion.insert(
@@ -133,7 +149,43 @@ class AppDatabase extends _$AppDatabase {
         description: ZxPermission.viewInventory.label,
       ),
     );
-    for (final entry in DefaultRoles.backfillV7.entries) {
+    await _backfillRolePermissions(DefaultRoles.backfillV7);
+  }
+
+  Future<void> applyPhase6PermissionBackfill() async {
+    for (final permission in [
+      ZxPermission.manageOrders,
+      ZxPermission.manageDeliveries,
+    ]) {
+      await into(permissions).insertOnConflictUpdate(
+        PermissionsCompanion.insert(
+          code: permission.code,
+          description: permission.label,
+        ),
+      );
+    }
+    await _backfillRolePermissions(DefaultRoles.backfillV8);
+  }
+
+  Future<void> applyPhase7PermissionBackfill() async {
+    for (final permission in [
+      ZxPermission.manageExpenses,
+      ZxPermission.viewAccounting,
+    ]) {
+      await into(permissions).insertOnConflictUpdate(
+        PermissionsCompanion.insert(
+          code: permission.code,
+          description: permission.label,
+        ),
+      );
+    }
+    await _backfillRolePermissions(DefaultRoles.backfillV9);
+  }
+
+  Future<void> _backfillRolePermissions(
+    Map<String, Set<ZxPermission>> permissionsByRole,
+  ) async {
+    for (final entry in permissionsByRole.entries) {
       final existingRoles = await (select(roles)
             ..where(
               (role) =>

@@ -38,6 +38,24 @@ class AppShell extends ConsumerWidget {
           'Sales',
           Icons.receipt_long_outlined,
         ),
+      if (session.can(ZxPermission.manageOrders.code))
+        const _NavDestination(
+          '/orders',
+          'Orders',
+          Icons.shopping_bag_outlined,
+        ),
+      if (session.can(ZxPermission.manageDeliveries.code))
+        const _NavDestination(
+          '/deliveries',
+          'Deliveries',
+          Icons.delivery_dining_outlined,
+        ),
+      if (session.can(ZxPermission.viewCustomers.code))
+        const _NavDestination(
+          '/customers',
+          'Customers',
+          Icons.people_outline,
+        ),
       if (session.can(ZxPermission.managePurchases.code))
         const _NavDestination(
           '/purchases',
@@ -55,6 +73,19 @@ class AppShell extends ConsumerWidget {
           '/inventory',
           'Inventory',
           Icons.warehouse_outlined,
+        ),
+      if (session.can(ZxPermission.manageExpenses.code))
+        const _NavDestination(
+          '/expenses',
+          'Expenses',
+          Icons.payments_outlined,
+        ),
+      if (session.can(ZxPermission.viewReports.code) ||
+          session.can(ZxPermission.viewAccounting.code))
+        const _NavDestination(
+          '/reports',
+          'Reports',
+          Icons.bar_chart_outlined,
         ),
       if (session.can(ZxPermission.manageBranches.code))
         const _NavDestination(
