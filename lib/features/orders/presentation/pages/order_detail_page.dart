@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
@@ -13,8 +13,13 @@ class OrderDetailPage extends ConsumerWidget {
   const OrderDetailPage({required this.orderId, super.key});
   final String orderId;
 
-  Future<void> _transition(BuildContext context, WidgetRef ref, OrderStatus status) async {
-    final result = await ref.read(orderActionsProvider).transition(orderId, status);
+  Future<void> _transition(
+    BuildContext context,
+    WidgetRef ref,
+    OrderStatus status,
+  ) async {
+    final result =
+        await ref.read(orderActionsProvider).transition(orderId, status);
     if (!context.mounted) return;
     result.fold(
       (failure) => ScaffoldMessenger.of(context).showSnackBar(
@@ -37,9 +42,13 @@ class OrderDetailPage extends ConsumerWidget {
           decoration: const InputDecoration(labelText: 'Amount (Ks)'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, int.tryParse(controller.text)),
+            onPressed: () =>
+                Navigator.pop(context, int.tryParse(controller.text)),
             child: const Text('Record'),
           ),
         ],
@@ -64,10 +73,14 @@ class OrderDetailPage extends ConsumerWidget {
     final detail = ref.watch(orderDetailProvider(orderId));
     return detail.when(
       loading: () => const ZxLoading(),
-      error: (error, _) => ZxEmptyState(title: 'Could not load order', message: '$error'),
+      error: (error, _) =>
+          ZxEmptyState(title: 'Could not load order', message: '$error'),
       data: (order) {
         if (order == null) {
-          return const ZxEmptyState(title: 'Order not found', message: 'The order does not exist.');
+          return const ZxEmptyState(
+            title: 'Order not found',
+            message: 'The order does not exist.',
+          );
         }
         final status = OrderStatus.fromCode(order.summary.status);
         final next = switch (status) {
@@ -86,25 +99,35 @@ class OrderDetailPage extends ConsumerWidget {
               action: Wrap(
                 spacing: AppSpacing.sm,
                 children: [
-                  if (order.summary.balanceMinor > 0 && status != OrderStatus.cancelled)
+                  if (order.summary.balanceMinor > 0 &&
+                      status != OrderStatus.cancelled)
                     OutlinedButton.icon(
-                      onPressed: () => _pay(context, ref, order.summary.balanceMinor),
+                      onPressed: () =>
+                          _pay(context, ref, order.summary.balanceMinor),
                       icon: const Icon(Icons.payments_outlined),
                       label: const Text('Record payment'),
                     ),
                   if (next != null)
                     FilledButton(
                       onPressed: () => _transition(context, ref, next),
-                      child: Text(next == OrderStatus.confirmed ? 'Confirm & reserve stock' : 'Mark ${next.label}'),
+                      child: Text(
+                        next == OrderStatus.confirmed
+                            ? 'Confirm & reserve stock'
+                            : 'Mark ${next.label}',
+                      ),
                     ),
-                  if (status != OrderStatus.completed && status != OrderStatus.cancelled)
+                  if (status != OrderStatus.completed &&
+                      status != OrderStatus.cancelled)
                     TextButton(
-                      onPressed: () => _transition(context, ref, OrderStatus.cancelled),
+                      onPressed: () =>
+                          _transition(context, ref, OrderStatus.cancelled),
                       child: const Text('Cancel order'),
                     ),
-                  if (order.deliveryAddress != null && status != OrderStatus.cancelled)
+                  if (order.deliveryAddress != null &&
+                      status != OrderStatus.cancelled)
                     OutlinedButton.icon(
-                      onPressed: () => context.go('/deliveries/new?orderId=$orderId'),
+                      onPressed: () =>
+                          context.go('/deliveries/new?orderId=$orderId'),
                       icon: const Icon(Icons.local_shipping_outlined),
                       label: const Text('Create delivery'),
                     ),
@@ -118,7 +141,10 @@ class OrderDetailPage extends ConsumerWidget {
                 runSpacing: AppSpacing.md,
                 children: [
                   _Fact('Customer', order.summary.customerName ?? '-'),
-                  _Fact('Payment', '${order.summary.paymentStatus} · ${Money(order.summary.balanceMinor).format()} due'),
+                  _Fact(
+                    'Payment',
+                    '${order.summary.paymentStatus} · ${Money(order.summary.balanceMinor).format()} due',
+                  ),
                   _Fact('Recipient', order.recipientName ?? '-'),
                   _Fact('Phone', order.recipientPhone ?? '-'),
                   _Fact('Address', order.deliveryAddress ?? '-'),
@@ -142,13 +168,19 @@ class OrderDetailPage extends ConsumerWidget {
                       ],
                       rows: [
                         for (final line in order.lines)
-                          DataRow(cells: [
-                            DataCell(Text(line.name)),
-                            DataCell(Text(line.sku)),
-                            DataCell(Text('${line.quantity}')),
-                            DataCell(Text(Money(line.unitPriceMinor).format())),
-                            DataCell(Text(Money(line.lineTotalMinor).format())),
-                          ]),
+                          DataRow(
+                            cells: [
+                              DataCell(Text(line.name)),
+                              DataCell(Text(line.sku)),
+                              DataCell(Text('${line.quantity}')),
+                              DataCell(
+                                Text(Money(line.unitPriceMinor).format()),
+                              ),
+                              DataCell(
+                                Text(Money(line.lineTotalMinor).format()),
+                              ),
+                            ],
+                          ),
                       ],
                     ),
                   ),
@@ -158,7 +190,10 @@ class OrderDetailPage extends ConsumerWidget {
             const SizedBox(height: AppSpacing.md),
             Align(
               alignment: Alignment.centerRight,
-              child: Text('Order total: ${Money(order.summary.totalMinor).format()}', style: Theme.of(context).textTheme.titleLarge),
+              child: Text(
+                'Order total: ${Money(order.summary.totalMinor).format()}',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
             ),
           ],
         );

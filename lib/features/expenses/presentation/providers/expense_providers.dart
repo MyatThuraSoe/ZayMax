@@ -63,7 +63,9 @@ class ExpenseActions {
     final organizationId = session.business?.id;
     final branchId = session.branch?.id;
     final userId = session.user?.id;
-    final branchFailure = session.requireBranch(branchId);
+    final branchFailure = _ref
+        .read(sessionControllerProvider.notifier)
+        .requireBranch(branchId);
     if (organizationId == null ||
         userId == null ||
         branchFailure != null ||

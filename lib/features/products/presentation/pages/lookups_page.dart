@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -14,7 +14,9 @@ class LookupsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canEdit = ref.watch(sessionControllerProvider).can(ZxPermission.createProducts.code);
+    final canEdit = ref
+        .watch(sessionControllerProvider)
+        .can(ZxPermission.createProducts.code);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -37,9 +39,11 @@ class LookupsPage extends ConsumerWidget {
                   title: 'Categories',
                   items: ref.watch(categoriesProvider),
                   canEdit: canEdit,
-                  onAdd: (name, _) => ref.read(productActionsProvider).saveCategory(name),
-                  onRename: (id, name, _) =>
-                      ref.read(productActionsProvider).saveCategory(name, id: id),
+                  onAdd: (name, _) =>
+                      ref.read(productActionsProvider).saveCategory(name),
+                  onRename: (id, name, _) => ref
+                      .read(productActionsProvider)
+                      .saveCategory(name, id: id),
                 ),
               ),
               const SizedBox(width: AppSpacing.lg),
@@ -48,7 +52,8 @@ class LookupsPage extends ConsumerWidget {
                   title: 'Brands',
                   items: ref.watch(brandsProvider),
                   canEdit: canEdit,
-                  onAdd: (name, _) => ref.read(productActionsProvider).saveBrand(name),
+                  onAdd: (name, _) =>
+                      ref.read(productActionsProvider).saveBrand(name),
                   onRename: (id, name, _) =>
                       ref.read(productActionsProvider).saveBrand(name, id: id),
                 ),
@@ -60,8 +65,9 @@ class LookupsPage extends ConsumerWidget {
                   items: ref.watch(unitsProvider),
                   canEdit: canEdit,
                   hasSymbol: true,
-                  onAdd: (name, symbol) =>
-                      ref.read(productActionsProvider).saveUnit(name, symbol ?? ''),
+                  onAdd: (name, symbol) => ref
+                      .read(productActionsProvider)
+                      .saveUnit(name, symbol ?? ''),
                   onRename: (id, name, symbol) => ref
                       .read(productActionsProvider)
                       .saveUnit(name, symbol ?? '', id: id),
@@ -118,21 +124,32 @@ class _LookupColumn extends StatelessWidget {
               const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: symbol,
-                decoration: const InputDecoration(labelText: 'Symbol (e.g. pcs)'),
+                decoration:
+                    const InputDecoration(labelText: 'Symbol (e.g. pcs)'),
               ),
             ],
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Save')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Save'),
+          ),
         ],
       ),
     );
     if (saved != true) return;
     final result = existing == null
         ? await onAdd(name.text, hasSymbol ? symbol.text : null)
-        : await onRename(existing.id, name.text, hasSymbol ? symbol.text : null);
+        : await onRename(
+            existing.id,
+            name.text,
+            hasSymbol ? symbol.text : null,
+          );
     name.dispose();
     symbol.dispose();
     if (!context.mounted) return;
@@ -152,7 +169,12 @@ class _LookupColumn extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
               if (canEdit)
                 IconButton(
                   tooltip: 'Add',
@@ -179,11 +201,14 @@ class _LookupColumn extends StatelessWidget {
                         return ListTile(
                           dense: true,
                           title: Text(item.name),
-                          subtitle: item.symbol == null ? null : Text(item.symbol!),
+                          subtitle:
+                              item.symbol == null ? null : Text(item.symbol!),
                           trailing: canEdit
                               ? IconButton(
-                                  icon: const Icon(Icons.edit_outlined, size: 18),
-                                  onPressed: () => _edit(context, existing: item),
+                                  icon:
+                                      const Icon(Icons.edit_outlined, size: 18),
+                                  onPressed: () =>
+                                      _edit(context, existing: item),
                                 )
                               : null,
                         );

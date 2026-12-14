@@ -408,8 +408,10 @@ void main() {
     );
 
     expect(result, isA<FailureResult<CompletedSale>>());
-    expect((result as FailureResult<CompletedSale>).failure,
-        isA<PermissionFailure>());
+    expect(
+      (result as FailureResult<CompletedSale>).failure,
+      isA<PermissionFailure>(),
+    );
     expect(await onHand(variantA), 5);
     expect(await database.select(database.sales).get(), isEmpty);
   });

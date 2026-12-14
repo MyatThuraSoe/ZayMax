@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -18,8 +18,8 @@ class SalesHistoryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionControllerProvider);
     final sales = ref.watch(salesHistoryProvider);
-    final today = ref.watch(dailySalesSummaryProvider).value ??
-        DailySalesSummary.empty;
+    final today =
+        ref.watch(dailySalesSummaryProvider).value ?? DailySalesSummary.empty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -65,7 +65,8 @@ class SalesHistoryPage extends ConsumerWidget {
             data: (rows) => rows.isEmpty
                 ? ZxEmptyState(
                     title: 'No sales yet',
-                    message: 'Completed sales appear here with receipt numbers.',
+                    message:
+                        'Completed sales appear here with receipt numbers.',
                     icon: Icons.receipt_long_outlined,
                     action: session.can(ZxPermission.processSales.code)
                         ? FilledButton(
@@ -145,8 +146,7 @@ class SaleReceiptPage extends ConsumerWidget {
               ),
               if (receiptData != null)
                 OutlinedButton.icon(
-                  onPressed: () =>
-                      _printReceipt(context, ref, receiptData),
+                  onPressed: () => _printReceipt(context, ref, receiptData),
                   icon: const Icon(Icons.print_outlined),
                   label: const Text('Print receipt'),
                 ),
@@ -171,7 +171,8 @@ class SaleReceiptPage extends ConsumerWidget {
             data: (data) => data == null
                 ? const ZxEmptyState(
                     title: 'Sale not found',
-                    message: 'This sale does not belong to the active business.',
+                    message:
+                        'This sale does not belong to the active business.',
                     icon: Icons.receipt_long_outlined,
                   )
                 : Align(
@@ -290,7 +291,8 @@ class _ReceiptBody extends StatelessWidget {
         ],
         const SizedBox(height: AppSpacing.lg),
         Center(
-          child: Text('Thank you for your purchase', style: textTheme.bodySmall),
+          child:
+              Text('Thank you for your purchase', style: textTheme.bodySmall),
         ),
       ],
     );

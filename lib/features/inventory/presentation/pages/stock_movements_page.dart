@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -35,7 +35,7 @@ class StockMovementsPage extends ConsumerWidget {
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
-                value: branches.any((branch) => branch.id == branchId)
+                initialValue: branches.any((branch) => branch.id == branchId)
                     ? branchId
                     : null,
                 decoration: const InputDecoration(labelText: 'Branch'),
@@ -59,7 +59,7 @@ class StockMovementsPage extends ConsumerWidget {
             SizedBox(
               width: 260,
               child: DropdownButtonFormField<StockMovementType?>(
-                value: filter.type,
+                initialValue: filter.type,
                 decoration: const InputDecoration(labelText: 'Movement type'),
                 items: [
                   const DropdownMenuItem(
@@ -69,8 +69,7 @@ class StockMovementsPage extends ConsumerWidget {
                   for (final type in StockMovementType.values)
                     DropdownMenuItem(value: type, child: Text(type.label)),
                 ],
-                onChanged:
-                    ref.read(movementFilterProvider.notifier).setType,
+                onChanged: ref.read(movementFilterProvider.notifier).setType,
               ),
             ),
           ],

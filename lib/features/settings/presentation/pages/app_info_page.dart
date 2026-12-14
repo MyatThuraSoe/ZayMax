@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../app/config/app_config.dart';
@@ -38,14 +38,14 @@ class AppInfoPage extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodyLarge,
               ),
               const SizedBox(height: AppSpacing.lg),
-              Wrap(
+              const Wrap(
                 alignment: WrapAlignment.center,
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,
                 children: [
                   Chip(label: Text('Version ${AppConfig.appVersion}')),
                   Chip(label: Text('Built ${AppConfig.buildDate}')),
-                  const Chip(label: Text('Offline-first')),
+                  Chip(label: Text('Offline-first')),
                 ],
               ),
             ],
@@ -85,22 +85,22 @@ class AppInfoPage extends StatelessWidget {
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.md),
-              _SocialLink(
+              const _SocialLink(
                 label: 'Facebook · facebook.com/MegaCodemm',
                 url: 'https://www.facebook.com/MegaCodemm',
                 icon: Icons.facebook,
               ),
-              _SocialLink(
+              const _SocialLink(
                 label: 'TikTok · tiktok.com/@megacodemm',
                 url: 'https://www.tiktok.com/@megacodemm',
                 icon: Icons.music_note_outlined,
               ),
-              _SocialLink(
+              const _SocialLink(
                 label: 'Telegram · t.me/megacodemm',
                 url: 'https://t.me/megacodemm',
                 icon: Icons.send_outlined,
               ),
-              _SocialLink(
+              const _SocialLink(
                 label: 'LinkedIn · MegaCode Software Development',
                 url:
                     'https://www.linkedin.com/company/megacode-software-development',

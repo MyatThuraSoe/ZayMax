@@ -61,7 +61,7 @@ class DatabaseMaintenanceService {
 
   Future<void> _deleteSidecars(String databasePath) async {
     for (final suffix in ['-wal', '-shm', '-journal']) {
-      final sidecar = File('${databasePath}$suffix');
+      final sidecar = File('$databasePath$suffix');
       if (await sidecar.exists()) await sidecar.delete();
     }
   }

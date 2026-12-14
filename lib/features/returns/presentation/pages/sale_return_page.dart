@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -204,7 +204,8 @@ class _ReturnLineTile extends StatelessWidget {
               initialValue: '$quantity',
               textAlign: TextAlign.center,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(isDense: true, labelText: 'Qty'),
+              decoration:
+                  const InputDecoration(isDense: true, labelText: 'Qty'),
               onChanged: (value) => onQuantity(int.tryParse(value) ?? 0),
             ),
           ),

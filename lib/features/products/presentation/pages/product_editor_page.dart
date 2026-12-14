@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -48,7 +48,15 @@ class _VariantForm {
   final TextEditingController lowStock;
 
   void dispose() {
-    for (final controller in [name, sku, cost, price, wholesale, barcode, lowStock]) {
+    for (final controller in [
+      name,
+      sku,
+      cost,
+      price,
+      wholesale,
+      barcode,
+      lowStock,
+    ]) {
       controller.dispose();
     }
   }
@@ -226,15 +234,26 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
           'The product will be hidden from the catalog. Sales history is kept.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Archive')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Archive'),
+          ),
         ],
       ),
     );
     if (confirmed != true || !mounted) return;
-    final result = await ref.read(productActionsProvider).archiveProduct(widget.productId!);
+    final result = await ref
+        .read(productActionsProvider)
+        .archiveProduct(widget.productId!);
     if (!mounted) return;
-    result.fold((failure) => _notify(failure.message), (_) => context.go('/products'));
+    result.fold(
+      (failure) => _notify(failure.message),
+      (_) => context.go('/products'),
+    );
   }
 
   void _notify(String message) => ScaffoldMessenger.of(context)
@@ -256,11 +275,15 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
         children: [
           PageHeader(
             title: _isEditing ? 'Edit product' : 'New product',
-            subtitle: 'Simple products have one variant. Enable variants for sizes, colours or packs.',
+            subtitle:
+                'Simple products have one variant. Enable variants for sizes, colours or packs.',
             action: Wrap(
               spacing: AppSpacing.sm,
               children: [
-                OutlinedButton(onPressed: () => context.go('/products'), child: const Text('Cancel')),
+                OutlinedButton(
+                  onPressed: () => context.go('/products'),
+                  child: const Text('Cancel'),
+                ),
                 if (_isEditing && canDelete)
                   OutlinedButton.icon(
                     onPressed: _archive,
@@ -292,32 +315,48 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
                 TextFormField(
                   controller: _description,
                   maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'Description (optional)'),
+                  decoration: const InputDecoration(
+                    labelText: 'Description (optional)',
+                  ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
                 Row(
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String?>(
-                        value: _categoryId,
-                        decoration: const InputDecoration(labelText: 'Category'),
+                        initialValue: _categoryId,
+                        decoration:
+                            const InputDecoration(labelText: 'Category'),
                         items: [
-                          const DropdownMenuItem(value: null, child: Text('None')),
+                          const DropdownMenuItem(
+                            value: null,
+                            child: Text('None'),
+                          ),
                           for (final item in categories)
-                            DropdownMenuItem(value: item.id, child: Text(item.name)),
+                            DropdownMenuItem(
+                              value: item.id,
+                              child: Text(item.name),
+                            ),
                         ],
-                        onChanged: (value) => setState(() => _categoryId = value),
+                        onChanged: (value) =>
+                            setState(() => _categoryId = value),
                       ),
                     ),
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: DropdownButtonFormField<String?>(
-                        value: _brandId,
+                        initialValue: _brandId,
                         decoration: const InputDecoration(labelText: 'Brand'),
                         items: [
-                          const DropdownMenuItem(value: null, child: Text('None')),
+                          const DropdownMenuItem(
+                            value: null,
+                            child: Text('None'),
+                          ),
                           for (final item in brands)
-                            DropdownMenuItem(value: item.id, child: Text(item.name)),
+                            DropdownMenuItem(
+                              value: item.id,
+                              child: Text(item.name),
+                            ),
                         ],
                         onChanged: (value) => setState(() => _brandId = value),
                       ),
@@ -325,7 +364,9 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
                     const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: DropdownButtonFormField<String?>(
-                        value: units.any((unit) => unit.id == _unitId) ? _unitId : null,
+                        initialValue: units.any((unit) => unit.id == _unitId)
+                            ? _unitId
+                            : null,
                         decoration: const InputDecoration(labelText: 'Unit'),
                         items: [
                           for (final item in units)
@@ -403,7 +444,8 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
                     ),
                     if (_hasVariants)
                       OutlinedButton.icon(
-                        onPressed: () => setState(() => _variants.add(_VariantForm())),
+                        onPressed: () =>
+                            setState(() => _variants.add(_VariantForm())),
                         icon: const Icon(Icons.add),
                         label: const Text('Add variant'),
                       ),
@@ -417,15 +459,15 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
                     showCost: canSeeCost,
                     canRemove: _hasVariants && _variants.length > 1,
                     onGenerateSku: () => _fillSku(_variants[index]),
-                    onGenerateBarcode: () =>
-                        _generateBarcode(_variants[index]),
+                    onGenerateBarcode: () => _generateBarcode(_variants[index]),
                     onPrintLabel: () => _printLabel(_variants[index]),
                     onRemove: () => setState(() {
                       _variants[index].dispose();
                       _variants.removeAt(index);
                     }),
                   ),
-                  if (index < _variants.length - 1) const Divider(height: AppSpacing.xxl),
+                  if (index < _variants.length - 1)
+                    const Divider(height: AppSpacing.xxl),
                 ],
               ],
             ),
@@ -486,7 +528,11 @@ class _PriceHistory extends ConsumerWidget {
 }
 
 class _Switch extends StatelessWidget {
-  const _Switch({required this.label, required this.value, required this.onChanged});
+  const _Switch({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
   final String label;
   final bool value;
   final ValueChanged<bool> onChanged;
@@ -533,7 +579,9 @@ class _VariantFields extends StatelessWidget {
               Expanded(
                 child: TextFormField(
                   controller: form.name,
-                  decoration: const InputDecoration(labelText: 'Variant name (e.g. Black / M)'),
+                  decoration: const InputDecoration(
+                    labelText: 'Variant name (e.g. Black / M)',
+                  ),
                   validator: (value) =>
                       value == null || value.trim().isEmpty ? 'Required' : null,
                 ),
@@ -589,10 +637,20 @@ class _VariantFields extends StatelessWidget {
         Row(
           children: [
             if (showCost) ...[
-              Expanded(child: _MoneyField(controller: form.cost, label: 'Cost price (Ks)')),
+              Expanded(
+                child: _MoneyField(
+                  controller: form.cost,
+                  label: 'Cost price (Ks)',
+                ),
+              ),
               const SizedBox(width: AppSpacing.md),
             ],
-            Expanded(child: _MoneyField(controller: form.price, label: 'Selling price (Ks)')),
+            Expanded(
+              child: _MoneyField(
+                controller: form.price,
+                label: 'Selling price (Ks)',
+              ),
+            ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: _MoneyField(
@@ -606,7 +664,8 @@ class _VariantFields extends StatelessWidget {
               child: TextFormField(
                 controller: form.lowStock,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Low-stock alert at'),
+                decoration:
+                    const InputDecoration(labelText: 'Low-stock alert at'),
                 validator: (value) =>
                     int.tryParse(value ?? '') == null ? 'Whole number' : null,
               ),

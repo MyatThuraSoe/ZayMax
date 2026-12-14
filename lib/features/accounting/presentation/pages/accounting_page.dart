@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
@@ -22,7 +22,8 @@ class AccountingPage extends ConsumerWidget {
       children: [
         PageHeader(
           title: 'Accounting ledger',
-          subtitle: 'Double-entry monthly ledger derived from real transactions.',
+          subtitle:
+              'Double-entry monthly ledger derived from real transactions.',
           action: OutlinedButton.icon(
             onPressed: () => _pickMonth(context, ref, period),
             icon: const Icon(Icons.calendar_month_outlined),
@@ -147,13 +148,12 @@ class AccountingPage extends ConsumerWidget {
     final organizationId = session.business?.id;
     final userId = session.user?.id;
     if (organizationId == null || userId == null) return;
-    final result =
-        await ref.read(accountingRepositoryProvider).closeMonth(
-      organizationId: organizationId,
-      userId: userId,
-      from: period.start,
-      to: period.end,
-    );
+    final result = await ref.read(accountingRepositoryProvider).closeMonth(
+          organizationId: organizationId,
+          userId: userId,
+          from: period.start,
+          to: period.end,
+        );
     if (!context.mounted) return;
     result.fold(
       (failure) => ScaffoldMessenger.of(context).showSnackBar(

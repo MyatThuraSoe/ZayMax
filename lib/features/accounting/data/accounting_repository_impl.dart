@@ -85,19 +85,20 @@ class AccountingRepositoryImpl implements AccountingRepository {
                 id: row.readTable(_database.accountingJournalEntries).id,
                 journalId:
                     row.readTable(_database.accountingJournalEntries).journalId,
-                accountCode:
-                    row.readTable(_database.accountingAccounts).code,
-                accountName:
-                    row.readTable(_database.accountingAccounts).name,
+                accountCode: row.readTable(_database.accountingAccounts).code,
+                accountName: row.readTable(_database.accountingAccounts).name,
                 transactionType: row
                     .readTable(_database.accountingJournalEntries)
                     .transactionType,
-                debitMinor:
-                    row.readTable(_database.accountingJournalEntries).debitMinor,
-                creditMinor:
-                    row.readTable(_database.accountingJournalEntries).creditMinor,
-                occurredAt:
-                    row.readTable(_database.accountingJournalEntries).occurredAt,
+                debitMinor: row
+                    .readTable(_database.accountingJournalEntries)
+                    .debitMinor,
+                creditMinor: row
+                    .readTable(_database.accountingJournalEntries)
+                    .creditMinor,
+                occurredAt: row
+                    .readTable(_database.accountingJournalEntries)
+                    .occurredAt,
               ),
           ],
         );
@@ -180,26 +181,24 @@ class AccountingRepositoryImpl implements AccountingRepository {
       await _database.transaction(() async {
         await _ensureDefaultAccounts(organizationId);
         final existing = await (_database.select(
-                  _database.monthlyAccountingClosures,
-                )
-                  ..where(
-                    (row) =>
-                        row.organizationId.equals(organizationId) &
-                        row.periodStart.equals(from) &
-                        row.periodEnd.equals(to),
-                  ))
-              .getSingleOrNull();
+          _database.monthlyAccountingClosures,
+        )..where(
+                (row) =>
+                    row.organizationId.equals(organizationId) &
+                    row.periodStart.equals(from) &
+                    row.periodEnd.equals(to),
+              ))
+            .getSingleOrNull();
         if (existing != null) return;
         final transactions = await (_database.select(
-                  _database.financialTransactions,
-                )
-                  ..where(
-                    (row) =>
-                        row.organizationId.equals(organizationId) &
-                        row.occurredAt.isBiggerOrEqualValue(from) &
-                        row.occurredAt.isSmallerThanValue(to),
-                  ))
-              .get();
+          _database.financialTransactions,
+        )..where(
+                (row) =>
+                    row.organizationId.equals(organizationId) &
+                    row.occurredAt.isBiggerOrEqualValue(from) &
+                    row.occurredAt.isSmallerThanValue(to),
+              ))
+            .get();
         for (final transaction in transactions) {
           await _createJournalLines(
             organizationId: organizationId,
@@ -208,15 +207,14 @@ class AccountingRepositoryImpl implements AccountingRepository {
           );
         }
         final receiptEvents = await (_database.select(
-                  _database.purchaseReceiptEvents,
-                )
-                  ..where(
-                    (row) =>
-                        row.organizationId.equals(organizationId) &
-                        row.occurredAt.isBiggerOrEqualValue(from) &
-                        row.occurredAt.isSmallerThanValue(to),
-                  ))
-              .get();
+          _database.purchaseReceiptEvents,
+        )..where(
+                (row) =>
+                    row.organizationId.equals(organizationId) &
+                    row.occurredAt.isBiggerOrEqualValue(from) &
+                    row.occurredAt.isSmallerThanValue(to),
+              ))
+            .get();
         for (final event in receiptEvents) {
           await _createPurchaseReceiptLines(
             organizationId: organizationId,
@@ -234,8 +232,7 @@ class AccountingRepositoryImpl implements AccountingRepository {
                 _database.sales.organizationId.equals(organizationId) &
                     _database.sales.status
                         .isIn(['completed', 'partially_returned', 'returned']) &
-                    _database.sales.completedAt
-                        .isBiggerOrEqualValue(from) &
+                    _database.sales.completedAt.isBiggerOrEqualValue(from) &
                     _database.sales.completedAt.isSmallerThanValue(to),
               ))
             .get();
@@ -247,9 +244,11 @@ class AccountingRepositoryImpl implements AccountingRepository {
             item: row.readTable(_database.saleItems),
           );
         }
-        final returnItems = await (_database.select(
-                  _database.saleReturnItems,
-                ).join([
+        final returnItems = await (_database
+                .select(
+          _database.saleReturnItems,
+        )
+                .join([
           innerJoin(
             _database.saleReturns,
             _database.saleReturns.id
@@ -494,8 +493,7 @@ class AccountingRepositoryImpl implements AccountingRepository {
               referenceId: Value(referenceId),
               debitMinor: Value(debitMinor),
               creditMinor: Value(creditMinor),
-              idempotencyKey:
-                  '$journalId:${account.code}:$suffix',
+              idempotencyKey: '$journalId:${account.code}:$suffix',
               createdBy: Value(userId),
               occurredAt: occurredAt,
             ),
@@ -543,9 +541,8 @@ class AccountingRepositoryImpl implements AccountingRepository {
             ),
           );
 
-  (String, String)? _mapping(String transactionType) => switch (
-        transactionType,
-      ) {
+  (String, String)? _mapping(String transactionType) =>
+      switch (transactionType) {
         'sale_payment' || 'order_payment' => ('1000', '4000'),
         'customer_refund' => ('4100', '1000'),
         'purchase_payment' => ('2000', '1000'),

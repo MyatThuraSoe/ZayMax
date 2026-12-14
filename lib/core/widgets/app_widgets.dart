@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../app/theme/app_theme.dart';
 
@@ -37,7 +37,11 @@ class ZxEmptyState extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, size: 52, color: Theme.of(context).colorScheme.outline),
+              Icon(
+                icon,
+                size: 52,
+                color: Theme.of(context).colorScheme.outline,
+              ),
               const SizedBox(height: AppSpacing.md),
               Text(title, style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: AppSpacing.sm),

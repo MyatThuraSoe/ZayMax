@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -286,8 +286,10 @@ class _CartPanel extends ConsumerWidget {
               padding: const EdgeInsets.all(AppSpacing.md),
               child: Row(
                 children: [
-                  Text('Current sale',
-                      style: Theme.of(context).textTheme.titleLarge),
+                  Text(
+                    'Current sale',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
                   const Spacer(),
                   TextButton(
                     onPressed: cart.lines.isEmpty
@@ -344,7 +346,9 @@ class _CartPanel extends ConsumerWidget {
                           onPressed: cart.lines.isEmpty ? null : onDiscount,
                           icon: const Icon(Icons.percent),
                           label: Text(
-                            cart.discount == null ? 'Discount' : 'Edit discount',
+                            cart.discount == null
+                                ? 'Discount'
+                                : 'Edit discount',
                           ),
                         ),
                       if (cart.discount != null)
@@ -468,16 +472,13 @@ class _TotalRow extends StatelessWidget {
             Expanded(
               child: Text(
                 label,
-                style: prominent
-                    ? Theme.of(context).textTheme.titleLarge
-                    : null,
+                style:
+                    prominent ? Theme.of(context).textTheme.titleLarge : null,
               ),
             ),
             Text(
               Money(amount).format(),
-              style: prominent
-                  ? Theme.of(context).textTheme.titleLarge
-                  : null,
+              style: prominent ? Theme.of(context).textTheme.titleLarge : null,
             ),
           ],
         ),
@@ -576,7 +577,7 @@ class _DiscountDialogState extends State<_DiscountDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<SaleDiscountType>(
-                value: _type,
+                initialValue: _type,
                 decoration: const InputDecoration(labelText: 'Discount type'),
                 items: [
                   for (final type in SaleDiscountType.values)

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -86,7 +86,9 @@ class PurchasesPage extends ConsumerWidget {
                                 cells: [
                                   DataCell(Text(purchase.purchaseNumber)),
                                   DataCell(Text(purchase.supplierName)),
-                                  DataCell(_StatusChip(status: purchase.status)),
+                                  DataCell(
+                                    _StatusChip(status: purchase.status),
+                                  ),
                                   DataCell(
                                     Text(Money(purchase.totalMinor).format()),
                                   ),

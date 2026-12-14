@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/config/app_config.dart';
@@ -16,7 +16,10 @@ class SplashPage extends StatelessWidget {
         body: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(AppConfig.appName, style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700)),
+            Text(
+              AppConfig.appName,
+              style: TextStyle(fontSize: 30, fontWeight: FontWeight.w700),
+            ),
             SizedBox(height: 8),
             Text(AppConfig.tagline),
             SizedBox(height: 24),
@@ -54,15 +57,16 @@ class _OwnerSetupPageState extends ConsumerState<OwnerSetupPage> {
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _busy = true);
-    final result = await ref.read(sessionControllerProvider.notifier).registerOwner(
-          OwnerRegistration(
-            displayName: _name.text,
-            username: _username.text,
-            password: _password.text,
-            businessName: _business.text,
-            branchName: _branch.text,
-          ),
-        );
+    final result =
+        await ref.read(sessionControllerProvider.notifier).registerOwner(
+              OwnerRegistration(
+                displayName: _name.text,
+                username: _username.text,
+                password: _password.text,
+                businessName: _business.text,
+                branchName: _branch.text,
+              ),
+            );
     if (!mounted) return;
     setState(() => _busy = false);
     result.fold(
@@ -75,7 +79,8 @@ class _OwnerSetupPageState extends ConsumerState<OwnerSetupPage> {
   @override
   Widget build(BuildContext context) => _AuthShell(
         title: 'Create your ZayMax workspace',
-        subtitle: 'Set up the owner account and first shop. All data stays on this device.',
+        subtitle:
+            'Set up the owner account and first shop. All data stays on this device.',
         child: Form(
           key: _formKey,
           child: Column(
@@ -175,7 +180,8 @@ class BusinessSelectionPage extends ConsumerWidget {
         ],
       ),
       body: FutureBuilder<List<BusinessSummary>>(
-        future: ref.read(sessionControllerProvider.notifier).availableBusinesses(),
+        future:
+            ref.read(sessionControllerProvider.notifier).availableBusinesses(),
         builder: (context, snapshot) {
           if (!snapshot.hasData) return const ZxLoading();
           final businesses = snapshot.data!;
@@ -239,7 +245,11 @@ Widget _field(
     );
 
 class _AuthShell extends StatelessWidget {
-  const _AuthShell({required this.title, required this.subtitle, required this.child});
+  const _AuthShell({
+    required this.title,
+    required this.subtitle,
+    required this.child,
+  });
   final String title;
   final String subtitle;
   final Widget child;
@@ -256,9 +266,15 @@ class _AuthShell extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(AppConfig.appName, style: Theme.of(context).textTheme.labelLarge),
+                    Text(
+                      AppConfig.appName,
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
                     const SizedBox(height: 14),
-                    Text(title, style: Theme.of(context).textTheme.headlineMedium),
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.headlineMedium,
+                    ),
                     const SizedBox(height: 8),
                     Text(subtitle),
                     const SizedBox(height: AppSpacing.xl),

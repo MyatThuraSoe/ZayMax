@@ -250,13 +250,19 @@ void main() {
     final orderId = await confirmedOrder();
     final id = await createDelivery(orderId);
 
-    expect(await setStatus(id, DeliveryStatus.dispatched),
-        isA<Success<void>>());
+    expect(
+      await setStatus(id, DeliveryStatus.dispatched),
+      isA<Success<void>>(),
+    );
     expect(await setStatus(id, DeliveryStatus.failed), isA<Success<void>>());
-    expect(await setStatus(id, DeliveryStatus.dispatched),
-        isA<Success<void>>());
-    expect(await setStatus(id, DeliveryStatus.delivered),
-        isA<Success<void>>());
+    expect(
+      await setStatus(id, DeliveryStatus.dispatched),
+      isA<Success<void>>(),
+    );
+    expect(
+      await setStatus(id, DeliveryStatus.delivered),
+      isA<Success<void>>(),
+    );
 
     final row = await database.select(database.deliveries).getSingle();
     expect(row.status, DeliveryStatus.delivered.code);

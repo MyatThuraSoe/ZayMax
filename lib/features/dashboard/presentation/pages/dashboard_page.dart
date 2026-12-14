@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -22,8 +22,7 @@ class DashboardPage extends ConsumerWidget {
     final products = ref.watch(productListProvider).value ?? const [];
     final lowStockCount = ref.watch(lowStockCountProvider);
     final canSell = session.can(ZxPermission.processSales.code);
-    final canSeeSales =
-        canSell || session.can(ZxPermission.viewReports.code);
+    final canSeeSales = canSell || session.can(ZxPermission.viewReports.code);
     final today = canSeeSales
         ? ref.watch(dailySalesSummaryProvider).value ?? DailySalesSummary.empty
         : DailySalesSummary.empty;

@@ -222,9 +222,8 @@ class PurchaseActions {
     // Fast application-layer branch guard. The repository re-checks the same
     // rule inside its transaction, so this only improves the error, it is not
     // the security boundary.
-    final branchFailure = _ref
-        .read(sessionControllerProvider.notifier)
-        .requireBranch(branchId);
+    final branchFailure =
+        _ref.read(sessionControllerProvider.notifier).requireBranch(branchId);
     if (branchFailure != null) return FailureResult(branchFailure);
     if (cart.supplier == null) {
       return const FailureResult(ValidationFailure('Select a supplier.'));
@@ -250,7 +249,10 @@ class PurchaseActions {
             note: note,
           ),
         );
-    result.fold((_) {}, (_) => _ref.read(purchaseCartProvider.notifier).clear());
+    result.fold(
+      (_) {},
+      (_) => _ref.read(purchaseCartProvider.notifier).clear(),
+    );
     return result;
   }
 
@@ -262,25 +264,26 @@ class PurchaseActions {
       );
     }
 
-    Future<Result<void>> receiveItems(PurchaseReceiveDraft draft) async {
-      final values = _sessionValues();
-      if (values == null) {
-        return const FailureResult(
-          PermissionFailure('You are not allowed to receive purchases.'),
-        );
-      }
-      return _ref.read(purchaseRepositoryProvider).receivePurchaseItems(
-            organizationId: values.$1,
-            userId: values.$2,
-            deviceId: await _deviceId(),
-            draft: draft,
-          );
-    }
     return _ref.read(purchaseRepositoryProvider).receivePurchase(
           organizationId: values.$1,
           userId: values.$2,
           deviceId: await _deviceId(),
           purchaseId: purchaseId,
+        );
+  }
+
+  Future<Result<void>> receiveItems(PurchaseReceiveDraft draft) async {
+    final values = _sessionValues();
+    if (values == null) {
+      return const FailureResult(
+        PermissionFailure('You are not allowed to receive purchases.'),
+      );
+    }
+    return _ref.read(purchaseRepositoryProvider).receivePurchaseItems(
+          organizationId: values.$1,
+          userId: values.$2,
+          deviceId: await _deviceId(),
+          draft: draft,
         );
   }
 
@@ -333,7 +336,9 @@ class PurchaseActions {
     final userId = session.user?.id;
     if (organizationId == null ||
         userId == null ||
-        !session.can(ZxPermission.managePurchases.code)) return null;
+        !session.can(ZxPermission.managePurchases.code)) {
+      return null;
+    }
     return (organizationId, userId);
   }
 

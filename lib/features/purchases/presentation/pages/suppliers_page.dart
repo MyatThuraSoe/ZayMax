@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
@@ -71,9 +71,8 @@ class SuppliersPage extends ConsumerWidget {
                                 children: [
                                   Text(
                                     supplier.name,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium,
+                                    style:
+                                        Theme.of(context).textTheme.titleMedium,
                                   ),
                                   if (supplier.contactName != null ||
                                       supplier.phone != null)
@@ -84,9 +83,8 @@ class SuppliersPage extends ConsumerWidget {
                                         if (supplier.phone != null)
                                           supplier.phone,
                                       ].join(' · '),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall,
+                                      style:
+                                          Theme.of(context).textTheme.bodySmall,
                                     ),
                                   const SizedBox(height: AppSpacing.xs),
                                   Text(
@@ -94,9 +92,8 @@ class SuppliersPage extends ConsumerWidget {
                                     'total ${Money(supplier.totalPurchasedMinor).format()} · '
                                     'returned ${Money(supplier.returnedMinor).format()} · '
                                     'balance ${Money(supplier.balanceMinor).format()}',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .bodySmall,
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall,
                                   ),
                                 ],
                               ),

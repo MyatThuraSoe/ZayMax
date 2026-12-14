@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -35,7 +35,8 @@ class OrdersPage extends ConsumerWidget {
             data: (rows) => rows.isEmpty
                 ? const ZxEmptyState(
                     title: 'No orders yet',
-                    message: 'Record an order from Facebook, Messenger or phone.',
+                    message:
+                        'Record an order from Facebook, Messenger or phone.',
                     icon: Icons.shopping_bag_outlined,
                   )
                 : ZxCard(
@@ -56,14 +57,17 @@ class OrdersPage extends ConsumerWidget {
                           rows: [
                             for (final order in rows)
                               DataRow(
-                                onSelectChanged: (_) => context.go('/orders/${order.id}'),
+                                onSelectChanged: (_) =>
+                                    context.go('/orders/${order.id}'),
                                 cells: [
                                   DataCell(Text(order.orderNumber)),
                                   DataCell(Text(order.customerName ?? '-')),
                                   DataCell(Text(order.source)),
                                   DataCell(Chip(label: Text(order.status))),
                                   DataCell(Text(order.paymentStatus)),
-                                  DataCell(Text(Money(order.totalMinor).format())),
+                                  DataCell(
+                                    Text(Money(order.totalMinor).format()),
+                                  ),
                                 ],
                               ),
                           ],

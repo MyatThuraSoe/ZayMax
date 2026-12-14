@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -72,7 +72,7 @@ class _StockTransferPageState extends ConsumerState<StockTransferPage> {
                                 children: [
                                   Expanded(
                                     child: DropdownButtonFormField<String>(
-                                      value: branches.any(
+                                      initialValue: branches.any(
                                         (branch) =>
                                             branch.id == _sourceBranchId,
                                       )
@@ -118,7 +118,7 @@ class _StockTransferPageState extends ConsumerState<StockTransferPage> {
                                   ),
                                   Expanded(
                                     child: DropdownButtonFormField<String>(
-                                      value: branches.any(
+                                      initialValue: branches.any(
                                         (branch) =>
                                             branch.id == _destinationBranchId,
                                       )
@@ -155,7 +155,7 @@ class _StockTransferPageState extends ConsumerState<StockTransferPage> {
                                       .where((item) => item.quantityOnHand > 0)
                                       .toList();
                                   return DropdownButtonFormField<String>(
-                                    value: available.any(
+                                    initialValue: available.any(
                                       (item) => item.variantId == _variantId,
                                     )
                                         ? _variantId

@@ -41,8 +41,7 @@ class PrintingService {
       name: 'ZayMax receipt ${receipt.sale.receiptNumber}',
       format: format,
       configuration: configuration,
-      onLayout: (pageFormat) =>
-          _receiptPdf(receipt, pageFormat, configuration),
+      onLayout: (pageFormat) => _receiptPdf(receipt, pageFormat, configuration),
     );
   }
 
@@ -88,14 +87,16 @@ class PrintingService {
           children: [
             pw.Text(
               data.productName,
-              style: pw.TextStyle(
+              style: const pw.TextStyle(
                 fontSize: 11,
                 fontWeight: pw.FontWeight.bold,
               ),
             ),
-            if (data.variantName != null &&
-                data.variantName!.trim().isNotEmpty)
-              pw.Text(data.variantName!, style: const pw.TextStyle(fontSize: 9)),
+            if (data.variantName != null && data.variantName!.trim().isNotEmpty)
+              pw.Text(
+                data.variantName!,
+                style: const pw.TextStyle(fontSize: 9),
+              ),
             pw.SizedBox(height: 4),
             pw.BarcodeWidget(
               data: data.barcode,
@@ -106,7 +107,7 @@ class PrintingService {
             pw.Text(data.sku, style: const pw.TextStyle(fontSize: 8)),
             pw.Text(
               Money(data.sellingPriceMinor).format(),
-              style: pw.TextStyle(
+              style: const pw.TextStyle(
                 fontSize: 11,
                 fontWeight: pw.FontWeight.bold,
               ),
@@ -307,9 +308,7 @@ class PrintingService {
         ? value.hour.toString().padLeft(2, '0')
         : (value.hour % 12 == 0 ? 12 : value.hour % 12);
     final minute = value.minute.toString().padLeft(2, '0');
-    final period = timeFormat == '24'
-        ? ''
-        : (value.hour >= 12 ? ' PM' : ' AM');
+    final period = timeFormat == '24' ? '' : (value.hour >= 12 ? ' PM' : ' AM');
     return '${value.year}-${value.month.toString().padLeft(2, '0')}'
         '-${value.day.toString().padLeft(2, '0')} '
         '$hour:$minute$period';

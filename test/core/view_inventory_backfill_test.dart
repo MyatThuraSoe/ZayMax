@@ -76,8 +76,11 @@ void main() {
 
   test('back-fill leaves custom roles untouched', () async {
     await insertRole('role-custom', 'Weekend Helper', isSystem: false);
-    await insertRole('role-cashier-custom', DefaultRoles.cashier,
-        isSystem: false);
+    await insertRole(
+      'role-cashier-custom',
+      DefaultRoles.cashier,
+      isSystem: false,
+    );
 
     await database.applyViewInventoryBackfill();
 

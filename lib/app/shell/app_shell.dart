@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,7 +7,7 @@ import '../../core/permissions/permissions.dart';
 import '../../features/authentication/presentation/providers/auth_providers.dart';
 import '../theme/app_theme.dart';
 
-class AppShell extends ConsumerWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({
     required this.currentLocation,
     required this.child,
@@ -18,7 +18,14 @@ class AppShell extends ConsumerWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  bool _showMenuLabels = true;
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionControllerProvider);
     final wide =
         MediaQuery.sizeOf(context).width >= AppConstants.desktopBreakpoint;
@@ -118,25 +125,60 @@ class AppShell extends ConsumerWidget {
       ),
     ];
     final selected = items.indexWhere(
-      (item) => currentLocation == item.route ||
-          currentLocation.startsWith('${item.route}/'),
+      (item) =>
+          widget.currentLocation == item.route ||
+          widget.currentLocation.startsWith('${item.route}/'),
     );
-    final navigation = NavigationRail(
-      extended: wide,
-      minExtendedWidth: 220,
-      destinations: [
-        for (final item in items)
-          NavigationRailDestination(
-            icon: Icon(item.icon),
-            label: Text(item.label),
-          ),
-      ],
-      selectedIndex: selected < 0 ? null : selected,
-      onDestinationSelected: (index) {
-        if (index >= 0 && index < items.length) {
-          context.go(items[index].route);
-        }
-      },
+    final navigation = SizedBox(
+      width: _showMenuLabels ? 240 : 76,
+      child: Material(
+        color: Theme.of(context).colorScheme.surface,
+        child: Column(
+          children: [
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                children: [
+                  for (var index = 0; index < items.length; index++)
+                    Tooltip(
+                      message: items[index].label,
+                      child: ListTile(
+                        selected: index == selected,
+                        leading: Icon(items[index].icon),
+                        title: _showMenuLabels ? Text(items[index].label) : null,
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: _showMenuLabels ? 16 : 24,
+                        ),
+                        minLeadingWidth: 24,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        onTap: () => context.go(items[index].route),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Tooltip(
+              message:
+                  _showMenuLabels ? 'Hide menu labels' : 'Show menu labels',
+              child: ListTile(
+                leading: Icon(
+                  _showMenuLabels ? Icons.chevron_left : Icons.chevron_right,
+                ),
+                title: _showMenuLabels ? const Text('Hide labels') : null,
+                contentPadding: EdgeInsets.symmetric(
+                  horizontal: _showMenuLabels ? 16 : 24,
+                ),
+                minLeadingWidth: 24,
+                onTap: () =>
+                    setState(() => _showMenuLabels = !_showMenuLabels),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
     return Scaffold(
       appBar: AppBar(
@@ -148,7 +190,6 @@ class AppShell extends ConsumerWidget {
               child: DropdownButtonHideUnderline(
                 child: DropdownButton<String>(
                   value: session.branch?.id,
-                  tooltip: 'Active branch',
                   items: [
                     for (final branch in session.allowedBranches)
                       DropdownMenuItem(
@@ -191,7 +232,7 @@ class AppShell extends ConsumerWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(AppSpacing.xl),
-              child: child,
+              child: widget.child,
             ),
           ),
         ],

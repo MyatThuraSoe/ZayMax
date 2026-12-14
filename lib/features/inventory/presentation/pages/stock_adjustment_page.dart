@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -17,8 +17,7 @@ class StockAdjustmentPage extends ConsumerStatefulWidget {
       _StockAdjustmentPageState();
 }
 
-class _StockAdjustmentPageState
-    extends ConsumerState<StockAdjustmentPage> {
+class _StockAdjustmentPageState extends ConsumerState<StockAdjustmentPage> {
   final _formKey = GlobalKey<FormState>();
   final _counted = TextEditingController();
   final _reason = TextEditingController();
@@ -72,9 +71,10 @@ class _StockAdjustmentPageState
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         DropdownButtonFormField<String>(
-                          value: branches.any((branch) => branch.id == branchId)
-                              ? branchId
-                              : null,
+                          initialValue:
+                              branches.any((branch) => branch.id == branchId)
+                                  ? branchId
+                                  : null,
                           decoration: const InputDecoration(
                             labelText: 'Branch',
                             prefixIcon: Icon(Icons.store_outlined),
@@ -102,7 +102,7 @@ class _StockAdjustmentPageState
                           loading: () => const LinearProgressIndicator(),
                           error: (error, _) => Text('$error'),
                           data: (items) => DropdownButtonFormField<String>(
-                            value: items.any(
+                            initialValue: items.any(
                               (item) => item.variantId == _variantId,
                             )
                                 ? _variantId

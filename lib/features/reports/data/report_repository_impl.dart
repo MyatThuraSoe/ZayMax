@@ -99,8 +99,7 @@ class ReportRepositoryImpl implements ReportRepository {
             _db.saleReturns.completedAt.isSmallerThanValue(filter.to),
       );
     if (filter.branchId != null) {
-      returnItemsQuery
-          .where(_db.saleReturns.branchId.equals(filter.branchId!));
+      returnItemsQuery.where(_db.saleReturns.branchId.equals(filter.branchId!));
     }
     final returnItems = await returnItemsQuery.get();
     for (final row in returnItems) {
@@ -245,7 +244,10 @@ class ReportRepositoryImpl implements ReportRepository {
     }
     return [
       for (final entry in map.entries)
-        ExpenseSummaryByCategory(categoryName: entry.key, totalMinor: entry.value),
+        ExpenseSummaryByCategory(
+          categoryName: entry.key,
+          totalMinor: entry.value,
+        ),
     ]..sort((a, b) => b.totalMinor.compareTo(a.totalMinor));
   }
 
@@ -286,8 +288,7 @@ class ReportRepositoryImpl implements ReportRepository {
     final rows = await (_db.select(_db.inventoryLevels).join([
       innerJoin(
         _db.productVariants,
-        _db.productVariants.id
-            .equalsExp(_db.inventoryLevels.productVariantId),
+        _db.productVariants.id.equalsExp(_db.inventoryLevels.productVariantId),
       ),
       innerJoin(
         _db.products,
@@ -306,10 +307,9 @@ class ReportRepositoryImpl implements ReportRepository {
       final level = row.readTable(_db.inventoryLevels);
       final variant = row.readTable(_db.productVariants);
       final product = row.readTable(_db.products);
-      final displayName =
-          variant.name != null && variant.name!.isNotEmpty
-              ? '${product.name} · ${variant.name}'
-              : product.name;
+      final displayName = variant.name != null && variant.name!.isNotEmpty
+          ? '${product.name} · ${variant.name}'
+          : product.name;
       final totalValue = variant.costPriceMinor * level.quantityOnHand;
       return InventoryValuationItem(
         variantId: variant.id,
@@ -353,13 +353,15 @@ class ReportRepositoryImpl implements ReportRepository {
               _db.expenses.incurredAt.isSmallerThanValue(filter.to),
         );
       final expRow = await expQ.getSingle();
-      result.add(BranchPerformance(
-        branchId: branch.id,
-        branchName: branch.name,
-        revenueMinor: rev.netRevenueMinor,
-        transactionCount: rev.transactionCount,
-        expensesMinor: expRow.read(expExpr) ?? 0,
-      ));
+      result.add(
+        BranchPerformance(
+          branchId: branch.id,
+          branchName: branch.name,
+          revenueMinor: rev.netRevenueMinor,
+          transactionCount: rev.transactionCount,
+          expensesMinor: expRow.read(expExpr) ?? 0,
+        ),
+      );
     }
     result.sort((a, b) => b.revenueMinor.compareTo(a.revenueMinor));
     return result;
@@ -388,7 +390,15 @@ class ReportRepositoryImpl implements ReportRepository {
           );
 
     final rows = <List<Object?>>[
-      ['section', 'name', 'from', 'to', 'amount_minor', 'quantity', 'transactions'],
+      [
+        'section',
+        'name',
+        'from',
+        'to',
+        'amount_minor',
+        'quantity',
+        'transactions',
+      ],
       [
         'revenue',
         'gross',
@@ -551,7 +561,11 @@ class _DailyAcc {
 }
 
 class _ProductAcc {
-  _ProductAcc({required this.variantId, required this.displayName, required this.sku});
+  _ProductAcc({
+    required this.variantId,
+    required this.displayName,
+    required this.sku,
+  });
   final String variantId;
   final String displayName;
   final String sku;

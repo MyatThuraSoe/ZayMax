@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -29,7 +29,8 @@ class DeliveriesPage extends ConsumerWidget {
             data: (rows) => rows.isEmpty
                 ? const ZxEmptyState(
                     title: 'No deliveries yet',
-                    message: 'Open an order with a delivery address to create one.',
+                    message:
+                        'Open an order with a delivery address to create one.',
                     icon: Icons.local_shipping_outlined,
                   )
                 : ZxCard(

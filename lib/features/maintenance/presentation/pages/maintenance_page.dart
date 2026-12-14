@@ -1,5 +1,5 @@
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:printing/printing.dart';
@@ -28,8 +28,7 @@ class MaintenancePage extends ConsumerWidget {
       children: [
         const PageHeader(
           title: 'Maintenance',
-          subtitle:
-              'Printer setup, database backup and cloud readiness.',
+          subtitle: 'Printer setup, database backup and cloud readiness.',
         ),
         const SizedBox(height: AppSpacing.lg),
         const _PrinterConfigurationCard(),
@@ -244,8 +243,7 @@ class _PrinterConfigurationFormState
         TextEditingController(text: widget.config.labelWidthMm.toString());
     _labelHeight =
         TextEditingController(text: widget.config.labelHeightMm.toString());
-    _receiptWidth =
-        TextEditingController(
+    _receiptWidth = TextEditingController(
       text: widget.config.receiptWidthMm.round().toString(),
     );
     _receiptHeader =
@@ -258,10 +256,8 @@ class _PrinterConfigurationFormState
         TextEditingController(text: widget.config.receiptAddress ?? '');
     _receiptPhone =
         TextEditingController(text: widget.config.receiptPhone ?? '');
-    _logoPath =
-        TextEditingController(text: widget.config.logoPath ?? '');
-    _logoSize =
-        TextEditingController(text: widget.config.logoSize.toString());
+    _logoPath = TextEditingController(text: widget.config.logoPath ?? '');
+    _logoSize = TextEditingController(text: widget.config.logoSize.toString());
     _timeFormat = widget.config.timeFormat;
     _fontSize = widget.config.fontSize;
     _dividerStyle = widget.config.dividerStyle;
@@ -348,7 +344,7 @@ class _PrinterConfigurationFormState
             const SizedBox(width: AppSpacing.md),
             Expanded(
               child: DropdownButtonFormField<String>(
-                value: _receiptWidth.text,
+                initialValue: _receiptWidth.text,
                 decoration:
                     const InputDecoration(labelText: 'Receipt paper width'),
                 items: const [
@@ -443,7 +439,7 @@ class _PrinterConfigurationFormState
             SizedBox(
               width: 180,
               child: DropdownButtonFormField<String>(
-                value: _timeFormat,
+                initialValue: _timeFormat,
                 decoration: const InputDecoration(labelText: 'Time format'),
                 items: const [
                   DropdownMenuItem(value: '12', child: Text('12-hour')),
@@ -456,7 +452,7 @@ class _PrinterConfigurationFormState
             SizedBox(
               width: 180,
               child: DropdownButtonFormField<String>(
-                value: _fontSize,
+                initialValue: _fontSize,
                 decoration: const InputDecoration(labelText: 'Font size'),
                 items: const [
                   DropdownMenuItem(value: 'small', child: Text('Small')),
@@ -470,7 +466,7 @@ class _PrinterConfigurationFormState
             SizedBox(
               width: 180,
               child: DropdownButtonFormField<String>(
-                value: _dividerStyle,
+                initialValue: _dividerStyle,
                 decoration: const InputDecoration(labelText: 'Divider style'),
                 items: const [
                   DropdownMenuItem(value: 'dashed', child: Text('Dashed')),
@@ -485,7 +481,7 @@ class _PrinterConfigurationFormState
             SizedBox(
               width: 180,
               child: DropdownButtonFormField<String>(
-                value: _headerAlign,
+                initialValue: _headerAlign,
                 decoration: const InputDecoration(labelText: 'Header align'),
                 items: const [
                   DropdownMenuItem(value: 'left', child: Text('Left')),
@@ -507,8 +503,7 @@ class _PrinterConfigurationFormState
               children: [
                 Switch(
                   value: _showCustomer,
-                  onChanged: (value) =>
-                      setState(() => _showCustomer = value),
+                  onChanged: (value) => setState(() => _showCustomer = value),
                 ),
                 const Text('Show customer'),
               ],
@@ -518,8 +513,7 @@ class _PrinterConfigurationFormState
               children: [
                 Switch(
                   value: _showLogo,
-                  onChanged: (value) =>
-                      setState(() => _showLogo = value),
+                  onChanged: (value) => setState(() => _showLogo = value),
                 ),
                 const Text('Show logo'),
               ],
@@ -529,8 +523,7 @@ class _PrinterConfigurationFormState
               children: [
                 Switch(
                   value: _showShopName,
-                  onChanged: (value) =>
-                      setState(() => _showShopName = value),
+                  onChanged: (value) => setState(() => _showShopName = value),
                 ),
                 const Text('Show shop name'),
               ],
@@ -540,8 +533,7 @@ class _PrinterConfigurationFormState
               children: [
                 Switch(
                   value: _boldShopName,
-                  onChanged: (value) =>
-                      setState(() => _boldShopName = value),
+                  onChanged: (value) => setState(() => _boldShopName = value),
                 ),
                 const Text('Bold shop name'),
               ],
@@ -551,8 +543,7 @@ class _PrinterConfigurationFormState
               children: [
                 Switch(
                   value: _showAddress,
-                  onChanged: (value) =>
-                      setState(() => _showAddress = value),
+                  onChanged: (value) => setState(() => _showAddress = value),
                 ),
                 const Text('Show address'),
               ],
@@ -562,8 +553,7 @@ class _PrinterConfigurationFormState
               children: [
                 Switch(
                   value: _showPhone,
-                  onChanged: (value) =>
-                      setState(() => _showPhone = value),
+                  onChanged: (value) => setState(() => _showPhone = value),
                 ),
                 const Text('Show phone'),
               ],
@@ -573,8 +563,7 @@ class _PrinterConfigurationFormState
               children: [
                 Switch(
                   value: _showDiscount,
-                  onChanged: (value) =>
-                      setState(() => _showDiscount = value),
+                  onChanged: (value) => setState(() => _showDiscount = value),
                 ),
                 const Text('Show discount'),
               ],
@@ -594,8 +583,7 @@ class _PrinterConfigurationFormState
               children: [
                 Switch(
                   value: _showCashier,
-                  onChanged: (value) =>
-                      setState(() => _showCashier = value),
+                  onChanged: (value) => setState(() => _showCashier = value),
                 ),
                 const Text('Show cashier'),
               ],
@@ -704,7 +692,6 @@ class _PrinterConfigurationFormState
         SnackBar(content: Text('Could not save paper sizes: $error')),
       );
     }
-
   }
 
   Future<void> _chooseLogo() async {
@@ -749,108 +736,104 @@ class _PrinterConfigurationFormState
 }
 
 class _ReceiptPreview extends StatelessWidget {
-    const _ReceiptPreview({
-      required this.header,
-      required this.mainMessage,
-      required this.footer,
-      required this.address,
-      required this.phone,
-      required this.showShopName,
-      required this.showLogo,
-      required this.showAddress,
-      required this.showPhone,
-      required this.showCustomer,
-      required this.showCashier,
-      required this.showDiscount,
-      required this.showQr,
-      required this.fontSize,
-      required this.dividerStyle,
-      required this.headerAlign,
-      required this.boldShopName,
-    });
+  const _ReceiptPreview({
+    required this.header,
+    required this.mainMessage,
+    required this.footer,
+    required this.address,
+    required this.phone,
+    required this.showShopName,
+    required this.showLogo,
+    required this.showAddress,
+    required this.showPhone,
+    required this.showCustomer,
+    required this.showCashier,
+    required this.showDiscount,
+    required this.showQr,
+    required this.fontSize,
+    required this.dividerStyle,
+    required this.headerAlign,
+    required this.boldShopName,
+  });
 
-    final String header;
-    final String mainMessage;
-    final String footer;
-    final String address;
-    final String phone;
-    final bool showShopName;
-    final bool showLogo;
-    final bool showAddress;
-    final bool showPhone;
-    final bool showCustomer;
-    final bool showCashier;
-    final bool showDiscount;
-    final bool showQr;
-    final String fontSize;
-    final String dividerStyle;
-    final String headerAlign;
-    final bool boldShopName;
+  final String header;
+  final String mainMessage;
+  final String footer;
+  final String address;
+  final String phone;
+  final bool showShopName;
+  final bool showLogo;
+  final bool showAddress;
+  final bool showPhone;
+  final bool showCustomer;
+  final bool showCashier;
+  final bool showDiscount;
+  final bool showQr;
+  final String fontSize;
+  final String dividerStyle;
+  final String headerAlign;
+  final bool boldShopName;
 
-    @override
-    Widget build(BuildContext context) {
-      final scale = fontSize == 'small'
-          ? 0.85
-          : fontSize == 'large'
-              ? 1.15
-              : 1.0;
-      final align = headerAlign == 'left'
-          ? TextAlign.left
-          : headerAlign == 'right'
-              ? TextAlign.right
-              : TextAlign.center;
-      final divider = dividerStyle == 'none'
-          ? const SizedBox.shrink()
-          : Text(
-              switch (dividerStyle) {
-                'dotted' => '................',
-                'solid' => '================',
-                _ => '----------------',
-              },
-              textAlign: TextAlign.center,
-            );
-      return ZxCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (showLogo)
-              const Center(child: Icon(Icons.image_outlined, size: 48)),
-            if (showShopName)
-              Text(
-                'ZayMax Shop',
-                textAlign: align,
-                style: TextStyle(
-                  fontSize: 16 * scale,
-                  fontWeight:
-                      boldShopName ? FontWeight.bold : FontWeight.normal,
-                ),
+  @override
+  Widget build(BuildContext context) {
+    final scale = fontSize == 'small'
+        ? 0.85
+        : fontSize == 'large'
+            ? 1.15
+            : 1.0;
+    final align = headerAlign == 'left'
+        ? TextAlign.left
+        : headerAlign == 'right'
+            ? TextAlign.right
+            : TextAlign.center;
+    final divider = dividerStyle == 'none'
+        ? const SizedBox.shrink()
+        : Text(
+            switch (dividerStyle) {
+              'dotted' => '................',
+              'solid' => '================',
+              _ => '----------------',
+            },
+            textAlign: TextAlign.center,
+          );
+    return ZxCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (showLogo)
+            const Center(child: Icon(Icons.image_outlined, size: 48)),
+          if (showShopName)
+            Text(
+              'ZayMax Shop',
+              textAlign: align,
+              style: TextStyle(
+                fontSize: 16 * scale,
+                fontWeight: boldShopName ? FontWeight.bold : FontWeight.normal,
               ),
-            if (header.trim().isNotEmpty)
-              Text(header, textAlign: align),
-            if (showAddress && address.trim().isNotEmpty)
-              Text(address, textAlign: align),
-            if (showPhone && phone.trim().isNotEmpty)
-              Text(phone, textAlign: align),
-            const Text('Branch 1', textAlign: TextAlign.center),
-            divider,
-            const Text('Receipt: ZM-000001'),
-            const Text('Date: 2026-12-14 10:30'),
-            if (showCashier) const Text('Cashier: Demo User'),
-            if (showCustomer) const Text('Customer: Walk-in'),
-            if (mainMessage.trim().isNotEmpty) Text(mainMessage),
-            divider,
-            const Text('Coffee × 2                  2,000 Ks'),
-            const Text('Subtotal                    2,000 Ks'),
-            if (showDiscount) const Text('Discount                       100 Ks'),
-            const Text('Total                       1,900 Ks'),
-            divider,
-            if (showQr)
-              const Center(child: Icon(Icons.qr_code_2, size: 64)),
-            if (footer.trim().isNotEmpty)
-              Text(footer, textAlign: TextAlign.center),
-          ],
-        ),
-      );
-    }
+            ),
+          if (header.trim().isNotEmpty) Text(header, textAlign: align),
+          if (showAddress && address.trim().isNotEmpty)
+            Text(address, textAlign: align),
+          if (showPhone && phone.trim().isNotEmpty)
+            Text(phone, textAlign: align),
+          const Text('Branch 1', textAlign: TextAlign.center),
+          divider,
+          const Text('Receipt: ZM-000001'),
+          const Text('Date: 2026-12-14 10:30'),
+          if (showCashier) const Text('Cashier: Demo User'),
+          if (showCustomer) const Text('Customer: Walk-in'),
+          if (mainMessage.trim().isNotEmpty) Text(mainMessage),
+          divider,
+          const Text('Coffee × 2                  2,000 Ks'),
+          const Text('Subtotal                    2,000 Ks'),
+          if (showDiscount) const Text('Discount                       100 Ks'),
+          const Text('Total                       1,900 Ks'),
+          divider,
+          if (showQr) const Center(child: Icon(Icons.qr_code_2, size: 64)),
+          if (footer.trim().isNotEmpty)
+            Text(footer, textAlign: TextAlign.center),
+        ],
+      ),
+    );
   }
 }

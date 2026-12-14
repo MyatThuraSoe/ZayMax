@@ -91,7 +91,9 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
   }) async {
     final normalized = name.trim();
     if (normalized.isEmpty) {
-      return const FailureResult(ValidationFailure('Supplier name is required.'));
+      return const FailureResult(
+        ValidationFailure('Supplier name is required.'),
+      );
     }
     try {
       final id = _uuid.v4();
@@ -106,7 +108,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
           );
       return Success(id);
     } catch (error, stack) {
-      AppLogger.error('Supplier creation failed', error: error, stackTrace: stack);
+      AppLogger.error(
+        'Supplier creation failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(DatabaseFailure('Could not create supplier.'));
     }
   }
@@ -198,7 +204,9 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     required PurchaseDraft draft,
   }) async {
     if (draft.lines.isEmpty) {
-      return const FailureResult(ValidationFailure('Add at least one product.'));
+      return const FailureResult(
+        ValidationFailure('Add at least one product.'),
+      );
     }
     if (draft.lines.map((line) => line.variantId).toSet().length !=
         draft.lines.length) {
@@ -289,7 +297,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     } on ArgumentError catch (error) {
       return FailureResult(ValidationFailure(error.message.toString()));
     } catch (error, stack) {
-      AppLogger.error('Purchase creation failed', error: error, stackTrace: stack);
+      AppLogger.error(
+        'Purchase creation failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(DatabaseFailure('Could not create purchase.'));
     }
   }
@@ -321,7 +333,9 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       );
       if (purchase.status == 'received') return const Success(null);
       if (purchase.status != 'draft') {
-        throw const _PurchaseRuleException('Only draft purchases can be received.');
+        throw const _PurchaseRuleException(
+          'Only draft purchases can be received.',
+        );
       }
       final items = await (_database.select(_database.purchaseItems)
             ..where((row) => row.purchaseId.equals(purchaseId)))
@@ -402,18 +416,18 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                   purchaseId: purchase.id,
                   purchaseItemId: item.id,
                   quantity: item.quantityOrdered,
-                  amountMinor:
-                      item.quantityOrdered * item.unitCostMinor,
-                  idempotencyKey:
-                      'purchase:$purchaseId:receipt:${item.id}',
+                  amountMinor: item.quantityOrdered * item.unitCostMinor,
+                  idempotencyKey: 'purchase:$purchaseId:receipt:${item.id}',
                   occurredAt: now,
                 ),
               );
           await (_database.update(_database.purchaseItems)
                 ..where((row) => row.id.equals(item.id)))
-              .write(PurchaseItemsCompanion(
-            quantityReceived: Value(item.quantityOrdered),
-          ));
+              .write(
+            PurchaseItemsCompanion(
+              quantityReceived: Value(item.quantityOrdered),
+            ),
+          );
         }
         await (_database.update(_database.purchases)
               ..where((row) => row.id.equals(purchaseId)))
@@ -435,7 +449,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     } on StateError catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Purchase receiving failed', error: error, stackTrace: stack);
+      AppLogger.error(
+        'Purchase receiving failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
         DatabaseFailure('Could not receive purchase. No stock was changed.'),
       );
@@ -496,12 +514,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
             'purchase:${purchase.id}:receive:${draft.idempotencyKey}:${line.variantId}',
         ];
         final existingEvents = await (_database.select(
-                  _database.purchaseReceiptEvents,
-                )
-                  ..where(
-                    (row) => row.idempotencyKey.isIn(keys),
-                  ))
-              .get();
+          _database.purchaseReceiptEvents,
+        )..where(
+                (row) => row.idempotencyKey.isIn(keys),
+              ))
+            .get();
         if (existingEvents.length == keys.length) return;
         if (existingEvents.isNotEmpty) {
           throw StateError(
@@ -536,8 +553,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
             );
           }
           final item = matches.single;
-          final remaining =
-              item.quantityOrdered - item.quantityReceived;
+          final remaining = item.quantityOrdered - item.quantityReceived;
           if (line.quantity > remaining) {
             throw _PurchaseRuleException(
               'Cannot receive more than $remaining units of ${item.sku}.',
@@ -580,8 +596,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 ..where((row) => row.id.equals(item.id)))
               .write(
             PurchaseItemsCompanion(
-              quantityReceived:
-                  Value(item.quantityReceived + line.quantity),
+              quantityReceived: Value(item.quantityReceived + line.quantity),
             ),
           );
           await _database.into(_database.stockMovements).insert(
@@ -693,8 +708,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         );
         final existing = await (_database.select(_database.purchasePayments)
               ..where(
-                (row) =>
-                    row.idempotencyKey.equals(draft.idempotencyKey),
+                (row) => row.idempotencyKey.equals(draft.idempotencyKey),
               ))
             .getSingleOrNull();
         if (existing != null) return existing.id;
@@ -756,7 +770,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     } on StateError catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Purchase payment failed', error: error, stackTrace: stack);
+      AppLogger.error(
+        'Purchase payment failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(DatabaseFailure('Could not record payment.'));
     }
   }
@@ -970,7 +988,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     } on StateError catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Supplier return failed', error: error, stackTrace: stack);
+      AppLogger.error(
+        'Supplier return failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
         DatabaseFailure('Could not complete supplier return.'),
       );
@@ -1000,21 +1022,20 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         .get();
     final lines = <PurchaseDetailLine>[];
     for (final item in items) {
-      final returnedRows = await (_database
-              .select(_database.supplierReturnItems)
-              .join([
+      final returnedRows =
+          await (_database.select(_database.supplierReturnItems).join([
         innerJoin(
           _database.supplierReturns,
           _database.supplierReturns.id
               .equalsExp(_database.supplierReturnItems.supplierReturnId),
         ),
       ])
-            ..where(
-              _database.supplierReturns.purchaseId.equals(purchaseId) &
-                  _database.supplierReturnItems.productVariantId
-                      .equals(item.productVariantId),
-            ))
-          .get();
+                ..where(
+                  _database.supplierReturns.purchaseId.equals(purchaseId) &
+                      _database.supplierReturnItems.productVariantId
+                          .equals(item.productVariantId),
+                ))
+              .get();
       final returned = returnedRows.fold<int>(
         0,
         (sum, row) =>
@@ -1098,7 +1119,10 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     }
   }
 
-  Future<void> _validateSupplier(String organizationId, String supplierId) async {
+  Future<void> _validateSupplier(
+    String organizationId,
+    String supplierId,
+  ) async {
     final row = await (_database.select(_database.suppliers)
           ..where(
             (row) =>

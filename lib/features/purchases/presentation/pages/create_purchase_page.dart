@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -117,7 +117,7 @@ class _CreatePurchasePageState extends ConsumerState<CreatePurchasePage> {
                         loading: () => const LinearProgressIndicator(),
                         error: (error, _) => Text('$error'),
                         data: (rows) => DropdownButtonFormField<String>(
-                          value: cart.supplier?.id,
+                          initialValue: cart.supplier?.id,
                           decoration:
                               const InputDecoration(labelText: 'Supplier'),
                           items: [
@@ -176,8 +176,7 @@ class _CreatePurchasePageState extends ConsumerState<CreatePurchasePage> {
                       ),
                       const SizedBox(height: AppSpacing.md),
                       FilledButton.icon(
-                        onPressed:
-                            cart.lines.isEmpty || _saving ? null : _save,
+                        onPressed: cart.lines.isEmpty || _saving ? null : _save,
                         icon: const Icon(Icons.save_outlined),
                         label: Text(_saving ? 'Saving...' : 'Save draft'),
                       ),

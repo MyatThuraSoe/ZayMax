@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -38,7 +38,8 @@ class CustomerDetailPage extends ConsumerWidget {
           children: [
             PageHeader(
               title: customer.name,
-              subtitle: customer.phone ?? customer.email ?? 'No contact details',
+              subtitle:
+                  customer.phone ?? customer.email ?? 'No contact details',
               action: canManage
                   ? FilledButton.icon(
                       onPressed: () =>
@@ -88,7 +89,8 @@ class CustomerDetailPage extends ConsumerWidget {
                             title: Text(row.label),
                             subtitle: Text(row.occurredAt.toLocal().toString()),
                             trailing: Text(Money(row.amountMinor).format()),
-                            onTap: row.type == 'order' && row.referenceId != null
+                            onTap: row.type == 'order' &&
+                                    row.referenceId != null
                                 ? () => context.go('/orders/${row.referenceId}')
                                 : null,
                           );

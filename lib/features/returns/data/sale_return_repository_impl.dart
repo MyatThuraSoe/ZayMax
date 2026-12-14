@@ -346,7 +346,11 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
     final rows = await (_database.select(_database.saleReturnItems)
           ..where((row) => row.saleItemId.equals(saleItemId)))
         .get();
-    return rows.fold(0, (sum, row) => sum + row.quantity);
+    var quantity = 0;
+    for (final row in rows) {
+      quantity += row.quantity;
+    }
+    return quantity;
   }
 
   Future<int> _refundedForSale(String saleId) async {
@@ -358,10 +362,11 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
     ])
       ..where(_database.saleReturns.saleId.equals(saleId));
     final rows = await query.get();
-    return rows.fold(
-      0,
-      (sum, row) => sum + row.readTable(_database.refunds).amountMinor,
-    );
+    var amountMinor = 0;
+    for (final row in rows) {
+      amountMinor += row.readTable(_database.refunds).amountMinor;
+    }
+    return amountMinor;
   }
 
   Future<SaleReturnRow?> _returnByKey(String key) =>

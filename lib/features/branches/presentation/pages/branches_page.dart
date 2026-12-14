@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
@@ -19,7 +19,8 @@ class BranchesPage extends ConsumerWidget {
       children: [
         PageHeader(
           title: 'Branches',
-          subtitle: 'Create locations and control which branches employees can use.',
+          subtitle:
+              'Create locations and control which branches employees can use.',
           action: FilledButton.icon(
             onPressed: () => _showBranchDialog(context, ref),
             icon: const Icon(Icons.add_business_outlined),
@@ -30,7 +31,10 @@ class BranchesPage extends ConsumerWidget {
         Expanded(
           child: ListView(
             children: [
-              Text('Business locations', style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                'Business locations',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: AppSpacing.sm),
               branches.when(
                 loading: () => const ZxLoading(),
@@ -58,7 +62,10 @@ class BranchesPage extends ConsumerWidget {
                       ),
               ),
               const SizedBox(height: AppSpacing.xl),
-              Text('Employee access', style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                'Employee access',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: AppSpacing.xs),
               Text(
                 'Employees can see and operate only in their assigned branches. Owners always have access to every branch.',
@@ -77,7 +84,8 @@ class BranchesPage extends ConsumerWidget {
                   error: (error, _) => Text('$error'),
                   data: (locations) => _MembersTable(
                     members: people,
-                    branches: locations.where((branch) => branch.isActive).toList(),
+                    branches:
+                        locations.where((branch) => branch.isActive).toList(),
                   ),
                 ),
               ),
@@ -119,7 +127,9 @@ class BranchesPage extends ConsumerWidget {
             onPressed: () async {
               if (!formKey.currentState!.validate()) return;
               final result = branch == null
-                  ? await ref.read(branchActionsProvider).create(name: name.text)
+                  ? await ref
+                      .read(branchActionsProvider)
+                      .create(name: name.text)
                   : await ref.read(branchActionsProvider).rename(
                         branchId: branch.id,
                         name: name.text,
@@ -140,7 +150,9 @@ class BranchesPage extends ConsumerWidget {
     name.dispose();
     if (saved == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(branch == null ? 'Branch created.' : 'Branch renamed.')),
+        SnackBar(
+          content: Text(branch == null ? 'Branch created.' : 'Branch renamed.'),
+        ),
       );
     }
   }
@@ -158,12 +170,19 @@ class _BranchCard extends ConsumerWidget {
             Row(
               children: [
                 Icon(
-                  branch.isActive ? Icons.store_outlined : Icons.store_mall_directory_outlined,
-                  color: branch.isActive ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.outline,
+                  branch.isActive
+                      ? Icons.store_outlined
+                      : Icons.store_mall_directory_outlined,
+                  color: branch.isActive
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.outline,
                 ),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
-                  child: Text(branch.name, style: Theme.of(context).textTheme.titleMedium),
+                  child: Text(
+                    branch.name,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
                 ),
                 if (branch.isMain)
                   const Chip(label: Text('Main'))
@@ -187,7 +206,9 @@ class _BranchCard extends ConsumerWidget {
                   TextButton.icon(
                     onPressed: () => _toggleActive(context, ref),
                     icon: Icon(
-                      branch.isActive ? Icons.block_outlined : Icons.check_circle_outline,
+                      branch.isActive
+                          ? Icons.block_outlined
+                          : Icons.check_circle_outline,
                       size: 18,
                     ),
                     label: Text(branch.isActive ? 'Close' : 'Reopen'),
@@ -210,7 +231,10 @@ class _BranchCard extends ConsumerWidget {
           decoration: const InputDecoration(labelText: 'Branch name'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () => Navigator.pop(context, controller.text),
             child: const Text('Rename'),
@@ -246,8 +270,14 @@ class _BranchCard extends ConsumerWidget {
                   'Employees will no longer be able to use this branch. The branch must hold no stock.',
                 ),
                 actions: [
-                  TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-                  FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Close branch')),
+                  TextButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancel'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Close branch'),
+                  ),
                 ],
               ),
             ) ==
@@ -303,7 +333,9 @@ class _MembersTable extends ConsumerWidget {
                       children: [
                         Text(member.displayName),
                         Text(
-                          member.isOwner ? 'Owner · all branches' : member.username,
+                          member.isOwner
+                              ? 'Owner · all branches'
+                              : member.username,
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -330,7 +362,8 @@ class _MembersTable extends ConsumerWidget {
                                     );
                                 if (!context.mounted) return;
                                 result.fold(
-                                  (failure) => ScaffoldMessenger.of(context).showSnackBar(
+                                  (failure) => ScaffoldMessenger.of(context)
+                                      .showSnackBar(
                                     SnackBar(content: Text(failure.message)),
                                   ),
                                   (_) {},

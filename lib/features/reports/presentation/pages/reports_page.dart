@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
@@ -28,7 +28,8 @@ class ReportsPage extends ConsumerWidget {
       children: [
         PageHeader(
           title: 'Reports & accounting',
-          subtitle: 'Revenue, profit, cash flow and inventory value from real transactions.',
+          subtitle:
+              'Revenue, profit, cash flow and inventory value from real transactions.',
           action: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -98,7 +99,8 @@ class ReportsPage extends ConsumerWidget {
                         ListTile(
                           dense: true,
                           title: Text(_date(row.date)),
-                          subtitle: Text('${row.transactionCount} transactions'),
+                          subtitle:
+                              Text('${row.transactionCount} transactions'),
                           trailing: Text(Money(row.revenueMinor).format()),
                         ),
                     ],
@@ -121,7 +123,8 @@ class ReportsPage extends ConsumerWidget {
                         ListTile(
                           dense: true,
                           title: Text(row.displayName),
-                          subtitle: Text('${row.quantitySold} sold · ${row.sku}'),
+                          subtitle:
+                              Text('${row.quantitySold} sold · ${row.sku}'),
                           trailing: Text(Money(row.revenueMinor).format()),
                         ),
                     ],
@@ -171,7 +174,8 @@ class ReportsPage extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         _Section(
-          title: 'Inventory valuation · ${ref.watch(sessionControllerProvider).branch?.name ?? ''}',
+          title:
+              'Inventory valuation · ${ref.watch(sessionControllerProvider).branch?.name ?? ''}',
           child: valuation.when(
             loading: () => const ZxLoading(),
             error: (e, _) => _error(e),
@@ -181,7 +185,9 @@ class ReportsPage extends ConsumerWidget {
                   ListTile(
                     dense: true,
                     title: Text(row.displayName),
-                    subtitle: Text('${row.quantityOnHand} × ${Money(row.unitCostMinor).format()}'),
+                    subtitle: Text(
+                      '${row.quantityOnHand} × ${Money(row.unitCostMinor).format()}',
+                    ),
                     trailing: Text(Money(row.totalValueMinor).format()),
                   ),
               ],
@@ -199,7 +205,9 @@ class ReportsPage extends ConsumerWidget {
                 for (final row in rows)
                   ListTile(
                     title: Text(row.branchName),
-                    subtitle: Text('${row.transactionCount} transactions · expenses ${Money(row.expensesMinor).format()}'),
+                    subtitle: Text(
+                      '${row.transactionCount} transactions · expenses ${Money(row.expensesMinor).format()}',
+                    ),
                     trailing: Text(Money(row.revenueMinor).format()),
                   ),
               ],
@@ -241,8 +249,7 @@ class ReportsPage extends ConsumerWidget {
     ReportFilter filter,
   ) async {
     try {
-      final filePath =
-          await ref.read(reportCsvExporterProvider).export(filter);
+      final filePath = await ref.read(reportCsvExporterProvider).export(filter);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Report exported to $filePath')),

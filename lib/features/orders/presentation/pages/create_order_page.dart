@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -26,7 +26,14 @@ class _CreateOrderPageState extends ConsumerState<CreateOrderPage> {
 
   @override
   void dispose() {
-    for (final controller in [_recipient, _phone, _address, _fee, _discount, _note]) {
+    for (final controller in [
+      _recipient,
+      _phone,
+      _address,
+      _fee,
+      _discount,
+      _note,
+    ]) {
       controller.dispose();
     }
     super.dispose();
@@ -62,7 +69,8 @@ class _CreateOrderPageState extends ConsumerState<CreateOrderPage> {
       children: [
         const PageHeader(
           title: 'New order',
-          subtitle: 'Record an offline order. Stock is reserved when confirmed.',
+          subtitle:
+              'Record an offline order. Stock is reserved when confirmed.',
         ),
         const SizedBox(height: AppSpacing.lg),
         Expanded(
@@ -75,7 +83,8 @@ class _CreateOrderPageState extends ConsumerState<CreateOrderPage> {
                   children: [
                     ZxSearchField(
                       hint: 'Search products by name or SKU',
-                      onChanged: ref.read(orderSearchProvider.notifier).setQuery,
+                      onChanged:
+                          ref.read(orderSearchProvider.notifier).setQuery,
                     ),
                     const SizedBox(height: AppSpacing.md),
                     Expanded(
@@ -88,10 +97,14 @@ class _CreateOrderPageState extends ConsumerState<CreateOrderPage> {
                             final item = rows[index];
                             return ListTile(
                               title: Text(item.name),
-                              subtitle: Text('${item.sku} · ${item.quantityOnHand} available'),
+                              subtitle: Text(
+                                '${item.sku} · ${item.quantityOnHand} available',
+                              ),
                               trailing: Text(Money(item.priceMinor).format()),
                               enabled: item.quantityOnHand > 0,
-                              onTap: () => ref.read(orderCartProvider.notifier).add(item),
+                              onTap: () => ref
+                                  .read(orderCartProvider.notifier)
+                                  .add(item),
                             );
                           },
                         ),
@@ -106,29 +119,43 @@ class _CreateOrderPageState extends ConsumerState<CreateOrderPage> {
                 child: ListView(
                   children: [
                     DropdownButtonFormField<OrderSource>(
-                      value: cart.source,
-                      decoration: const InputDecoration(labelText: 'Order source'),
+                      initialValue: cart.source,
+                      decoration:
+                          const InputDecoration(labelText: 'Order source'),
                       items: [
                         for (final source in OrderSource.values)
-                          DropdownMenuItem(value: source, child: Text(source.label)),
+                          DropdownMenuItem(
+                            value: source,
+                            child: Text(source.label),
+                          ),
                       ],
                       onChanged: (value) {
-                        if (value != null) ref.read(orderCartProvider.notifier).source(value);
+                        if (value != null) {
+                          ref.read(orderCartProvider.notifier).source(value);
+                        }
                       },
                     ),
                     const SizedBox(height: AppSpacing.md),
                     DropdownButtonFormField<String?>(
-                      value: cart.customer?.id,
+                      initialValue: cart.customer?.id,
                       decoration: const InputDecoration(labelText: 'Customer'),
                       items: [
-                        const DropdownMenuItem(value: null, child: Text('No customer')),
+                        const DropdownMenuItem(
+                          value: null,
+                          child: Text('No customer'),
+                        ),
                         for (final customer in customers)
-                          DropdownMenuItem(value: customer.id, child: Text(customer.name)),
+                          DropdownMenuItem(
+                            value: customer.id,
+                            child: Text(customer.name),
+                          ),
                       ],
                       onChanged: (id) {
                         if (id != null) {
                           ref.read(orderCartProvider.notifier).customer(
-                                customers.firstWhere((customer) => customer.id == id),
+                                customers.firstWhere(
+                                  (customer) => customer.id == id,
+                                ),
                               );
                         }
                       },
@@ -138,31 +165,50 @@ class _CreateOrderPageState extends ConsumerState<CreateOrderPage> {
                       ListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(line.product.name),
-                        subtitle: Text('${line.quantity} × ${Money(line.product.priceMinor).format()}'),
+                        subtitle: Text(
+                          '${line.quantity} × ${Money(line.product.priceMinor).format()}',
+                        ),
                         trailing: SizedBox(
                           width: 90,
                           child: TextFormField(
                             initialValue: '${line.quantity}',
                             keyboardType: TextInputType.number,
-                            onChanged: (value) => ref.read(orderCartProvider.notifier).quantity(
-                                  line.product.variantId,
-                                  int.tryParse(value) ?? line.quantity,
-                                ),
+                            onChanged: (value) =>
+                                ref.read(orderCartProvider.notifier).quantity(
+                                      line.product.variantId,
+                                      int.tryParse(value) ?? line.quantity,
+                                    ),
                           ),
                         ),
                       ),
                     const Divider(),
-                    ZxTextField(controller: _recipient, label: 'Recipient name'),
+                    ZxTextField(
+                      controller: _recipient,
+                      label: 'Recipient name',
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     ZxTextField(controller: _phone, label: 'Recipient phone'),
                     const SizedBox(height: AppSpacing.sm),
-                    ZxTextField(controller: _address, label: 'Delivery address'),
+                    ZxTextField(
+                      controller: _address,
+                      label: 'Delivery address',
+                    ),
                     const SizedBox(height: AppSpacing.sm),
                     Row(
                       children: [
-                        Expanded(child: ZxTextField(controller: _discount, label: 'Discount (Ks)')),
+                        Expanded(
+                          child: ZxTextField(
+                            controller: _discount,
+                            label: 'Discount (Ks)',
+                          ),
+                        ),
                         const SizedBox(width: AppSpacing.sm),
-                        Expanded(child: ZxTextField(controller: _fee, label: 'Delivery fee (Ks)')),
+                        Expanded(
+                          child: ZxTextField(
+                            controller: _fee,
+                            label: 'Delivery fee (Ks)',
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: AppSpacing.sm),

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
@@ -38,7 +38,8 @@ class ExpensesPage extends ConsumerWidget {
             data: (items) => items.isEmpty
                 ? const ZxEmptyState(
                     title: 'No expenses yet',
-                    message: 'Record rent, utilities and other operating costs.',
+                    message:
+                        'Record rent, utilities and other operating costs.',
                     icon: Icons.payments_outlined,
                   )
                 : ZxCard(
@@ -56,13 +57,17 @@ class ExpensesPage extends ConsumerWidget {
                           ],
                           rows: [
                             for (final item in items)
-                              DataRow(cells: [
-                                DataCell(Text(_date(item.incurredAt))),
-                                DataCell(Text(item.categoryName)),
-                                DataCell(Text(item.description)),
-                                DataCell(Text(item.paymentMethod)),
-                                DataCell(Text(Money(item.amountMinor).format())),
-                              ]),
+                              DataRow(
+                                cells: [
+                                  DataCell(Text(_date(item.incurredAt))),
+                                  DataCell(Text(item.categoryName)),
+                                  DataCell(Text(item.description)),
+                                  DataCell(Text(item.paymentMethod)),
+                                  DataCell(
+                                    Text(Money(item.amountMinor).format()),
+                                  ),
+                                ],
+                              ),
                           ],
                         ),
                       ),
@@ -100,7 +105,7 @@ class ExpensesPage extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  value: categoryId,
+                  initialValue: categoryId,
                   decoration: const InputDecoration(labelText: 'Category'),
                   items: [
                     for (final category in fresh.where((c) => c.isActive))

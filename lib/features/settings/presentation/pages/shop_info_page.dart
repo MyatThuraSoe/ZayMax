@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
@@ -120,7 +120,7 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
               ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<ShopType>(
-                value: _shopType,
+                initialValue: _shopType,
                 decoration: const InputDecoration(labelText: 'Shop type'),
                 items: [
                   for (final type in ShopType.values)
@@ -135,7 +135,7 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
               ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<String>(
-                value: _currency,
+                initialValue: _currency,
                 decoration: const InputDecoration(labelText: 'Currency'),
                 items: const [
                   DropdownMenuItem(value: 'MMK', child: Text('Myanmar Kyat')),
@@ -143,7 +143,10 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
                   DropdownMenuItem(value: 'EUR', child: Text('Euro')),
                   DropdownMenuItem(value: 'GBP', child: Text('British Pound')),
                   DropdownMenuItem(value: 'THB', child: Text('Thai Baht')),
-                  DropdownMenuItem(value: 'SGD', child: Text('Singapore Dollar')),
+                  DropdownMenuItem(
+                    value: 'SGD',
+                    child: Text('Singapore Dollar'),
+                  ),
                   DropdownMenuItem(value: 'INR', child: Text('Indian Rupee')),
                 ],
                 onChanged: (value) {
@@ -193,14 +196,12 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Enable shop discount'),
                 value: _discountEnabled,
-                onChanged: (value) =>
-                    setState(() => _discountEnabled = value),
+                onChanged: (value) => setState(() => _discountEnabled = value),
               ),
               if (_discountEnabled) ...[
                 DropdownButtonFormField<ShopDiscountType>(
-                  value: _discountType,
-                  decoration:
-                      const InputDecoration(labelText: 'Discount type'),
+                  initialValue: _discountType,
+                  decoration: const InputDecoration(labelText: 'Discount type'),
                   items: [
                     for (final type in ShopDiscountType.values)
                       DropdownMenuItem(
@@ -222,8 +223,9 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
                     labelText: _discountType == ShopDiscountType.percentage
                         ? 'Discount percentage'
                         : 'Discount value',
-                    suffixText:
-                        _discountType == ShopDiscountType.percentage ? '%' : null,
+                    suffixText: _discountType == ShopDiscountType.percentage
+                        ? '%'
+                        : null,
                   ),
                 ),
               ],
@@ -287,8 +289,7 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
     if (_discountEnabled &&
         (discount == null ||
             discount < 0 ||
-            (_discountType == ShopDiscountType.percentage &&
-                discount > 100))) {
+            (_discountType == ShopDiscountType.percentage && discount > 100))) {
       _notify('Enter a valid discount value.');
       return;
     }
@@ -325,8 +326,7 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
       ],
     );
     if (file == null || !mounted) return;
-    final result =
-        await ref.read(shopInfoActionsProvider).saveLogo(file.path);
+    final result = await ref.read(shopInfoActionsProvider).saveLogo(file.path);
     if (!mounted) return;
     result.fold(
       (failure) => _notify(failure.message),
@@ -335,8 +335,7 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
   }
 
   Future<void> _removeLogo() async {
-    final result =
-        await ref.read(shopInfoActionsProvider).removeLogo();
+    final result = await ref.read(shopInfoActionsProvider).removeLogo();
     if (!mounted) return;
     result.fold(
       (failure) => _notify(failure.message),

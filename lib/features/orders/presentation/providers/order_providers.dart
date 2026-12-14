@@ -9,7 +9,6 @@ import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../../customers/domain/entities/customer_entities.dart';
-import '../../../customers/presentation/providers/customer_providers.dart';
 import '../../data/order_repository_impl.dart';
 import '../../domain/entities/order_entities.dart';
 import '../../domain/repositories/order_repository.dart';
@@ -18,7 +17,9 @@ final orderRepositoryProvider = Provider<OrderRepository>((ref) {
   return OrderRepositoryImpl(ref.watch(appDatabaseProvider));
 });
 
-final orderSearchProvider = NotifierProvider<OrderSearch, String>(OrderSearch.new);
+final orderSearchProvider =
+    NotifierProvider<OrderSearch, String>(OrderSearch.new);
+
 class OrderSearch extends Notifier<String> {
   @override
   String build() => '';
@@ -47,7 +48,8 @@ final ordersProvider = StreamProvider<List<OrderSummary>>((ref) {
       );
 });
 
-final orderDetailProvider = FutureProvider.family<OrderDetail?, String>((ref, id) {
+final orderDetailProvider =
+    FutureProvider.family<OrderDetail?, String>((ref, id) {
   final organizationId = ref.watch(sessionControllerProvider).business?.id;
   if (organizationId == null) return Future.value();
   ref.watch(ordersProvider);
@@ -95,14 +97,17 @@ class OrderCartState {
       );
 }
 
-final orderCartProvider = NotifierProvider<OrderCart, OrderCartState>(OrderCart.new);
+final orderCartProvider =
+    NotifierProvider<OrderCart, OrderCartState>(OrderCart.new);
+
 class OrderCart extends Notifier<OrderCartState> {
   final Uuid _uuid = const Uuid();
   @override
   OrderCartState build() => OrderCartState(idempotencyKey: _uuid.v4());
   void add(OrderProduct product) {
     final lines = [...state.lines];
-    final index = lines.indexWhere((line) => line.product.variantId == product.variantId);
+    final index =
+        lines.indexWhere((line) => line.product.variantId == product.variantId);
     if (index < 0) {
       lines.add(OrderCartLine(product: product, quantity: 1));
     } else if (lines[index].quantity < product.quantityOnHand) {
@@ -110,9 +115,11 @@ class OrderCart extends Notifier<OrderCartState> {
     }
     state = state.copyWith(lines: lines);
   }
+
   void quantity(String variantId, int quantity) {
     final lines = [...state.lines];
-    final index = lines.indexWhere((line) => line.product.variantId == variantId);
+    final index =
+        lines.indexWhere((line) => line.product.variantId == variantId);
     if (index < 0) return;
     if (quantity <= 0) {
       lines.removeAt(index);
@@ -121,6 +128,7 @@ class OrderCart extends Notifier<OrderCartState> {
     }
     state = state.copyWith(lines: lines);
   }
+
   void customer(CustomerListItem? value) => state = value == null
       ? state.copyWith(clearCustomer: true)
       : state.copyWith(customer: value);
@@ -144,11 +152,16 @@ class OrderActions {
     final organizationId = session.business?.id;
     final branchId = session.branch?.id;
     final userId = session.user?.id;
-    if (organizationId == null || branchId == null || userId == null ||
+    if (organizationId == null ||
+        branchId == null ||
+        userId == null ||
         !session.can(ZxPermission.manageOrders.code)) {
-      return const FailureResult(PermissionFailure('You are not allowed to create orders.'));
+      return const FailureResult(
+        PermissionFailure('You are not allowed to create orders.'),
+      );
     }
-    final branchFailure = _ref.read(sessionControllerProvider.notifier).requireBranch(branchId);
+    final branchFailure =
+        _ref.read(sessionControllerProvider.notifier).requireBranch(branchId);
     if (branchFailure != null) return FailureResult(branchFailure);
     final cart = _ref.read(orderCartProvider);
     final result = await _ref.read(orderRepositoryProvider).createOrder(
@@ -183,9 +196,12 @@ class OrderActions {
     final session = _ref.read(sessionControllerProvider);
     final organizationId = session.business?.id;
     final userId = session.user?.id;
-    if (organizationId == null || userId == null ||
+    if (organizationId == null ||
+        userId == null ||
         !session.can(ZxPermission.manageOrders.code)) {
-      return const FailureResult(PermissionFailure('You are not allowed to manage orders.'));
+      return const FailureResult(
+        PermissionFailure('You are not allowed to manage orders.'),
+      );
     }
     final deviceId = await _ref.read(deviceIdentityProvider).getOrCreate();
     return _ref.read(orderRepositoryProvider).transition(
@@ -205,9 +221,12 @@ class OrderActions {
     final session = _ref.read(sessionControllerProvider);
     final organizationId = session.business?.id;
     final userId = session.user?.id;
-    if (organizationId == null || userId == null ||
+    if (organizationId == null ||
+        userId == null ||
         !session.can(ZxPermission.manageOrders.code)) {
-      return const FailureResult(PermissionFailure('You are not allowed to record payments.'));
+      return const FailureResult(
+        PermissionFailure('You are not allowed to record payments.'),
+      );
     }
     return _ref.read(orderRepositoryProvider).recordPayment(
           organizationId: organizationId,

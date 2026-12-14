@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
@@ -52,36 +52,35 @@ class PurchaseDetailPage extends ConsumerWidget {
               action: Wrap(
                 spacing: AppSpacing.sm,
                 children: [
-                  if (canManage && !received)
-                    ...[
-                      FilledButton.icon(
-                        onPressed: () async {
-                          final result = await actions.receive(purchaseId);
-                          if (!context.mounted) return;
-                          result.fold(
-                            (failure) =>
-                                ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(failure.message)),
-                            ),
-                            (_) => ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Stock received.')),
-                            ),
-                          );
-                        },
-                        icon: const Icon(Icons.download_done_outlined),
-                        label: const Text('Receive all'),
+                  if (canManage && !received) ...[
+                    FilledButton.icon(
+                      onPressed: () async {
+                        final result = await actions.receive(purchaseId);
+                        if (!context.mounted) return;
+                        result.fold(
+                          (failure) =>
+                              ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(failure.message)),
+                          ),
+                          (_) => ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Stock received.')),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.download_done_outlined),
+                      label: const Text('Receive all'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _showReceiveDialog(
+                        context,
+                        ref,
+                        purchaseId,
+                        detail.value?.lines ?? const [],
                       ),
-                      OutlinedButton.icon(
-                        onPressed: () => _showReceiveDialog(
-                          context,
-                          ref,
-                          purchaseId,
-                          detail.value?.lines ?? const [],
-                        ),
-                        icon: const Icon(Icons.playlist_add_check),
-                        label: const Text('Receive selected'),
-                      ),
-                    ],
+                      icon: const Icon(Icons.playlist_add_check),
+                      label: const Text('Receive selected'),
+                    ),
+                  ],
                   if (canManage && received)
                     OutlinedButton.icon(
                       onPressed: () =>
@@ -112,8 +111,10 @@ class PurchaseDetailPage extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Items',
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          'Items',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         const SizedBox(height: AppSpacing.sm),
                         detail.when(
                           loading: () => const Padding(
@@ -133,27 +134,52 @@ class PurchaseDetailPage extends ConsumerWidget {
                                 columns: const [
                                   DataColumn(label: Text('Product')),
                                   DataColumn(
-                                      label: Text('Ordered'), numeric: true),
+                                    label: Text('Ordered'),
+                                    numeric: true,
+                                  ),
                                   DataColumn(
-                                      label: Text('Received'), numeric: true),
+                                    label: Text('Received'),
+                                    numeric: true,
+                                  ),
                                   DataColumn(
-                                      label: Text('Returned'), numeric: true),
-                                  DataColumn(label: Text('Cost'), numeric: true),
+                                    label: Text('Returned'),
+                                    numeric: true,
+                                  ),
                                   DataColumn(
-                                      label: Text('Total'), numeric: true),
+                                    label: Text('Cost'),
+                                    numeric: true,
+                                  ),
+                                  DataColumn(
+                                    label: Text('Total'),
+                                    numeric: true,
+                                  ),
                                 ],
                                 rows: [
                                   for (final line in value.lines)
-                                    DataRow(cells: [
-                                      DataCell(Text(line.displayName)),
-                                      DataCell(Text('${line.quantityOrdered}')),
-                                      DataCell(Text('${line.quantityReceived}')),
-                                      DataCell(Text('${line.quantityReturned}')),
-                                      DataCell(Text(
-                                          Money(line.unitCostMinor).format())),
-                                      DataCell(Text(
-                                          Money(line.lineTotalMinor).format())),
-                                    ]),
+                                    DataRow(
+                                      cells: [
+                                        DataCell(Text(line.displayName)),
+                                        DataCell(
+                                          Text('${line.quantityOrdered}'),
+                                        ),
+                                        DataCell(
+                                          Text('${line.quantityReceived}'),
+                                        ),
+                                        DataCell(
+                                          Text('${line.quantityReturned}'),
+                                        ),
+                                        DataCell(
+                                          Text(
+                                            Money(line.unitCostMinor).format(),
+                                          ),
+                                        ),
+                                        DataCell(
+                                          Text(
+                                            Money(line.lineTotalMinor).format(),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                 ],
                               ),
                             );
@@ -166,14 +192,23 @@ class PurchaseDetailPage extends ConsumerWidget {
                   ZxCard(
                     child: Column(
                       children: [
-                        _summaryRow(context, 'Total',
-                            Money(purchase.totalMinor).format()),
+                        _summaryRow(
+                          context,
+                          'Total',
+                          Money(purchase.totalMinor).format(),
+                        ),
                         const SizedBox(height: AppSpacing.xs),
-                        _summaryRow(context, 'Paid',
-                            Money(purchase.amountPaidMinor).format()),
+                        _summaryRow(
+                          context,
+                          'Paid',
+                          Money(purchase.amountPaidMinor).format(),
+                        ),
                         const SizedBox(height: AppSpacing.xs),
-                        _summaryRow(context, 'Balance',
-                            Money(purchase.balanceMinor).format()),
+                        _summaryRow(
+                          context,
+                          'Balance',
+                          Money(purchase.balanceMinor).format(),
+                        ),
                       ],
                     ),
                   ),
@@ -280,14 +315,13 @@ class PurchaseDetailPage extends ConsumerWidget {
       );
       return;
     }
-    final result =
-        await ref.read(purchaseActionsProvider).receiveItems(
-      PurchaseReceiveDraft(
-        purchaseId: purchaseId,
-        lines: receiveLines,
-        idempotencyKey: const Uuid().v4(),
-      ),
-    );
+    final result = await ref.read(purchaseActionsProvider).receiveItems(
+          PurchaseReceiveDraft(
+            purchaseId: purchaseId,
+            lines: receiveLines,
+            idempotencyKey: const Uuid().v4(),
+          ),
+        );
     if (!context.mounted) return;
     result.fold(
       (failure) => ScaffoldMessenger.of(context).showSnackBar(

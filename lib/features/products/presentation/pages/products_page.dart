@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -23,7 +23,9 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(() => ref.read(productActionsProvider).ensureDefaultUnits());
+    Future.microtask(
+      () => ref.read(productActionsProvider).ensureDefaultUnits(),
+    );
   }
 
   @override
@@ -46,7 +48,8 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       children: [
         PageHeader(
           title: 'Products',
-          subtitle: 'Catalog, variants, SKUs and barcodes for ${session.business?.name ?? 'your shop'}.',
+          subtitle:
+              'Catalog, variants, SKUs and barcodes for ${session.business?.name ?? 'your shop'}.',
           action: Wrap(
             spacing: AppSpacing.sm,
             children: [
@@ -81,12 +84,18 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
             SizedBox(
               width: 220,
               child: DropdownButtonFormField<String?>(
-                value: filter.categoryId,
+                initialValue: filter.categoryId,
                 decoration: const InputDecoration(labelText: 'Category'),
                 items: [
-                  const DropdownMenuItem(value: null, child: Text('All categories')),
+                  const DropdownMenuItem(
+                    value: null,
+                    child: Text('All categories'),
+                  ),
                   for (final category in categories)
-                    DropdownMenuItem(value: category.id, child: Text(category.name)),
+                    DropdownMenuItem(
+                      value: category.id,
+                      child: Text(category.name),
+                    ),
                 ],
                 onChanged: ref.read(productFilterProvider.notifier).setCategory,
               ),
@@ -111,7 +120,8 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
             ),
             data: (items) => items.isEmpty
                 ? ZxEmptyState(
-                    title: filter.query.isEmpty ? 'No products yet' : 'No matches',
+                    title:
+                        filter.query.isEmpty ? 'No products yet' : 'No matches',
                     message: filter.query.isEmpty
                         ? 'Create your first product to start selling.'
                         : 'Try a different name, SKU or barcode.',
@@ -162,7 +172,10 @@ class _ProductTable extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(product.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          Text(
+                            product.name,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
                           Text(
                             product.variants.isEmpty
                                 ? '-'
@@ -173,7 +186,13 @@ class _ProductTable extends StatelessWidget {
                       ),
                     ),
                     DataCell(Text(product.categoryName ?? '-')),
-                    DataCell(Text(product.hasVariants ? '${product.variantCount}' : 'Simple')),
+                    DataCell(
+                      Text(
+                        product.hasVariants
+                            ? '${product.variantCount}'
+                            : 'Simple',
+                      ),
+                    ),
                     DataCell(
                       Text(
                         product.lowestSellingPriceMinor == null
@@ -186,7 +205,8 @@ class _ProductTable extends StatelessWidget {
                         Text(
                           product.variants.isEmpty
                               ? '-'
-                              : Money(product.variants.first.costPriceMinor).format(),
+                              : Money(product.variants.first.costPriceMinor)
+                                  .format(),
                         ),
                       ),
                     DataCell(

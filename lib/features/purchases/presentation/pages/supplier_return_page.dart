@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
@@ -19,10 +19,8 @@ class SupplierReturnPage extends ConsumerStatefulWidget {
 
 class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
   final _reasonController = TextEditingController();
-  final _reimbursementController =
-      TextEditingController(text: '0');
-  SupplierReturnSettlement _settlement =
-      SupplierReturnSettlement.none;
+  final _reimbursementController = TextEditingController(text: '0');
+  SupplierReturnSettlement _settlement = SupplierReturnSettlement.none;
 
   /// variantId -> quantity to return.
   final Map<String, int> _quantities = {};
@@ -60,8 +58,7 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
         if (purchase.status != 'received') {
           return ZxEmptyState(
             title: 'Cannot return',
-            message:
-                'Stock can only be returned for received purchases. '
+            message: 'Stock can only be returned for received purchases. '
                 "This purchase has status '${purchase.status}'.",
             icon: Icons.block_outlined,
             action: OutlinedButton(
@@ -96,8 +93,10 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Items to return',
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          'Items to return',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         const SizedBox(height: AppSpacing.sm),
                         Text(
                           'Enter how many units to send back. '
@@ -110,7 +109,8 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
                             line: line,
                             current: _quantities[line.variantId] ?? 0,
                             onChange: (qty) => setState(
-                                () => _quantities[line.variantId] = qty),
+                              () => _quantities[line.variantId] = qty,
+                            ),
                           ),
                       ],
                     ),
@@ -120,8 +120,10 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Return details',
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(
+                          'Return details',
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
                         const SizedBox(height: AppSpacing.md),
                         TextFormField(
                           controller: _reasonController,
@@ -132,7 +134,7 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
                         ),
                         const SizedBox(height: AppSpacing.md),
                         DropdownButtonFormField<SupplierReturnSettlement>(
-                          value: _settlement,
+                          initialValue: _settlement,
                           decoration: const InputDecoration(
                             labelText: 'Supplier settlement',
                           ),
@@ -162,10 +164,10 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
                             controller: _reimbursementController,
                             keyboardType: TextInputType.number,
                             decoration: InputDecoration(
-                              labelText: _settlement ==
-                                      SupplierReturnSettlement.credit
-                                  ? 'Credit amount (Ks)'
-                                  : 'Reimbursement amount (Ks)',
+                              labelText:
+                                  _settlement == SupplierReturnSettlement.credit
+                                      ? 'Credit amount (Ks)'
+                                      : 'Reimbursement amount (Ks)',
                             ),
                           ),
                         ],
@@ -217,11 +219,13 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
         );
         return;
       }
-      lines.add(SupplierReturnLineDraft(
-        variantId: line.variantId,
-        quantity: qty,
-        unitCostMinor: line.unitCostMinor,
-      ));
+      lines.add(
+        SupplierReturnLineDraft(
+          variantId: line.variantId,
+          quantity: qty,
+          unitCostMinor: line.unitCostMinor,
+        ),
+      );
     }
     if (lines.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -250,10 +254,9 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
             lines: lines,
             reason: reason,
             idempotencyKey: _idempotencyKey,
-            reimbursementMinor:
-                _settlement == SupplierReturnSettlement.none
-                    ? 0
-                    : reimbursementMinor,
+            reimbursementMinor: _settlement == SupplierReturnSettlement.none
+                ? 0
+                : reimbursementMinor,
             settlementType: _settlement,
           ),
         );

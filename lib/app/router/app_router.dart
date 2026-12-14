@@ -1,5 +1,4 @@
-import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -68,8 +67,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             final mutation = location == '/inventory/adjust' ||
                 location == '/inventory/transfer';
             if (!session.can(ZxPermission.viewInventory.code) ||
-                (mutation &&
-                    !session.can(ZxPermission.manageInventory.code))) {
+                (mutation && !session.can(ZxPermission.manageInventory.code))) {
               return '/dashboard';
             }
           }
@@ -95,8 +93,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             final mutation =
                 location == '/customers/new' || location.endsWith('/edit');
             if (!session.can(ZxPermission.viewCustomers.code) ||
-                (mutation &&
-                    !session.can(ZxPermission.manageCustomers.code))) {
+                (mutation && !session.can(ZxPermission.manageCustomers.code))) {
               return '/dashboard';
             }
           }

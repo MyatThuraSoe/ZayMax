@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -102,9 +102,10 @@ class _InventoryPageState extends ConsumerState<InventoryPage> {
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
-                value: branches.any((branch) => branch.id == selectedBranchId)
-                    ? selectedBranchId
-                    : null,
+                initialValue:
+                    branches.any((branch) => branch.id == selectedBranchId)
+                        ? selectedBranchId
+                        : null,
                 decoration: const InputDecoration(
                   labelText: 'Branch',
                   prefixIcon: Icon(Icons.store_outlined),
@@ -129,8 +130,7 @@ class _InventoryPageState extends ConsumerState<InventoryPage> {
             Expanded(
               child: TextField(
                 controller: _search,
-                onChanged:
-                    ref.read(inventoryFilterProvider.notifier).setQuery,
+                onChanged: ref.read(inventoryFilterProvider.notifier).setQuery,
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.search),
                   hintText: 'Search by product, variant, SKU or barcode',
@@ -141,9 +141,8 @@ class _InventoryPageState extends ConsumerState<InventoryPage> {
             FilterChip(
               label: const Text('Low stock only'),
               selected: filter.lowStockOnly,
-              onSelected: (_) => ref
-                  .read(inventoryFilterProvider.notifier)
-                  .toggleLowStock(),
+              onSelected: (_) =>
+                  ref.read(inventoryFilterProvider.notifier).toggleLowStock(),
             ),
           ],
         ),
@@ -174,8 +173,7 @@ class _InventoryPageState extends ConsumerState<InventoryPage> {
                   )
                 : _InventoryTable(
                     items: rows,
-                    showCost:
-                        session.can(ZxPermission.viewCostPrices.code),
+                    showCost: session.can(ZxPermission.viewCostPrices.code),
                     canManage: canManage,
                   ),
           ),
