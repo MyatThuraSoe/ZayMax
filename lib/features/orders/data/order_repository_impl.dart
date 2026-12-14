@@ -430,6 +430,10 @@ class OrderRepositoryImpl implements OrderRepository {
               'Record the remaining payment before completing the order.',
             );
           }
+          await _database.requireAccountingPeriodOpen(
+            organizationId: organizationId,
+            occurredAt: now,
+          );
           await _recordSaleForOrder(
             order: order,
             items: items,
@@ -469,9 +473,15 @@ class OrderRepositoryImpl implements OrderRepository {
     required String userId,
     required String orderId,
     required int amountMinor,
+    required String idempotencyKey,
   }) async {
     if (amountMinor <= 0) {
       return const FailureResult(ValidationFailure('Amount must be positive.'));
+    }
+    if (idempotencyKey.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Payment operation identifier is missing.'),
+      );
     }
     try {
       await _database.transaction(() async {
@@ -482,6 +492,18 @@ class OrderRepositoryImpl implements OrderRepository {
           organizationId: organizationId,
           branchId: order.branchId,
           action: 'manage orders in this branch',
+        );
+        final existing = await (_database.select(_database.financialTransactions)
+              ..where(
+                (row) =>
+                    row.organizationId.equals(organizationId) &
+                    row.idempotencyKey.equals(idempotencyKey),
+              ))
+            .getSingleOrNull();
+        if (existing != null) return;
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: DateTime.now(),
         );
         if (order.status == OrderStatus.cancelled.code) {
           throw const _OrderRuleException('Cancelled orders cannot be paid.');
@@ -516,11 +538,28 @@ class OrderRepositoryImpl implements OrderRepository {
             now: now,
           );
         }
+        await _database.into(_database.financialTransactions).insert(
+              FinancialTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                organizationId: organizationId,
+                branchId: Value(order.branchId),
+                transactionType: 'order_payment',
+                referenceType: const Value('order'),
+                referenceId: Value(orderId),
+                amountMinor: amountMinor,
+                paymentMethod: const Value('cash'),
+                idempotencyKey: idempotencyKey,
+                createdBy: Value(userId),
+                occurredAt: now,
+              ),
+            );
       });
       return const Success(null);
     } on BranchAccessException catch (error) {
       return FailureResult(error.toFailure());
     } on _OrderRuleException catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } on StateError catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
       AppLogger.error('Order payment failed', error: error, stackTrace: stack);

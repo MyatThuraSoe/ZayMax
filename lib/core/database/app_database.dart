@@ -33,6 +33,7 @@ part 'app_database.g.dart';
     Products,
     ProductVariants,
     Barcodes,
+    ProductPriceChanges,
     InventoryLevels,
     StockMovements,
     StockAdjustments,
@@ -48,6 +49,7 @@ part 'app_database.g.dart';
     Purchases,
     PurchaseItems,
     PurchasePayments,
+    PurchaseReceiptEvents,
     SupplierReturns,
     SupplierReturnItems,
     SaleReturns,
@@ -61,6 +63,9 @@ part 'app_database.g.dart';
     ExpenseCategories,
     Expenses,
     FinancialTransactions,
+    AccountingAccounts,
+    AccountingJournalEntries,
+    MonthlyAccountingClosures,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -72,7 +77,10 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (migrator) async => migrator.createAll(),
+        onCreate: (migrator) async {
+          await migrator.createAll();
+          await _createSyncOutbox();
+        },
         onUpgrade: (migrator, from, to) async {
           AppLogger.info('Migrating database from v$from to v$to');
           if (from < 2) {
@@ -135,6 +143,91 @@ class AppDatabase extends _$AppDatabase {
             await migrator.createTable(financialTransactions);
             await applyPhase7PermissionBackfill();
           }
+          if (from < 10) await _createSyncOutbox();
+          if (from < 11) {
+            await customStatement(
+              'ALTER TABLE supplier_returns ADD COLUMN '
+              'reimbursement_minor INTEGER NOT NULL DEFAULT 0',
+            );
+            await customStatement(
+              'ALTER TABLE supplier_returns ADD COLUMN '
+              "settlement_type TEXT NOT NULL DEFAULT 'none'",
+            );
+          }
+          if (from < 12) {
+            await migrator.createTable(productPriceChanges);
+            await migrator.createTable(accountingAccounts);
+            await migrator.createTable(accountingJournalEntries);
+            await migrator.createTable(monthlyAccountingClosures);
+          }
+          if (from < 13) {
+            await customStatement(
+              'ALTER TABLE purchase_payments ADD COLUMN '
+              'idempotency_key TEXT',
+            );
+            await customStatement(
+              'CREATE UNIQUE INDEX IF NOT EXISTS '
+              'purchase_payments_idempotency_key '
+              'ON purchase_payments(idempotency_key)',
+            );
+            await migrator.createTable(purchaseReceiptEvents);
+            await customStatement('''
+INSERT INTO purchase_receipt_events (
+  id, organization_id, branch_id, purchase_id, purchase_item_id,
+  quantity, amount_minor, idempotency_key, occurred_at, created_at
+)
+SELECT
+  lower(hex(randomblob(16))),
+  p.organization_id,
+  p.branch_id,
+  p.id,
+  pi.id,
+  pi.quantity_received,
+  pi.quantity_received * pi.unit_cost_minor,
+  'legacy:' || p.id || ':' || pi.id,
+  p.received_at,
+  p.received_at
+FROM purchases p
+JOIN purchase_items pi ON pi.purchase_id = p.id
+WHERE p.received_at IS NOT NULL
+  AND pi.quantity_received > 0
+''');
+            await applyAccountingPermissionBackfill();
+          }
+          if (from < 14) {
+            await customStatement(
+              "ALTER TABLE organizations ADD COLUMN "
+              "shop_type TEXT NOT NULL DEFAULT 'OTHER'",
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN address TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN phone TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN email TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN '
+              'tax_percentage_basis_points INTEGER NOT NULL DEFAULT 0',
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN '
+              'discount_enabled INTEGER NOT NULL DEFAULT 0',
+            );
+            await customStatement(
+              "ALTER TABLE organizations ADD COLUMN "
+              "discount_type TEXT NOT NULL DEFAULT 'PERCENTAGE'",
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN '
+              'discount_value INTEGER NOT NULL DEFAULT 0',
+            );
+            await customStatement(
+              'ALTER TABLE organizations ADD COLUMN logo_path TEXT',
+            );
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -179,7 +272,63 @@ class AppDatabase extends _$AppDatabase {
         ),
       );
     }
+
     await _backfillRolePermissions(DefaultRoles.backfillV9);
+  }
+
+  Future<void> applyAccountingPermissionBackfill() async {
+    await into(permissions).insertOnConflictUpdate(
+      PermissionsCompanion.insert(
+        code: ZxPermission.manageAccounting.code,
+        description: ZxPermission.manageAccounting.label,
+      ),
+    );
+    await _backfillRolePermissions(DefaultRoles.backfillV13);
+  }
+
+  Future<void> requireAccountingPeriodOpen({
+    required String organizationId,
+    required DateTime occurredAt,
+  }) async {
+    final closure = await (select(monthlyAccountingClosures)
+          ..where(
+            (row) =>
+                row.organizationId.equals(organizationId) &
+                row.periodStart.isSmallerOrEqualValue(occurredAt) &
+                row.periodEnd.isBiggerThanValue(occurredAt),
+          )
+          ..limit(1))
+        .getSingleOrNull();
+    if (closure != null) {
+      throw StateError('The accounting period is closed.');
+    }
+  }
+
+  Future<void> _createSyncOutbox() async {
+    await customStatement('''
+CREATE TABLE IF NOT EXISTS sync_outbox (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id),
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    base_version INTEGER NOT NULL DEFAULT 0,
+    local_version INTEGER NOT NULL DEFAULT 1,
+    device_id TEXT NOT NULL,
+    user_id TEXT REFERENCES users(id),
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    sent_at TEXT,
+    server_version INTEGER
+)''');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_sync_outbox_pending '
+      'ON sync_outbox(organization_id, status, created_at)',
+    );
   }
 
   Future<void> _backfillRolePermissions(

@@ -1,11 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:uuid/uuid.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/security/password_hasher.dart';
+import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../../core/utils/result.dart';
 import '../../data/auth_repository_impl.dart';
 import '../../domain/entities/session_entities.dart';
@@ -99,9 +99,7 @@ class SessionController extends Notifier<SessionState> {
 
   Future<void> _restore() async {
     final database = ref.read(appDatabaseProvider);
-    if (await database.getSetting(AppConstants.deviceId) == null) {
-      await database.setSetting(AppConstants.deviceId, const Uuid().v4());
-    }
+    await ref.read(deviceIdentityProvider).getOrCreate();
     if (await _repository.userCount() == 0) {
       state = const SessionState(status: SessionStatus.ownerSetupRequired);
       return;

@@ -46,6 +46,13 @@ abstract interface class PurchaseRepository {
     required String purchaseId,
   });
 
+  Future<Result<void>> receivePurchaseItems({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required PurchaseReceiveDraft draft,
+  });
+
   Future<Result<String>> addPayment({
     required String organizationId,
     required String userId,

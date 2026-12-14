@@ -99,3 +99,23 @@ class Barcodes extends Table {
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
+
+@DataClassName('ProductPriceChangeRow')
+class ProductPriceChanges extends Table {
+  TextColumn get id => text()();
+  TextColumn get organizationId => text().references(Organizations, #id)();
+  TextColumn get productVariantId =>
+      text().references(ProductVariants, #id)();
+  IntColumn get oldCostMinor => integer()();
+  IntColumn get newCostMinor => integer()();
+  IntColumn get oldSellingPriceMinor => integer()();
+  IntColumn get newSellingPriceMinor => integer()();
+  IntColumn get oldWholesalePriceMinor => integer().nullable()();
+  IntColumn get newWholesalePriceMinor => integer().nullable()();
+  TextColumn get reason => text()();
+  TextColumn get changedBy => text().references(Users, #id)();
+  DateTimeColumn get changedAt => dateTime().clientDefault(DateTime.now)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}

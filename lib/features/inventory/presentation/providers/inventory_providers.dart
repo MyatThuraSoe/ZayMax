@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../../core/constants/app_constants.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../data/inventory_repository_impl.dart';
@@ -199,9 +199,7 @@ class InventoryActions {
         .read(sessionControllerProvider.notifier)
         .requireBranch(draft.branchId);
     if (branchFailure != null) return FailureResult(branchFailure);
-    final database = _ref.read(appDatabaseProvider);
-    final deviceId =
-        await database.getSetting(AppConstants.deviceId) ?? 'local-device';
+    final deviceId = await _ref.read(deviceIdentityProvider).getOrCreate();
     return guard.fold(
       FailureResult.new,
       (context) => _repository.applyAdjustment(
@@ -220,9 +218,7 @@ class InventoryActions {
     if (sourceFailure != null) return FailureResult(sourceFailure);
     final destinationFailure = controller.requireBranch(draft.destinationBranchId);
     if (destinationFailure != null) return FailureResult(destinationFailure);
-    final database = _ref.read(appDatabaseProvider);
-    final deviceId =
-        await database.getSetting(AppConstants.deviceId) ?? 'local-device';
+    final deviceId = await _ref.read(deviceIdentityProvider).getOrCreate();
     return guard.fold(
       FailureResult.new,
       (context) => _repository.transferStock(

@@ -2,10 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../../core/constants/app_constants.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../../customers/domain/entities/customer_entities.dart';
@@ -187,7 +187,7 @@ class OrderActions {
         !session.can(ZxPermission.manageOrders.code)) {
       return const FailureResult(PermissionFailure('You are not allowed to manage orders.'));
     }
-    final deviceId = await _ref.read(appDatabaseProvider).getSetting(AppConstants.deviceId) ?? 'local-device';
+    final deviceId = await _ref.read(deviceIdentityProvider).getOrCreate();
     return _ref.read(orderRepositoryProvider).transition(
           organizationId: organizationId,
           userId: userId,
@@ -197,7 +197,11 @@ class OrderActions {
         );
   }
 
-  Future<Result<void>> pay(String id, int amountMinor) async {
+  Future<Result<void>> pay(
+    String id,
+    int amountMinor,
+    String idempotencyKey,
+  ) async {
     final session = _ref.read(sessionControllerProvider);
     final organizationId = session.business?.id;
     final userId = session.user?.id;
@@ -210,6 +214,7 @@ class OrderActions {
           userId: userId,
           orderId: id,
           amountMinor: amountMinor,
+          idempotencyKey: idempotencyKey,
         );
   }
 }

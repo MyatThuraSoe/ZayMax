@@ -33,6 +33,19 @@ class Organizations extends Table {
   TextColumn get name => text()();
   TextColumn get ownerUserId => text().references(Users, #id)();
   TextColumn get currencyCode => text().withDefault(const Constant('MMK'))();
+  TextColumn get shopType => text().withDefault(const Constant('OTHER'))();
+  TextColumn get address => text().nullable()();
+  TextColumn get phone => text().nullable()();
+  TextColumn get email => text().nullable()();
+  IntColumn get taxPercentageBasisPoints =>
+      integer().withDefault(const Constant(0))();
+  BoolColumn get discountEnabled =>
+      boolean().withDefault(const Constant(false))();
+  TextColumn get discountType =>
+      text().withDefault(const Constant('PERCENTAGE'))();
+  IntColumn get discountValue =>
+      integer().withDefault(const Constant(0))();
+  TextColumn get logoPath => text().nullable()();
   DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
   DateTimeColumn get updatedAt => dateTime().clientDefault(DateTime.now)();
   DateTimeColumn get deletedAt => dateTime().nullable()();

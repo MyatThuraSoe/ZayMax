@@ -5,6 +5,9 @@ import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/permissions/branch_access.dart';
+import '../../../core/sync/data/sync_outbox_repository_impl.dart';
+import '../../../core/sync/data/sync_outbox_writer.dart';
+import '../../../core/sync/domain/sync_entities.dart';
 import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
@@ -19,6 +22,8 @@ class SalesRepositoryImpl implements SalesRepository {
   final Uuid _uuid = const Uuid();
 
   BranchAccess get _branchAccess => BranchAccess(_database);
+  SyncOutboxWriter get _syncOutbox =>
+      SyncOutboxWriter(SyncOutboxRepositoryImpl(_database));
 
   @override
   Stream<List<PosProduct>> watchPosProducts({
@@ -239,6 +244,10 @@ class SalesRepositoryImpl implements SalesRepository {
         // unique constraint is the final backstop for repeated checkout calls.
         final duplicate = await _saleByIdempotencyKey(draft.idempotencyKey);
         if (duplicate != null) return _mapCompleted(duplicate);
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
 
         await _database.into(_database.sales).insert(
               SalesCompanion.insert(
@@ -369,6 +378,38 @@ class SalesRepositoryImpl implements SalesRepository {
                 createdBy: userId,
               ),
             );
+        await _database.into(_database.financialTransactions).insert(
+              FinancialTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                organizationId: organizationId,
+                branchId: Value(draft.branchId),
+                transactionType: 'sale_payment',
+                referenceType: const Value('sale'),
+                referenceId: Value(saleId),
+                amountMinor: total,
+                paymentMethod: const Value('cash'),
+                idempotencyKey: 'sale:$saleId:payment',
+                createdBy: Value(userId),
+                occurredAt: now,
+              ),
+            );
+        await _syncOutbox.enqueue(
+          organizationId: organizationId,
+          entityType: 'sale',
+          entityId: saleId,
+          operation: SyncOperation.upsert,
+          payload: {
+            'id': saleId,
+            'receipt_number': receiptNumber,
+            'branch_id': draft.branchId,
+            'total_minor': total,
+            'completed_at': now.toIso8601String(),
+          },
+          baseVersion: 0,
+          localVersion: 1,
+          deviceId: deviceId,
+          userId: userId,
+        );
         return CompletedSale(
           id: saleId,
           receiptNumber: receiptNumber,

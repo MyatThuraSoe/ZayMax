@@ -165,6 +165,10 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
         );
         final inTransaction = await _returnByKey(draft.idempotencyKey);
         if (inTransaction != null) return;
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
 
         await _database.into(_database.saleReturns).insert(
               SaleReturnsCompanion.insert(
@@ -219,6 +223,21 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
                 amountMinor: refundMinor,
                 createdBy: userId,
                 refundedAt: Value(now),
+              ),
+            );
+        await _database.into(_database.financialTransactions).insert(
+              FinancialTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                organizationId: organizationId,
+                branchId: Value(sale.branchId),
+                transactionType: 'customer_refund',
+                referenceType: const Value('sale_return'),
+                referenceId: Value(id),
+                amountMinor: -refundMinor,
+                paymentMethod: const Value('cash'),
+                idempotencyKey: 'sale_return:$id:refund',
+                createdBy: Value(userId),
+                occurredAt: now,
               ),
             );
 

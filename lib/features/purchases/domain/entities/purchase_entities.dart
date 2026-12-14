@@ -7,12 +7,23 @@ class SupplierSummary {
     required this.name,
     this.contactName,
     this.phone,
+    this.purchaseCount = 0,
+    this.totalPurchasedMinor = 0,
+    this.amountPaidMinor = 0,
+    this.returnedMinor = 0,
   });
 
   final String id;
   final String name;
   final String? contactName;
   final String? phone;
+  final int purchaseCount;
+  final int totalPurchasedMinor;
+  final int amountPaidMinor;
+  final int returnedMinor;
+
+  int get balanceMinor =>
+      totalPurchasedMinor - amountPaidMinor - returnedMinor;
 }
 
 @immutable
@@ -149,14 +160,40 @@ class PurchasePaymentDraft {
   const PurchasePaymentDraft({
     required this.purchaseId,
     required this.amountMinor,
+    required this.idempotencyKey,
     this.paymentMethod = 'cash',
     this.reference,
   });
 
   final String purchaseId;
   final int amountMinor;
+  final String idempotencyKey;
   final String paymentMethod;
   final String? reference;
+}
+
+@immutable
+class PurchaseReceiveLineDraft {
+  const PurchaseReceiveLineDraft({
+    required this.variantId,
+    required this.quantity,
+  });
+
+  final String variantId;
+  final int quantity;
+}
+
+@immutable
+class PurchaseReceiveDraft {
+  const PurchaseReceiveDraft({
+    required this.purchaseId,
+    required this.lines,
+    required this.idempotencyKey,
+  });
+
+  final String purchaseId;
+  final List<PurchaseReceiveLineDraft> lines;
+  final String idempotencyKey;
 }
 
 @immutable
@@ -182,6 +219,8 @@ class SupplierReturnDraft {
     required this.idempotencyKey,
     this.purchaseId,
     this.note,
+    this.reimbursementMinor = 0,
+    this.settlementType = SupplierReturnSettlement.none,
   });
 
   final String branchId;
@@ -191,4 +230,15 @@ class SupplierReturnDraft {
   final String reason;
   final String idempotencyKey;
   final String? note;
+  final int reimbursementMinor;
+  final SupplierReturnSettlement settlementType;
+}
+
+enum SupplierReturnSettlement {
+  none('none'),
+  reimbursement('reimbursement'),
+  credit('credit');
+
+  const SupplierReturnSettlement(this.code);
+  final String code;
 }

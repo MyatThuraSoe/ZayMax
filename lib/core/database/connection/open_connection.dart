@@ -9,12 +9,16 @@ import '../../../app/config/app_config.dart';
 
 QueryExecutor openConnection() {
   return LazyDatabase(() async {
-    final directory = await getApplicationSupportDirectory();
-    final databaseDirectory = Directory(p.join(directory.path, 'database'));
-    if (!databaseDirectory.existsSync()) {
-      databaseDirectory.createSync(recursive: true);
-    }
-    final file = File(p.join(databaseDirectory.path, AppConfig.databaseName));
+    final file = File(await databaseFilePath());
     return NativeDatabase.createInBackground(file);
   });
+}
+
+Future<String> databaseFilePath() async {
+  final directory = await getApplicationSupportDirectory();
+  final databaseDirectory = Directory(p.join(directory.path, 'database'));
+  if (!databaseDirectory.existsSync()) {
+    databaseDirectory.createSync(recursive: true);
+  }
+  return p.join(databaseDirectory.path, AppConfig.databaseName);
 }

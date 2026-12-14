@@ -90,6 +90,16 @@ final unitsProvider = StreamProvider<List<LookupItem>>((ref) {
   return ref.watch(productRepositoryProvider).watchUnits(organizationId);
 });
 
+final priceHistoryProvider =
+    StreamProvider.family<List<PriceChangeSummary>, String>((ref, variantId) {
+  final organizationId = ref.watch(activeOrganizationIdProvider);
+  if (organizationId == null) return Stream.value(const []);
+  return ref.watch(productRepositoryProvider).watchPriceChanges(
+        organizationId: organizationId,
+        variantId: variantId,
+      );
+});
+
 /// Application-layer guard: permissions are enforced here, not only in the UI.
 class ProductActions {
   ProductActions(this._ref);
@@ -117,9 +127,20 @@ class ProductActions {
     final guard = _guard(
       draft.id == null ? ZxPermission.createProducts : ZxPermission.editProducts,
     );
+    final session = _ref.read(sessionControllerProvider);
+    final userId = session.user?.id;
+    if (userId == null) {
+      return const FailureResult(
+        PermissionFailure('Sign in before changing the catalog.'),
+      );
+    }
     return guard.fold(
       FailureResult.new,
-      (organizationId) => _repository.saveProduct(organizationId, draft),
+      (organizationId) => _repository.saveProduct(
+            organizationId: organizationId,
+            userId: userId,
+            draft: draft,
+          ),
     );
   }
 

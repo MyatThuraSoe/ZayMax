@@ -9,4 +9,5 @@ abstract interface class ReportRepository {
   Future<CashFlowSummary> cashFlow(ReportFilter filter);
   Future<List<InventoryValuationItem>> inventoryValuation({required String organizationId, required String branchId});
   Future<List<BranchPerformance>> branchPerformance(ReportFilter filter);
+  Future<String> exportCsv(ReportFilter filter);
 }

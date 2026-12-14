@@ -14,7 +14,11 @@ abstract interface class ProductRepository {
     String organizationId,
     String barcode,
   );
-  Future<Result<String>> saveProduct(String organizationId, ProductDraft draft);
+  Future<Result<String>> saveProduct({
+    required String organizationId,
+    required String userId,
+    required ProductDraft draft,
+  });
   Future<Result<void>> archiveProduct(String organizationId, String productId);
 
   Stream<List<LookupItem>> watchCategories(String organizationId);
@@ -38,4 +42,8 @@ abstract interface class ProductRepository {
   });
   Future<void> ensureDefaultUnits(String organizationId);
   Future<String> generateSku(String organizationId, String productName);
+  Stream<List<PriceChangeSummary>> watchPriceChanges({
+    required String organizationId,
+    required String variantId,
+  });
 }

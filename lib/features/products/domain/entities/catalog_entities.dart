@@ -124,3 +124,32 @@ class ProductDraft {
   final bool hasVariants;
   final bool isActive;
 }
+
+@immutable
+class PriceChangeSummary {
+  const PriceChangeSummary({
+    required this.id,
+    required this.variantId,
+    required this.variantName,
+    required this.sku,
+    required this.oldCostMinor,
+    required this.newCostMinor,
+    required this.oldSellingPriceMinor,
+    required this.newSellingPriceMinor,
+    required this.reason,
+    required this.changedByName,
+    required this.changedAt,
+  });
+
+  final String id;
+  final String variantId;
+  final String variantName;
+  final String sku;
+  final int oldCostMinor;
+  final int newCostMinor;
+  final int oldSellingPriceMinor;
+  final int newSellingPriceMinor;
+  final String reason;
+  final String changedByName;
+  final DateTime changedAt;
+}

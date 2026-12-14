@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import '../../core/permissions/permissions.dart';
 import '../../features/authentication/presentation/pages/auth_pages.dart';
 import '../../features/authentication/presentation/providers/auth_providers.dart';
+import '../../features/accounting/presentation/pages/accounting_page.dart';
 import '../../features/branches/presentation/pages/branches_page.dart';
 import '../../features/customers/presentation/pages/customer_detail_page.dart';
 import '../../features/customers/presentation/pages/customer_editor_page.dart';
@@ -19,6 +20,7 @@ import '../../features/inventory/presentation/pages/inventory_page.dart';
 import '../../features/inventory/presentation/pages/stock_adjustment_page.dart';
 import '../../features/inventory/presentation/pages/stock_movements_page.dart';
 import '../../features/inventory/presentation/pages/stock_transfer_page.dart';
+import '../../features/maintenance/presentation/pages/maintenance_page.dart';
 import '../../features/orders/presentation/pages/create_order_page.dart';
 import '../../features/orders/presentation/pages/order_detail_page.dart';
 import '../../features/orders/presentation/pages/orders_page.dart';
@@ -31,6 +33,8 @@ import '../../features/purchases/presentation/pages/purchases_page.dart';
 import '../../features/purchases/presentation/pages/supplier_return_page.dart';
 import '../../features/purchases/presentation/pages/suppliers_page.dart';
 import '../../features/reports/presentation/pages/reports_page.dart';
+import '../../features/settings/presentation/pages/app_info_page.dart';
+import '../../features/settings/presentation/pages/shop_info_page.dart';
 import '../../features/returns/presentation/pages/sale_return_page.dart';
 import '../../features/sales/presentation/pages/pos_page.dart';
 import '../../features/sales/presentation/pages/sales_history_page.dart';
@@ -109,12 +113,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               !session.can(ZxPermission.viewAccounting.code)) {
             return '/dashboard';
           }
+          if (location.startsWith('/accounting') &&
+              !session.can(ZxPermission.viewAccounting.code)) {
+            return '/dashboard';
+          }
           if (location.startsWith('/expenses') &&
               !session.can(ZxPermission.manageExpenses.code)) {
             return '/dashboard';
           }
-          if (location.startsWith('/settings/branches') &&
+          if ((location.startsWith('/settings/branches') ||
+                  location.startsWith('/settings/maintenance')) &&
               !session.can(ZxPermission.manageBranches.code)) {
+            return '/dashboard';
+          }
+          if (location.startsWith('/settings/shop-info') &&
+              !session.can(ZxPermission.manageSettings.code)) {
             return '/dashboard';
           }
           return null;
@@ -294,12 +307,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (_, __) => const ReportsPage(),
           ),
           GoRoute(
+            path: '/accounting',
+            builder: (_, __) => const AccountingPage(),
+          ),
+          GoRoute(
             path: '/expenses',
             builder: (_, __) => const ExpensesPage(),
           ),
           GoRoute(
             path: '/settings',
-            redirect: (_, __) => '/settings/branches',
+            redirect: (_, __) => '/settings/app-info',
+          ),
+          GoRoute(
+            path: '/settings/app-info',
+            builder: (_, __) => const AppInfoPage(),
+          ),
+          GoRoute(
+            path: '/settings/shop-info',
+            builder: (_, __) => const ShopInfoPage(),
+          ),
+          GoRoute(
+            path: '/settings/maintenance',
+            builder: (_, __) => const MaintenancePage(),
           ),
           GoRoute(
             path: '/settings/branches',
