@@ -2,7 +2,7 @@
 
 **Your Business. Your Control.**
 
-ZayMax is an offline-first retail management application by MegaCode. This branch contains the Flutter Windows foundation plus Phases 1–3.
+ZayMax is an offline-first retail management application by MegaCode. This branch contains the Flutter Windows application which is not completed yet.
 
 ## Included
 
