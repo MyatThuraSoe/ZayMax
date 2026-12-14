@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/permissions/permissions.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../providers/accounting_providers.dart';
@@ -68,7 +69,9 @@ class AccountingPage extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.md),
               FilledButton.icon(
-                onPressed: session.business == null || session.user == null
+                onPressed: session.business == null ||
+                        session.user == null ||
+                        !session.can(ZxPermission.manageAccounting.code)
                     ? null
                     : () => _closeMonth(context, ref, period),
                 icon: const Icon(Icons.lock_outline),

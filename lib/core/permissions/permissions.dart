@@ -18,6 +18,7 @@ enum ZxPermission {
   viewReports('view_reports', 'View reports'),
   manageExpenses('manage_expenses', 'Manage expenses'),
   viewAccounting('view_accounting', 'View accounting'),
+  manageAccounting('manage_accounting', 'Manage accounting'),
   manageEmployees('manage_employees', 'Manage employees'),
   manageRoles('manage_roles', 'Manage roles'),
   manageBranches('manage_branches', 'Manage branches'),
@@ -99,6 +100,7 @@ abstract final class DefaultRoles {
       ZxPermission.viewReports,
       ZxPermission.manageExpenses,
       ZxPermission.viewAccounting,
+      ZxPermission.manageAccounting,
     },
   };
 
@@ -128,6 +130,12 @@ abstract final class DefaultRoles {
     accountant: {
       ZxPermission.manageExpenses,
       ZxPermission.viewAccounting,
+    },
+  };
+
+  static const Map<String, Set<ZxPermission>> backfillV13 = {
+    accountant: {
+      ZxPermission.manageAccounting,
     },
   };
 }

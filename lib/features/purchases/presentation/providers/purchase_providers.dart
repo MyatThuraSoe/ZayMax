@@ -287,6 +287,7 @@ class PurchaseActions {
   Future<Result<String>> pay({
     required String purchaseId,
     required int amountMinor,
+    required String idempotencyKey,
     String? reference,
   }) async {
     final values = _sessionValues();
@@ -301,6 +302,7 @@ class PurchaseActions {
           draft: PurchasePaymentDraft(
             purchaseId: purchaseId,
             amountMinor: amountMinor,
+            idempotencyKey: idempotencyKey,
             reference: reference,
           ),
         );

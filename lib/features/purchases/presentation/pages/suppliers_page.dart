@@ -92,6 +92,7 @@ class SuppliersPage extends ConsumerWidget {
                                   Text(
                                     '${supplier.purchaseCount} purchases · '
                                     'total ${Money(supplier.totalPurchasedMinor).format()} · '
+                                    'returned ${Money(supplier.returnedMinor).format()} · '
                                     'balance ${Money(supplier.balanceMinor).format()}',
                                     style: Theme.of(context)
                                         .textTheme

@@ -244,6 +244,10 @@ class SalesRepositoryImpl implements SalesRepository {
         // unique constraint is the final backstop for repeated checkout calls.
         final duplicate = await _saleByIdempotencyKey(draft.idempotencyKey);
         if (duplicate != null) return _mapCompleted(duplicate);
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
 
         await _database.into(_database.sales).insert(
               SalesCompanion.insert(

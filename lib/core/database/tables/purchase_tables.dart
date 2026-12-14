@@ -79,8 +79,27 @@ class PurchasePayments extends Table {
   TextColumn get paymentMethod => text().withDefault(const Constant('cash'))();
   IntColumn get amountMinor => integer()();
   TextColumn get reference => text().nullable()();
+  TextColumn get idempotencyKey => text().nullable().unique()();
   TextColumn get createdBy => text().references(Users, #id)();
   DateTimeColumn get paidAt => dateTime().clientDefault(DateTime.now)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DataClassName('PurchaseReceiptEventRow')
+class PurchaseReceiptEvents extends Table {
+  TextColumn get id => text()();
+  TextColumn get organizationId => text().references(Organizations, #id)();
+  TextColumn get branchId => text().references(Branches, #id)();
+  TextColumn get purchaseId => text().references(Purchases, #id)();
+  TextColumn get purchaseItemId =>
+      text().references(PurchaseItems, #id)();
+  IntColumn get quantity => integer()();
+  IntColumn get amountMinor => integer()();
+  TextColumn get idempotencyKey => text().unique()();
+  DateTimeColumn get occurredAt => dateTime()();
+  DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

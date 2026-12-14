@@ -165,6 +165,10 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
         );
         final inTransaction = await _returnByKey(draft.idempotencyKey);
         if (inTransaction != null) return;
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
 
         await _database.into(_database.saleReturns).insert(
               SaleReturnsCompanion.insert(

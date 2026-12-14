@@ -4,6 +4,8 @@ import 'package:uuid/uuid.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/permissions/permission_check.dart';
+import '../../../core/permissions/permissions.dart';
 import '../../../core/utils/result.dart';
 import '../domain/entities/accounting_entities.dart';
 import '../domain/repositories/accounting_repository.dart';
@@ -13,13 +15,16 @@ class AccountingRepositoryImpl implements AccountingRepository {
 
   final AppDatabase _database;
   final Uuid _uuid = const Uuid();
+  PermissionCheck get _permissions => PermissionCheck(_database);
 
   static const _defaultAccounts = [
     ('1000', 'Cash', 'asset', 'debit'),
+    ('1300', 'Inventory', 'asset', 'debit'),
     ('4000', 'Sales revenue', 'revenue', 'credit'),
     ('4100', 'Sales returns', 'revenue', 'debit'),
     ('5000', 'Purchases', 'expense', 'debit'),
     ('5100', 'Expenses', 'expense', 'debit'),
+    ('5200', 'Cost of goods sold', 'expense', 'debit'),
     ('2000', 'Supplier payables', 'liability', 'credit'),
     ('1200', 'Supplier credit receivable', 'asset', 'debit'),
   ];
@@ -160,6 +165,18 @@ class AccountingRepositoryImpl implements AccountingRepository {
     required DateTime to,
   }) async {
     try {
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.manageAccounting.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure(
+            'You do not have permission to close accounting periods.',
+          ),
+        );
+      }
       await _database.transaction(() async {
         await _ensureDefaultAccounts(organizationId);
         final existing = await (_database.select(
@@ -188,6 +205,77 @@ class AccountingRepositoryImpl implements AccountingRepository {
             organizationId: organizationId,
             userId: userId,
             transaction: transaction,
+          );
+        }
+        final receiptEvents = await (_database.select(
+                  _database.purchaseReceiptEvents,
+                )
+                  ..where(
+                    (row) =>
+                        row.organizationId.equals(organizationId) &
+                        row.occurredAt.isBiggerOrEqualValue(from) &
+                        row.occurredAt.isSmallerThanValue(to),
+                  ))
+              .get();
+        for (final event in receiptEvents) {
+          await _createPurchaseReceiptLines(
+            organizationId: organizationId,
+            userId: userId,
+            event: event,
+          );
+        }
+        final saleItems = await (_database.select(_database.saleItems).join([
+          innerJoin(
+            _database.sales,
+            _database.sales.id.equalsExp(_database.saleItems.saleId),
+          ),
+        ])
+              ..where(
+                _database.sales.organizationId.equals(organizationId) &
+                    _database.sales.status
+                        .isIn(['completed', 'partially_returned', 'returned']) &
+                    _database.sales.completedAt
+                        .isBiggerOrEqualValue(from) &
+                    _database.sales.completedAt.isSmallerThanValue(to),
+              ))
+            .get();
+        for (final row in saleItems) {
+          await _createSaleCogsLines(
+            organizationId: organizationId,
+            userId: userId,
+            sale: row.readTable(_database.sales),
+            item: row.readTable(_database.saleItems),
+          );
+        }
+        final returnItems = await (_database.select(
+                  _database.saleReturnItems,
+                ).join([
+          innerJoin(
+            _database.saleReturns,
+            _database.saleReturns.id
+                .equalsExp(_database.saleReturnItems.saleReturnId),
+          ),
+          innerJoin(
+            _database.saleItems,
+            _database.saleItems.id
+                .equalsExp(_database.saleReturnItems.saleItemId),
+          ),
+        ])
+              ..where(
+                _database.saleReturns.organizationId.equals(organizationId) &
+                    _database.saleReturnItems.restockable.equals(true) &
+                    _database.saleReturns.completedAt
+                        .isBiggerOrEqualValue(from) &
+                    _database.saleReturns.completedAt.isSmallerThanValue(to),
+              ))
+            .get();
+        for (final row in returnItems) {
+          await _createReturnCogsLines(
+            organizationId: organizationId,
+            userId: userId,
+            saleReturn: row.readTable(_database.saleReturns),
+            returnItem: row.readTable(_database.saleReturnItems),
+            saleItem: row.readTable(_database.saleItems),
           );
         }
         final summary = await monthlySummary(
@@ -240,16 +328,6 @@ class AccountingRepositoryImpl implements AccountingRepository {
     required String userId,
     required FinancialTransactionRow transaction,
   }) async {
-    final existing = await (_database.select(
-              _database.accountingJournalEntries,
-            )
-              ..where(
-                (row) =>
-                    row.organizationId.equals(organizationId) &
-                    row.journalId.equals(transaction.id),
-              ))
-          .get();
-    if (existing.isNotEmpty) return;
     final amount = transaction.amountMinor.abs();
     final mapping = _mapping(transaction.transactionType);
     if (mapping == null) return;
@@ -279,6 +357,150 @@ class AccountingRepositoryImpl implements AccountingRepository {
     );
   }
 
+  Future<void> _createPurchaseReceiptLines({
+    required String organizationId,
+    required String userId,
+    required PurchaseReceiptEventRow event,
+  }) async {
+    final inventory = await _accountByCode(organizationId, '1300');
+    final payable = await _accountByCode(organizationId, '2000');
+    final journalId = 'purchase_receipt:${event.id}';
+    await _insertJournalLine(
+      organizationId: organizationId,
+      userId: userId,
+      journalId: journalId,
+      transactionType: 'purchase_receipt',
+      referenceType: 'purchase',
+      referenceId: event.purchaseId,
+      occurredAt: event.occurredAt,
+      account: inventory,
+      debitMinor: event.amountMinor,
+      creditMinor: 0,
+      suffix: event.id,
+    );
+    await _insertJournalLine(
+      organizationId: organizationId,
+      userId: userId,
+      journalId: journalId,
+      transactionType: 'purchase_receipt',
+      referenceType: 'purchase',
+      referenceId: event.purchaseId,
+      occurredAt: event.occurredAt,
+      account: payable,
+      debitMinor: 0,
+      creditMinor: event.amountMinor,
+      suffix: event.id,
+    );
+  }
+
+  Future<void> _createSaleCogsLines({
+    required String organizationId,
+    required String userId,
+    required SaleRow sale,
+    required SaleItemRow item,
+  }) async {
+    final cogs = await _accountByCode(organizationId, '5200');
+    final inventory = await _accountByCode(organizationId, '1300');
+    final amount = item.unitCostMinor * item.quantity;
+    final journalId = 'sale_cogs:${sale.id}';
+    await _insertJournalLine(
+      organizationId: organizationId,
+      userId: userId,
+      journalId: journalId,
+      transactionType: 'sale_cogs',
+      referenceType: 'sale',
+      referenceId: sale.id,
+      occurredAt: sale.completedAt,
+      account: cogs,
+      debitMinor: amount,
+      creditMinor: 0,
+      suffix: item.id,
+    );
+    await _insertJournalLine(
+      organizationId: organizationId,
+      userId: userId,
+      journalId: journalId,
+      transactionType: 'sale_cogs',
+      referenceType: 'sale',
+      referenceId: sale.id,
+      occurredAt: sale.completedAt,
+      account: inventory,
+      debitMinor: 0,
+      creditMinor: amount,
+      suffix: item.id,
+    );
+  }
+
+  Future<void> _createReturnCogsLines({
+    required String organizationId,
+    required String userId,
+    required SaleReturnRow saleReturn,
+    required SaleReturnItemRow returnItem,
+    required SaleItemRow saleItem,
+  }) async {
+    final cogs = await _accountByCode(organizationId, '5200');
+    final inventory = await _accountByCode(organizationId, '1300');
+    final amount = saleItem.unitCostMinor * returnItem.quantity;
+    final journalId = 'sale_return_cogs:${saleReturn.id}';
+    await _insertJournalLine(
+      organizationId: organizationId,
+      userId: userId,
+      journalId: journalId,
+      transactionType: 'sale_return_cogs',
+      referenceType: 'sale_return',
+      referenceId: saleReturn.id,
+      occurredAt: saleReturn.completedAt,
+      account: inventory,
+      debitMinor: amount,
+      creditMinor: 0,
+      suffix: returnItem.id,
+    );
+    await _insertJournalLine(
+      organizationId: organizationId,
+      userId: userId,
+      journalId: journalId,
+      transactionType: 'sale_return_cogs',
+      referenceType: 'sale_return',
+      referenceId: saleReturn.id,
+      occurredAt: saleReturn.completedAt,
+      account: cogs,
+      debitMinor: 0,
+      creditMinor: amount,
+      suffix: returnItem.id,
+    );
+  }
+
+  Future<void> _insertJournalLine({
+    required String organizationId,
+    required String userId,
+    required String journalId,
+    required String transactionType,
+    required String referenceType,
+    required String referenceId,
+    required DateTime occurredAt,
+    required AccountingAccountRow account,
+    required int debitMinor,
+    required int creditMinor,
+    required String suffix,
+  }) =>
+      _database.into(_database.accountingJournalEntries).insertOnConflictUpdate(
+            AccountingJournalEntriesCompanion.insert(
+              id: _uuid.v4(),
+              organizationId: organizationId,
+              journalId: journalId,
+              accountId: account.id,
+              transactionType: transactionType,
+              referenceType: Value(referenceType),
+              referenceId: Value(referenceId),
+              debitMinor: Value(debitMinor),
+              creditMinor: Value(creditMinor),
+              idempotencyKey:
+                  '$journalId:${account.code}:$suffix',
+              createdBy: Value(userId),
+              occurredAt: occurredAt,
+            ),
+          );
+
   Future<AccountingAccountRow> _accountByCode(
     String organizationId,
     String code,
@@ -299,7 +521,7 @@ class AccountingRepositoryImpl implements AccountingRepository {
     required int debitMinor,
     required int creditMinor,
   }) =>
-      _database.into(_database.accountingJournalEntries).insert(
+      _database.into(_database.accountingJournalEntries).insertOnConflictUpdate(
             AccountingJournalEntriesCompanion.insert(
               id: _uuid.v4(),
               organizationId: organizationId,
@@ -326,7 +548,7 @@ class AccountingRepositoryImpl implements AccountingRepository {
       ) {
         'sale_payment' || 'order_payment' => ('1000', '4000'),
         'customer_refund' => ('4100', '1000'),
-        'purchase_payment' => ('5000', '1000'),
+        'purchase_payment' => ('2000', '1000'),
         'expense' => ('5100', '1000'),
         'expense_reversal' => ('1000', '5100'),
         'supplier_return_reimbursement' => ('1000', '2000'),

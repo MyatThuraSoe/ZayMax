@@ -49,6 +49,13 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                     purchase.supplierId.equals(row.id),
               ))
             .get();
+        final returns = await (_database.select(_database.supplierReturns)
+              ..where(
+                (supplierReturn) =>
+                    supplierReturn.organizationId.equals(organizationId) &
+                    supplierReturn.supplierId.equals(row.id),
+              ))
+            .get();
         result.add(
           SupplierSummary(
             id: row.id,
@@ -63,6 +70,10 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
             amountPaidMinor: purchases.fold(
               0,
               (sum, purchase) => sum + purchase.amountPaidMinor,
+            ),
+            returnedMinor: returns.fold(
+              0,
+              (sum, supplierReturn) => sum + supplierReturn.totalMinor,
             ),
           ),
         );
@@ -326,6 +337,10 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
           branchId: purchase.branchId,
           action: 'receive stock for this branch',
         );
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
         for (var index = 0; index < items.length; index++) {
           final item = items[index];
           final level = await (_database.select(_database.inventoryLevels)
@@ -379,6 +394,21 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                   createdAt: Value(now),
                 ),
               );
+          await _database.into(_database.purchaseReceiptEvents).insert(
+                PurchaseReceiptEventsCompanion.insert(
+                  id: _uuid.v4(),
+                  organizationId: organizationId,
+                  branchId: purchase.branchId,
+                  purchaseId: purchase.id,
+                  purchaseItemId: item.id,
+                  quantity: item.quantityOrdered,
+                  amountMinor:
+                      item.quantityOrdered * item.unitCostMinor,
+                  idempotencyKey:
+                      'purchase:$purchaseId:receipt:${item.id}',
+                  occurredAt: now,
+                ),
+              );
           await (_database.update(_database.purchaseItems)
                 ..where((row) => row.id.equals(item.id)))
               .write(PurchaseItemsCompanion(
@@ -402,6 +432,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       return FailureResult(error.toFailure());
     } on _PurchaseRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
+    } on StateError catch (error) {
+      return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
       AppLogger.error('Purchase receiving failed', error: error, stackTrace: stack);
       return const FailureResult(
@@ -417,6 +449,11 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     required String deviceId,
     required PurchaseReceiveDraft draft,
   }) async {
+    if (draft.idempotencyKey.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Receive operation identifier is missing.'),
+      );
+    }
     if (draft.lines.isEmpty) {
       return const FailureResult(
         ValidationFailure('Select at least one quantity to receive.'),
@@ -436,33 +473,58 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       }
     }
     try {
-      final purchase = await (_database.select(_database.purchases)
-            ..where(
-              (row) =>
-                  row.id.equals(draft.purchaseId) &
-                  row.organizationId.equals(organizationId),
-            ))
-          .getSingleOrNull();
-      if (purchase == null) {
-        throw const _PurchaseRuleException('Purchase was not found.');
-      }
-      await _branchAccess.require(
-        userId: userId,
-        organizationId: organizationId,
-        branchId: purchase.branchId,
-        action: 'receive stock for this branch',
-      );
-      final items = await (_database.select(_database.purchaseItems)
-            ..where((row) => row.purchaseId.equals(purchase.id)))
-          .get();
       final now = DateTime.now();
       await _database.transaction(() async {
+        final purchase = await (_database.select(_database.purchases)
+              ..where(
+                (row) =>
+                    row.id.equals(draft.purchaseId) &
+                    row.organizationId.equals(organizationId),
+              ))
+            .getSingleOrNull();
+        if (purchase == null) {
+          throw const _PurchaseRuleException('Purchase was not found.');
+        }
         await _branchAccess.require(
           userId: userId,
           organizationId: organizationId,
           branchId: purchase.branchId,
           action: 'receive stock for this branch',
         );
+        final keys = [
+          for (final line in draft.lines)
+            'purchase:${purchase.id}:receive:${draft.idempotencyKey}:${line.variantId}',
+        ];
+        final existingEvents = await (_database.select(
+                  _database.purchaseReceiptEvents,
+                )
+                  ..where(
+                    (row) => row.idempotencyKey.isIn(keys),
+                  ))
+              .get();
+        if (existingEvents.length == keys.length) return;
+        if (existingEvents.isNotEmpty) {
+          throw StateError(
+            'This receive operation is partially recorded.',
+          );
+        }
+        if (purchase.status == 'received') {
+          throw const _PurchaseRuleException(
+            'This purchase is already fully received.',
+          );
+        }
+        if (purchase.status != 'draft') {
+          throw const _PurchaseRuleException(
+            'Only draft purchases can receive stock.',
+          );
+        }
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
+        final items = await (_database.select(_database.purchaseItems)
+              ..where((row) => row.purchaseId.equals(purchase.id)))
+            .get();
         var allReceived = true;
         for (final line in draft.lines) {
           final matches = items.where(
@@ -541,6 +603,20 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                   createdAt: Value(now),
                 ),
               );
+          await _database.into(_database.purchaseReceiptEvents).insert(
+                PurchaseReceiptEventsCompanion.insert(
+                  id: _uuid.v4(),
+                  organizationId: organizationId,
+                  branchId: purchase.branchId,
+                  purchaseId: purchase.id,
+                  purchaseItemId: item.id,
+                  quantity: line.quantity,
+                  amountMinor: line.quantity * item.unitCostMinor,
+                  idempotencyKey:
+                      'purchase:${purchase.id}:receive:${draft.idempotencyKey}:${line.variantId}',
+                  occurredAt: now,
+                ),
+              );
         }
         for (final item in items) {
           final receivedLine = draft.lines.where(
@@ -570,6 +646,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       return FailureResult(error.toFailure());
     } on _PurchaseRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
+    } on StateError catch (error) {
+      return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
       AppLogger.error(
         'Partial purchase receiving failed',
@@ -588,30 +666,46 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     required String userId,
     required PurchasePaymentDraft draft,
   }) async {
-    try {
-      final purchase = await (_database.select(_database.purchases)
-            ..where(
-              (row) =>
-                  row.id.equals(draft.purchaseId) &
-                  row.organizationId.equals(organizationId),
-            ))
-          .getSingleOrNull();
-      if (purchase == null) {
-        throw const _PurchaseRuleException('Purchase was not found.');
-      }
-      PurchaseRules.validatePayment(
-        totalMinor: purchase.totalMinor,
-        alreadyPaidMinor: purchase.amountPaidMinor,
-        paymentMinor: draft.amountMinor,
+    if (draft.idempotencyKey.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Payment operation identifier is missing.'),
       );
+    }
+    try {
       final id = _uuid.v4();
       final now = DateTime.now();
-      await _database.transaction(() async {
+      final paymentId = await _database.transaction<String>(() async {
+        final purchase = await (_database.select(_database.purchases)
+              ..where(
+                (row) =>
+                    row.id.equals(draft.purchaseId) &
+                    row.organizationId.equals(organizationId),
+              ))
+            .getSingleOrNull();
+        if (purchase == null) {
+          throw const _PurchaseRuleException('Purchase was not found.');
+        }
         await _branchAccess.require(
           userId: userId,
           organizationId: organizationId,
           branchId: purchase.branchId,
           action: 'record payments for this branch',
+        );
+        final existing = await (_database.select(_database.purchasePayments)
+              ..where(
+                (row) =>
+                    row.idempotencyKey.equals(draft.idempotencyKey),
+              ))
+            .getSingleOrNull();
+        if (existing != null) return existing.id;
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
+        PurchaseRules.validatePayment(
+          totalMinor: purchase.totalMinor,
+          alreadyPaidMinor: purchase.amountPaidMinor,
+          paymentMinor: draft.amountMinor,
         );
         await _database.into(_database.purchasePayments).insert(
               PurchasePaymentsCompanion.insert(
@@ -620,6 +714,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 paymentMethod: Value(draft.paymentMethod),
                 amountMinor: draft.amountMinor,
                 reference: Value(_nullableTrim(draft.reference)),
+                idempotencyKey: Value(draft.idempotencyKey),
                 createdBy: userId,
                 paidAt: Value(now),
               ),
@@ -649,8 +744,9 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
             version: Value(purchase.version + 1),
           ),
         );
+        return id;
       });
-      return Success(id);
+      return Success(paymentId);
     } on BranchAccessException catch (error) {
       return FailureResult(error.toFailure());
     } on _PurchaseRuleException catch (error) {
@@ -740,6 +836,10 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
           organizationId: organizationId,
           branchId: draft.branchId,
           action: 'return stock from this branch',
+        );
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
         );
         await _database.into(_database.supplierReturns).insert(
               SupplierReturnsCompanion.insert(

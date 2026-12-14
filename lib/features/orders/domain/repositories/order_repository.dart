@@ -32,5 +32,6 @@ abstract interface class OrderRepository {
     required String userId,
     required String orderId,
     required int amountMinor,
+    required String idempotencyKey,
   });
 }

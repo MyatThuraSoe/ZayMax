@@ -182,6 +182,10 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
           idempotencyKey: draft.idempotencyKey,
         );
         if (duplicate != null) return duplicate.id;
+        await _db.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: draft.incurredAt,
+        );
         await _db.into(_db.expenses).insert(
               ExpensesCompanion.insert(
                 id: id,
@@ -238,6 +242,8 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
       return FailureResult(PermissionFailure(e.message));
     } on BranchAccessException catch (e) {
       return FailureResult(e.toFailure());
+    } on StateError catch (e) {
+      return FailureResult(ValidationFailure(e.message));
     } catch (e, s) {
       AppLogger.error('recordExpense failed', error: e, stackTrace: s);
       return const FailureResult(DatabaseFailure('Could not record the expense.'));
@@ -279,6 +285,10 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
           branchId: expense.branchId,
           action: 'delete expenses from this branch',
         );
+        await _db.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
         await _db.into(_db.financialTransactions).insert(
               FinancialTransactionsCompanion.insert(
                 id: _uuid.v4(),
@@ -319,6 +329,8 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
       return FailureResult(e.toFailure());
     } on _ExpenseRuleException catch (e) {
       return FailureResult(NotFoundFailure(e.message));
+    } on StateError catch (e) {
+      return FailureResult(ValidationFailure(e.message));
     } catch (e, s) {
       AppLogger.error('deleteExpense failed', error: e, stackTrace: s);
       return const FailureResult(DatabaseFailure('Could not delete the expense.'));

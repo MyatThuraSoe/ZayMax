@@ -197,7 +197,11 @@ class OrderActions {
         );
   }
 
-  Future<Result<void>> pay(String id, int amountMinor) async {
+  Future<Result<void>> pay(
+    String id,
+    int amountMinor,
+    String idempotencyKey,
+  ) async {
     final session = _ref.read(sessionControllerProvider);
     final organizationId = session.business?.id;
     final userId = session.user?.id;
@@ -210,6 +214,7 @@ class OrderActions {
           userId: userId,
           orderId: id,
           amountMinor: amountMinor,
+          idempotencyKey: idempotencyKey,
         );
   }
 }

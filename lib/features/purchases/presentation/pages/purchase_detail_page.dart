@@ -313,6 +313,7 @@ class PurchaseDetailPage extends ConsumerWidget {
     String purchaseId,
   ) {
     final amountController = TextEditingController();
+    final idempotencyKey = const Uuid().v4();
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -335,6 +336,7 @@ class PurchaseDetailPage extends ConsumerWidget {
               final result = await ref.read(purchaseActionsProvider).pay(
                     purchaseId: purchaseId,
                     amountMinor: amount,
+                    idempotencyKey: idempotencyKey,
                   );
               if (!ctx.mounted) return;
               Navigator.pop(ctx);
