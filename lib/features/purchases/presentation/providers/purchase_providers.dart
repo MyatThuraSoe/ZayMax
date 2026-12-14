@@ -2,10 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../../core/constants/app_constants.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../data/purchase_repository_impl.dart';
@@ -261,6 +261,21 @@ class PurchaseActions {
         PermissionFailure('You are not allowed to receive purchases.'),
       );
     }
+
+    Future<Result<void>> receiveItems(PurchaseReceiveDraft draft) async {
+      final values = _sessionValues();
+      if (values == null) {
+        return const FailureResult(
+          PermissionFailure('You are not allowed to receive purchases.'),
+        );
+      }
+      return _ref.read(purchaseRepositoryProvider).receivePurchaseItems(
+            organizationId: values.$1,
+            userId: values.$2,
+            deviceId: await _deviceId(),
+            draft: draft,
+          );
+    }
     return _ref.read(purchaseRepositoryProvider).receivePurchase(
           organizationId: values.$1,
           userId: values.$2,
@@ -321,10 +336,7 @@ class PurchaseActions {
   }
 
   Future<String> _deviceId() async =>
-      await _ref
-          .read(appDatabaseProvider)
-          .getSetting(AppConstants.deviceId) ??
-      'local-device';
+      _ref.read(deviceIdentityProvider).getOrCreate();
 }
 
 final purchaseActionsProvider = Provider(PurchaseActions.new);

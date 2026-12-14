@@ -221,6 +221,21 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
                 refundedAt: Value(now),
               ),
             );
+        await _database.into(_database.financialTransactions).insert(
+              FinancialTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                organizationId: organizationId,
+                branchId: Value(sale.branchId),
+                transactionType: 'customer_refund',
+                referenceType: const Value('sale_return'),
+                referenceId: Value(id),
+                amountMinor: -refundMinor,
+                paymentMethod: const Value('cash'),
+                idempotencyKey: 'sale_return:$id:refund',
+                createdBy: Value(userId),
+                occurredAt: now,
+              ),
+            );
 
         final allItems = await (_database.select(_database.saleItems)
               ..where((row) => row.saleId.equals(sale.id)))

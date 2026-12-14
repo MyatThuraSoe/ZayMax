@@ -71,3 +71,64 @@ class FinancialTransactions extends Table {
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
+
+@DataClassName('AccountingAccountRow')
+class AccountingAccounts extends Table {
+  TextColumn get id => text()();
+  TextColumn get organizationId => text().references(Organizations, #id)();
+  TextColumn get code => text()();
+  TextColumn get name => text()();
+  TextColumn get accountType => text()();
+  TextColumn get normalBalance => text()();
+  BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+        {organizationId, code},
+      ];
+}
+
+@DataClassName('AccountingJournalEntryRow')
+class AccountingJournalEntries extends Table {
+  TextColumn get id => text()();
+  TextColumn get organizationId => text().references(Organizations, #id)();
+  TextColumn get journalId => text()();
+  TextColumn get accountId => text().references(AccountingAccounts, #id)();
+  TextColumn get transactionType => text()();
+  TextColumn get referenceType => text().nullable()();
+  TextColumn get referenceId => text().nullable()();
+  IntColumn get debitMinor => integer().withDefault(const Constant(0))();
+  IntColumn get creditMinor => integer().withDefault(const Constant(0))();
+  TextColumn get idempotencyKey => text().unique()();
+  TextColumn get createdBy => text().nullable().references(Users, #id)();
+  DateTimeColumn get occurredAt => dateTime()();
+  DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DataClassName('MonthlyAccountingClosureRow')
+class MonthlyAccountingClosures extends Table {
+  TextColumn get id => text()();
+  TextColumn get organizationId => text().references(Organizations, #id)();
+  DateTimeColumn get periodStart => dateTime()();
+  DateTimeColumn get periodEnd => dateTime()();
+  IntColumn get debitMinor => integer()();
+  IntColumn get creditMinor => integer()();
+  TextColumn get status => text().withDefault(const Constant('closed'))();
+  TextColumn get closedBy => text().references(Users, #id)();
+  DateTimeColumn get closedAt => dateTime().clientDefault(DateTime.now)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+        {organizationId, periodStart, periodEnd},
+      ];
+}

@@ -33,6 +33,7 @@ part 'app_database.g.dart';
     Products,
     ProductVariants,
     Barcodes,
+    ProductPriceChanges,
     InventoryLevels,
     StockMovements,
     StockAdjustments,
@@ -61,6 +62,9 @@ part 'app_database.g.dart';
     ExpenseCategories,
     Expenses,
     FinancialTransactions,
+    AccountingAccounts,
+    AccountingJournalEntries,
+    MonthlyAccountingClosures,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -72,7 +76,10 @@ class AppDatabase extends _$AppDatabase {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (migrator) async => migrator.createAll(),
+        onCreate: (migrator) async {
+          await migrator.createAll();
+          await _createSyncOutbox();
+        },
         onUpgrade: (migrator, from, to) async {
           AppLogger.info('Migrating database from v$from to v$to');
           if (from < 2) {
@@ -135,6 +142,23 @@ class AppDatabase extends _$AppDatabase {
             await migrator.createTable(financialTransactions);
             await applyPhase7PermissionBackfill();
           }
+          if (from < 10) await _createSyncOutbox();
+          if (from < 11) {
+            await customStatement(
+              'ALTER TABLE supplier_returns ADD COLUMN '
+              'reimbursement_minor INTEGER NOT NULL DEFAULT 0',
+            );
+            await customStatement(
+              'ALTER TABLE supplier_returns ADD COLUMN '
+              "settlement_type TEXT NOT NULL DEFAULT 'none'",
+            );
+          }
+          if (from < 12) {
+            await migrator.createTable(productPriceChanges);
+            await migrator.createTable(accountingAccounts);
+            await migrator.createTable(accountingJournalEntries);
+            await migrator.createTable(monthlyAccountingClosures);
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -179,7 +203,35 @@ class AppDatabase extends _$AppDatabase {
         ),
       );
     }
+
     await _backfillRolePermissions(DefaultRoles.backfillV9);
+  }
+
+  Future<void> _createSyncOutbox() async {
+    await customStatement('''
+CREATE TABLE IF NOT EXISTS sync_outbox (
+    id TEXT PRIMARY KEY,
+    organization_id TEXT NOT NULL REFERENCES organizations(id),
+    entity_type TEXT NOT NULL,
+    entity_id TEXT NOT NULL,
+    operation TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    base_version INTEGER NOT NULL DEFAULT 0,
+    local_version INTEGER NOT NULL DEFAULT 1,
+    device_id TEXT NOT NULL,
+    user_id TEXT REFERENCES users(id),
+    status TEXT NOT NULL DEFAULT 'pending',
+    attempt_count INTEGER NOT NULL DEFAULT 0,
+    last_error TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    sent_at TEXT,
+    server_version INTEGER
+)''');
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_sync_outbox_pending '
+      'ON sync_outbox(organization_id, status, created_at)',
+    );
   }
 
   Future<void> _backfillRolePermissions(

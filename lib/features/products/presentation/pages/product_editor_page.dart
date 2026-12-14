@@ -4,8 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
+import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../../printing/domain/entities/printing_entities.dart';
+import '../../../printing/presentation/providers/printing_actions.dart';
 import '../../domain/entities/catalog_entities.dart';
 import '../providers/product_providers.dart';
 
@@ -151,6 +154,7 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
       _notify('Select a unit of measure.');
       return;
     }
+
     setState(() => _saving = true);
     final draft = ProductDraft(
       id: widget.productId,
@@ -173,6 +177,44 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
         context.go('/products');
       },
     );
+  }
+
+  void _generateBarcode(_VariantForm variant) {
+    final seed = variant.sku.text.trim();
+    if (seed.isEmpty) {
+      _notify('Enter a SKU before generating a barcode.');
+      return;
+    }
+    variant.barcode.text =
+        ref.read(printingActionsProvider).generateBarcode(seed);
+  }
+
+  Future<void> _printLabel(_VariantForm variant) async {
+    if (!_formKey.currentState!.validate()) return;
+    final code = variant.barcode.text.trim().isEmpty
+        ? variant.sku.text.trim()
+        : variant.barcode.text.trim();
+    if (code.isEmpty) {
+      _notify('Enter a SKU or barcode before printing a label.');
+      return;
+    }
+    final price = int.tryParse(variant.price.text.replaceAll(',', '')) ?? 0;
+    try {
+      final printed = await ref.read(printingActionsProvider).printLabel(
+            LabelData(
+              productName: _name.text.trim(),
+              variantName: variant.name.text.trim(),
+              sku: variant.sku.text.trim(),
+              barcode: code,
+              sellingPriceMinor: price,
+            ),
+          );
+      if (!mounted) return;
+      _notify(printed ? 'Label sent to printer.' : 'Printing cancelled.');
+    } catch (error) {
+      if (!mounted) return;
+      _notify('Could not print label: $error');
+    }
   }
 
   Future<void> _archive() async {
@@ -310,6 +352,7 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
                           for (final extra in _variants.skip(1)) {
                             extra.dispose();
                           }
+
                           _variants = [_variants.first];
                         }
                       }),
@@ -325,6 +368,27 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
             ),
           ),
           const SizedBox(height: AppSpacing.lg),
+          if (_variants.any((variant) => variant.id != null))
+            ZxCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Price change history',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  for (final variant in _variants)
+                    if (variant.id != null)
+                      _PriceHistory(
+                        variantId: variant.id!,
+                        label: variant.sku.text.trim(),
+                      ),
+                ],
+              ),
+            ),
+          if (_variants.any((variant) => variant.id != null))
+            const SizedBox(height: AppSpacing.lg),
           ZxCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -353,6 +417,9 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
                     showCost: canSeeCost,
                     canRemove: _hasVariants && _variants.length > 1,
                     onGenerateSku: () => _fillSku(_variants[index]),
+                    onGenerateBarcode: () =>
+                        _generateBarcode(_variants[index]),
+                    onPrintLabel: () => _printLabel(_variants[index]),
                     onRemove: () => setState(() {
                       _variants[index].dispose();
                       _variants.removeAt(index);
@@ -367,6 +434,55 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
       ),
     );
   }
+}
+
+class _PriceHistory extends ConsumerWidget {
+  const _PriceHistory({required this.variantId, required this.label});
+
+  final String variantId;
+  final String label;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final history = ref.watch(priceHistoryProvider(variantId));
+    return history.when(
+      loading: () => const Padding(
+        padding: EdgeInsets.all(AppSpacing.sm),
+        child: ZxLoading(),
+      ),
+      error: (error, _) => Text('Could not load $label history: $error'),
+      data: (rows) => rows.isEmpty
+          ? Text('$label: no price changes.')
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                for (final row in rows)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpacing.sm),
+                    child: Text(
+                      '${_date(row.changedAt)} · ${row.changedByName}: '
+                      'cost ${Money(row.oldCostMinor).format()} → '
+                      '${Money(row.newCostMinor).format()}, '
+                      'selling '
+                      '${Money(row.oldSellingPriceMinor).format()} → '
+                      '${Money(row.newSellingPriceMinor).format()}',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  static String _date(DateTime value) =>
+      '${value.year}-${value.month.toString().padLeft(2, '0')}'
+      '-${value.day.toString().padLeft(2, '0')} '
+      '${value.hour.toString().padLeft(2, '0')}'
+      ':${value.minute.toString().padLeft(2, '0')}';
 }
 
 class _Switch extends StatelessWidget {
@@ -393,6 +509,8 @@ class _VariantFields extends StatelessWidget {
     required this.showCost,
     required this.canRemove,
     required this.onGenerateSku,
+    required this.onGenerateBarcode,
+    required this.onPrintLabel,
     required this.onRemove,
   });
 
@@ -401,6 +519,8 @@ class _VariantFields extends StatelessWidget {
   final bool showCost;
   final bool canRemove;
   final VoidCallback onGenerateSku;
+  final VoidCallback onGenerateBarcode;
+  final VoidCallback onPrintLabel;
   final VoidCallback onRemove;
 
   @override
@@ -439,8 +559,21 @@ class _VariantFields extends StatelessWidget {
             Expanded(
               child: TextFormField(
                 controller: form.barcode,
-                decoration: const InputDecoration(labelText: 'Barcode (optional)'),
+                decoration: InputDecoration(
+                  labelText: 'Barcode (optional)',
+                  suffixIcon: IconButton(
+                    tooltip: 'Generate barcode',
+                    icon: const Icon(Icons.auto_awesome),
+                    onPressed: onGenerateBarcode,
+                  ),
+                ),
               ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            IconButton(
+              tooltip: 'Print label',
+              onPressed: onPrintLabel,
+              icon: const Icon(Icons.print_outlined),
             ),
             if (canRemove) ...[
               const SizedBox(width: AppSpacing.sm),

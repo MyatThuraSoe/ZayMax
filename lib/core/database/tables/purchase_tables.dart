@@ -96,6 +96,10 @@ class SupplierReturns extends Table {
   TextColumn get returnNumber => text()();
   TextColumn get status => text().withDefault(const Constant('completed'))();
   IntColumn get totalMinor => integer()();
+  IntColumn get reimbursementMinor =>
+      integer().withDefault(const Constant(0))();
+  TextColumn get settlementType =>
+      text().withDefault(const Constant('none'))();
   TextColumn get reason => text()();
   TextColumn get note => text().nullable()();
   TextColumn get idempotencyKey => text().unique()();

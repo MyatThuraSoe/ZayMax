@@ -69,13 +69,13 @@ The pull request remains a draft until this gate passes.
 
 ## Next phases
 
-### Phase 8 — Printing and backup
+### Phase 8 — Printing and backup (implemented)
 
 - Receipt, barcode and product-label printing interfaces
 - Printer configuration and paper sizes
 - Database backup, restore and migration verification
 
-### Phase 9 — Cloud readiness
+### Phase 9 — Cloud readiness (implemented)
 
 - Sync outbox and metadata
 - Device operation identity

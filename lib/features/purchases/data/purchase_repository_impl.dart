@@ -34,24 +34,41 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       )
       ..orderBy([(row) => OrderingTerm.asc(row.name)]);
     final normalized = query.trim().toLowerCase();
-    return select.watch().map(
-          (rows) => rows
-              .where(
-                (row) =>
-                    normalized.isEmpty ||
-                    row.name.toLowerCase().contains(normalized) ||
-                    (row.phone ?? '').toLowerCase().contains(normalized),
-              )
-              .map(
-                (row) => SupplierSummary(
-                  id: row.id,
-                  name: row.name,
-                  contactName: row.contactName,
-                  phone: row.phone,
-                ),
-              )
-              .toList(),
+    return select.watch().asyncMap((rows) async {
+      final result = <SupplierSummary>[];
+      for (final row in rows) {
+        if (normalized.isNotEmpty &&
+            !row.name.toLowerCase().contains(normalized) &&
+            !(row.phone ?? '').toLowerCase().contains(normalized)) {
+          continue;
+        }
+        final purchases = await (_database.select(_database.purchases)
+              ..where(
+                (purchase) =>
+                    purchase.organizationId.equals(organizationId) &
+                    purchase.supplierId.equals(row.id),
+              ))
+            .get();
+        result.add(
+          SupplierSummary(
+            id: row.id,
+            name: row.name,
+            contactName: row.contactName,
+            phone: row.phone,
+            purchaseCount: purchases.length,
+            totalPurchasedMinor: purchases.fold(
+              0,
+              (sum, purchase) => sum + purchase.totalMinor,
+            ),
+            amountPaidMinor: purchases.fold(
+              0,
+              (sum, purchase) => sum + purchase.amountPaidMinor,
+            ),
+          ),
         );
+      }
+      return result;
+    });
   }
 
   @override
@@ -284,6 +301,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       if (purchase == null) {
         throw const _PurchaseRuleException('Purchase was not found.');
       }
+
       await _branchAccess.require(
         userId: userId,
         organizationId: organizationId,
@@ -393,6 +411,178 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
   }
 
   @override
+  Future<Result<void>> receivePurchaseItems({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required PurchaseReceiveDraft draft,
+  }) async {
+    if (draft.lines.isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Select at least one quantity to receive.'),
+      );
+    }
+    if (draft.lines.map((line) => line.variantId).toSet().length !=
+        draft.lines.length) {
+      return const FailureResult(
+        ValidationFailure('A product can appear only once.'),
+      );
+    }
+    for (final line in draft.lines) {
+      if (line.quantity <= 0) {
+        return const FailureResult(
+          ValidationFailure('Received quantities must be greater than zero.'),
+        );
+      }
+    }
+    try {
+      final purchase = await (_database.select(_database.purchases)
+            ..where(
+              (row) =>
+                  row.id.equals(draft.purchaseId) &
+                  row.organizationId.equals(organizationId),
+            ))
+          .getSingleOrNull();
+      if (purchase == null) {
+        throw const _PurchaseRuleException('Purchase was not found.');
+      }
+      await _branchAccess.require(
+        userId: userId,
+        organizationId: organizationId,
+        branchId: purchase.branchId,
+        action: 'receive stock for this branch',
+      );
+      final items = await (_database.select(_database.purchaseItems)
+            ..where((row) => row.purchaseId.equals(purchase.id)))
+          .get();
+      final now = DateTime.now();
+      await _database.transaction(() async {
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: purchase.branchId,
+          action: 'receive stock for this branch',
+        );
+        var allReceived = true;
+        for (final line in draft.lines) {
+          final matches = items.where(
+            (candidate) => candidate.productVariantId == line.variantId,
+          );
+          if (matches.isEmpty) {
+            throw const _PurchaseRuleException(
+              'A selected purchase item was not found.',
+            );
+          }
+          final item = matches.single;
+          final remaining =
+              item.quantityOrdered - item.quantityReceived;
+          if (line.quantity > remaining) {
+            throw _PurchaseRuleException(
+              'Cannot receive more than $remaining units of ${item.sku}.',
+            );
+          }
+          final level = await (_database.select(_database.inventoryLevels)
+                ..where(
+                  (row) =>
+                      row.branchId.equals(purchase.branchId) &
+                      row.productVariantId.equals(line.variantId),
+                ))
+              .getSingleOrNull();
+          final current = level?.quantityOnHand ?? 0;
+          final next = StockRules.quantityAfter(
+            currentQuantity: current,
+            quantityDelta: line.quantity,
+          );
+          if (level == null) {
+            await _database.into(_database.inventoryLevels).insert(
+                  InventoryLevelsCompanion.insert(
+                    id: _uuid.v4(),
+                    organizationId: organizationId,
+                    branchId: purchase.branchId,
+                    productVariantId: line.variantId,
+                    quantityOnHand: Value(next),
+                  ),
+                );
+          } else {
+            await (_database.update(_database.inventoryLevels)
+                  ..where((row) => row.id.equals(level.id)))
+                .write(
+              InventoryLevelsCompanion(
+                quantityOnHand: Value(next),
+                updatedAt: Value(now),
+                version: Value(level.version + 1),
+              ),
+            );
+          }
+          await (_database.update(_database.purchaseItems)
+                ..where((row) => row.id.equals(item.id)))
+              .write(
+            PurchaseItemsCompanion(
+              quantityReceived:
+                  Value(item.quantityReceived + line.quantity),
+            ),
+          );
+          await _database.into(_database.stockMovements).insert(
+                StockMovementsCompanion.insert(
+                  id: _uuid.v4(),
+                  organizationId: organizationId,
+                  branchId: purchase.branchId,
+                  productVariantId: line.variantId,
+                  movementType: StockMovementType.purchaseReceived.code,
+                  quantityDelta: line.quantity,
+                  quantityAfter: next,
+                  referenceType: const Value('purchase'),
+                  referenceId: Value(purchase.id),
+                  createdBy: Value(userId),
+                  deviceId: Value(deviceId),
+                  idempotencyKey: Value(
+                    'purchase:${purchase.id}:receive:${draft.idempotencyKey}:${line.variantId}',
+                  ),
+                  createdAt: Value(now),
+                ),
+              );
+        }
+        for (final item in items) {
+          final receivedLine = draft.lines.where(
+            (line) => line.variantId == item.productVariantId,
+          );
+          final received = receivedLine.isEmpty
+              ? item.quantityReceived
+              : item.quantityReceived + receivedLine.single.quantity;
+          if (received < item.quantityOrdered) allReceived = false;
+        }
+        if (allReceived) {
+          await (_database.update(_database.purchases)
+                ..where((row) => row.id.equals(purchase.id)))
+              .write(
+            PurchasesCompanion(
+              status: const Value('received'),
+              receivedBy: Value(userId),
+              receivedAt: Value(now),
+              updatedAt: Value(now),
+              version: Value(purchase.version + 1),
+            ),
+          );
+        }
+      });
+      return const Success(null);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
+    } on _PurchaseRuleException catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } catch (error, stack) {
+      AppLogger.error(
+        'Partial purchase receiving failed',
+        error: error,
+        stackTrace: stack,
+      );
+      return const FailureResult(
+        DatabaseFailure('Could not receive selected items.'),
+      );
+    }
+  }
+
+  @override
   Future<Result<String>> addPayment({
     required String organizationId,
     required String userId,
@@ -432,6 +622,21 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 reference: Value(_nullableTrim(draft.reference)),
                 createdBy: userId,
                 paidAt: Value(now),
+              ),
+            );
+        await _database.into(_database.financialTransactions).insert(
+              FinancialTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                organizationId: organizationId,
+                branchId: Value(purchase.branchId),
+                transactionType: 'purchase_payment',
+                referenceType: const Value('purchase'),
+                referenceId: Value(purchase.id),
+                amountMinor: -draft.amountMinor,
+                paymentMethod: Value(draft.paymentMethod),
+                idempotencyKey: 'purchase_payment:$id',
+                createdBy: Value(userId),
+                occurredAt: now,
               ),
             );
         await (_database.update(_database.purchases)
@@ -479,6 +684,23 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         );
       }
     }
+    if (draft.reimbursementMinor < 0) {
+      return const FailureResult(
+        ValidationFailure('Reimbursement amount cannot be negative.'),
+      );
+    }
+    if (draft.settlementType == SupplierReturnSettlement.none &&
+        draft.reimbursementMinor > 0) {
+      return const FailureResult(
+        ValidationFailure('Select a reimbursement or credit settlement.'),
+      );
+    }
+    if (draft.settlementType != SupplierReturnSettlement.none &&
+        draft.reimbursementMinor <= 0) {
+      return const FailureResult(
+        ValidationFailure('Enter a reimbursement or credit amount.'),
+      );
+    }
     try {
       // Checked before the idempotency lookup so a retry cannot be used to
       // reach a return in a branch the caller is not assigned to.
@@ -503,6 +725,13 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
               quantity: line.quantity,
             ),
       );
+      if (draft.reimbursementMinor > total) {
+        return const FailureResult(
+          ValidationFailure(
+            'Reimbursement amount cannot exceed the return value.',
+          ),
+        );
+      }
       final id = _uuid.v4();
       final now = DateTime.now();
       await _database.transaction(() async {
@@ -521,6 +750,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 purchaseId: Value(draft.purchaseId),
                 returnNumber: _documentNumber('SR', now, id),
                 totalMinor: total,
+                reimbursementMinor: Value(draft.reimbursementMinor),
+                settlementType: Value(draft.settlementType.code),
                 reason: draft.reason.trim(),
                 note: Value(_nullableTrim(draft.note)),
                 idempotencyKey: draft.idempotencyKey,
@@ -530,6 +761,35 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                 createdAt: Value(now),
               ),
             );
+        if (draft.reimbursementMinor > 0) {
+          final isCredit =
+              draft.settlementType == SupplierReturnSettlement.credit;
+          await _database.into(_database.financialTransactions).insert(
+                FinancialTransactionsCompanion.insert(
+                  id: _uuid.v4(),
+                  organizationId: organizationId,
+                  branchId: Value(draft.branchId),
+                  transactionType: isCredit
+                      ? 'supplier_return_credit'
+                      : 'supplier_return_reimbursement',
+                  referenceType: const Value('supplier_return'),
+                  referenceId: Value(id),
+                  amountMinor: draft.reimbursementMinor,
+                  paymentMethod: Value(
+                    isCredit ? 'supplier_credit' : 'cash',
+                  ),
+                  note: Value(
+                    isCredit
+                        ? 'Supplier credit for returned stock'
+                        : 'Supplier reimbursement for returned stock',
+                  ),
+                  idempotencyKey:
+                      'supplier_return:$id:${isCredit ? 'credit' : 'reimbursement'}',
+                  createdBy: Value(userId),
+                  occurredAt: now,
+                ),
+              );
+        }
         for (var index = 0; index < draft.lines.length; index++) {
           final line = draft.lines[index];
           final variant = await (_database.select(_database.productVariants)

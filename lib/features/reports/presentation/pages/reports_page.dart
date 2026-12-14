@@ -5,6 +5,7 @@ import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../domain/entities/report_entities.dart';
 import '../providers/report_providers.dart';
 
 class ReportsPage extends ConsumerWidget {
@@ -21,16 +22,33 @@ class ReportsPage extends ConsumerWidget {
     final valuation = ref.watch(inventoryValuationProvider);
     final branches = ref.watch(branchPerformanceProvider);
     final period = ref.watch(reportPeriodProvider);
+    final filter = ref.watch(reportFilterProvider);
 
     return ListView(
       children: [
         PageHeader(
           title: 'Reports & accounting',
           subtitle: 'Revenue, profit, cash flow and inventory value from real transactions.',
-          action: OutlinedButton.icon(
-            onPressed: () => _pickRange(context, ref, period),
-            icon: const Icon(Icons.date_range),
-            label: Text('${_date(period.from)} to ${_date(period.to.subtract(const Duration(days: 1)))}'),
+          action: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              OutlinedButton.icon(
+                onPressed: filter == null
+                    ? null
+                    : () => _exportCsv(context, ref, filter),
+                icon: const Icon(Icons.download),
+                label: const Text('Export CSV'),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              OutlinedButton.icon(
+                onPressed: () => _pickRange(context, ref, period),
+                icon: const Icon(Icons.date_range),
+                label: Text(
+                  '${_date(period.from)} to '
+                  '${_date(period.to.subtract(const Duration(days: 1)))}',
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -214,6 +232,26 @@ class ReportsPage extends ConsumerWidget {
             DateTime(range.start.year, range.start.month, range.start.day),
             DateTime(range.end.year, range.end.month, range.end.day + 1),
           );
+    }
+  }
+
+  Future<void> _exportCsv(
+    BuildContext context,
+    WidgetRef ref,
+    ReportFilter filter,
+  ) async {
+    try {
+      final filePath =
+          await ref.read(reportCsvExporterProvider).export(filter);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Report exported to $filePath')),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not export report: $error')),
+      );
     }
   }
 

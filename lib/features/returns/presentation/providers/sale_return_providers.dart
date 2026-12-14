@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../../core/constants/app_constants.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../data/sale_return_repository_impl.dart';
@@ -71,10 +71,7 @@ class SaleReturnActions {
       return FailureResult(branchFailure);
     }
 
-    final deviceId = await _ref
-            .read(appDatabaseProvider)
-            .getSetting(AppConstants.deviceId) ??
-        'local-device';
+    final deviceId = await _ref.read(deviceIdentityProvider).getOrCreate();
     return repository.completeCashReturn(
       organizationId: organizationId,
       userId: userId,

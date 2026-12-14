@@ -23,6 +23,11 @@ dependencies:
   shared_preferences: ^2.5.2
   logger: ^2.5.0
   dio: ^5.8.0+1
+  barcode: ^2.2.9
+  pdf: ^3.13.1
+  printing: ^5.15.1
+  file_selector: ^1.1.0
+  sqlite3: ^2.7.6
   freezed_annotation: ^2.4.4
   json_annotation: ^4.9.0
 

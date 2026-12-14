@@ -19,6 +19,10 @@ class SupplierReturnPage extends ConsumerStatefulWidget {
 
 class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
   final _reasonController = TextEditingController();
+  final _reimbursementController =
+      TextEditingController(text: '0');
+  SupplierReturnSettlement _settlement =
+      SupplierReturnSettlement.none;
 
   /// variantId -> quantity to return.
   final Map<String, int> _quantities = {};
@@ -30,6 +34,7 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
   @override
   void dispose() {
     _reasonController.dispose();
+    _reimbursementController.dispose();
     super.dispose();
   }
 
@@ -125,6 +130,45 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
                           ),
                           maxLines: 2,
                         ),
+                        const SizedBox(height: AppSpacing.md),
+                        DropdownButtonFormField<SupplierReturnSettlement>(
+                          value: _settlement,
+                          decoration: const InputDecoration(
+                            labelText: 'Supplier settlement',
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                              value: SupplierReturnSettlement.none,
+                              child: Text('No reimbursement or credit'),
+                            ),
+                            DropdownMenuItem(
+                              value: SupplierReturnSettlement.reimbursement,
+                              child: Text('Cash reimbursement'),
+                            ),
+                            DropdownMenuItem(
+                              value: SupplierReturnSettlement.credit,
+                              child: Text('Supplier credit'),
+                            ),
+                          ],
+                          onChanged: (value) {
+                            if (value != null) {
+                              setState(() => _settlement = value);
+                            }
+                          },
+                        ),
+                        if (_settlement != SupplierReturnSettlement.none) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          TextFormField(
+                            controller: _reimbursementController,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: _settlement ==
+                                      SupplierReturnSettlement.credit
+                                  ? 'Credit amount (Ks)'
+                                  : 'Reimbursement amount (Ks)',
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -185,6 +229,17 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
       );
       return;
     }
+    final reimbursementMinor =
+        int.tryParse(_reimbursementController.text.trim()) ?? -1;
+    if (_settlement != SupplierReturnSettlement.none &&
+        reimbursementMinor <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a positive reimbursement or credit amount.'),
+        ),
+      );
+      return;
+    }
 
     setState(() => _saving = true);
     final result = await ref.read(purchaseActionsProvider).supplierReturn(
@@ -195,6 +250,11 @@ class _SupplierReturnPageState extends ConsumerState<SupplierReturnPage> {
             lines: lines,
             reason: reason,
             idempotencyKey: _idempotencyKey,
+            reimbursementMinor:
+                _settlement == SupplierReturnSettlement.none
+                    ? 0
+                    : reimbursementMinor,
+            settlementType: _settlement,
           ),
         );
     if (!mounted) return;

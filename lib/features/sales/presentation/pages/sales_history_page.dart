@@ -7,6 +7,7 @@ import '../../../../core/permissions/permissions.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../../printing/presentation/providers/printing_actions.dart';
 import '../../domain/entities/sales_entities.dart';
 import '../providers/sales_providers.dart';
 
@@ -127,12 +128,13 @@ class SaleReceiptPage extends ConsumerWidget {
     final session = ref.watch(sessionControllerProvider);
     final receipt = ref.watch(saleReceiptProvider(saleId));
     final canRefund = session.can(ZxPermission.refundTransactions.code);
+    final receiptData = receipt.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
           title: 'Receipt',
-          subtitle: 'Stored sale record. Printing arrives in Phase 8.',
+          subtitle: 'Stored sale record.',
           action: Wrap(
             spacing: AppSpacing.sm,
             children: [
@@ -141,6 +143,13 @@ class SaleReceiptPage extends ConsumerWidget {
                 icon: const Icon(Icons.arrow_back),
                 label: const Text('All sales'),
               ),
+              if (receiptData != null)
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      _printReceipt(context, ref, receiptData),
+                  icon: const Icon(Icons.print_outlined),
+                  label: const Text('Print receipt'),
+                ),
               if (canRefund)
                 FilledButton.icon(
                   onPressed: () => context.go('/sales/$saleId/return'),
@@ -180,6 +189,30 @@ class SaleReceiptPage extends ConsumerWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _printReceipt(
+    BuildContext context,
+    WidgetRef ref,
+    SaleReceipt receipt,
+  ) async {
+    try {
+      final printed =
+          await ref.read(printingActionsProvider).printReceipt(receipt);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            printed ? 'Receipt sent to printer.' : 'Printing cancelled.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not print receipt: $error')),
+      );
+    }
   }
 }
 

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
+import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../providers/purchase_providers.dart';
@@ -87,6 +88,15 @@ class SuppliersPage extends ConsumerWidget {
                                           .textTheme
                                           .bodySmall,
                                     ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  Text(
+                                    '${supplier.purchaseCount} purchases · '
+                                    'total ${Money(supplier.totalPurchasedMinor).format()} · '
+                                    'balance ${Money(supplier.balanceMinor).format()}',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall,
+                                  ),
                                 ],
                               ),
                             ),

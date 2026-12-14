@@ -196,10 +196,11 @@ class ProductRepositoryImpl implements ProductRepository {
   }
 
   @override
-  Future<Result<String>> saveProduct(
-    String organizationId,
-    ProductDraft draft,
-  ) async {
+  Future<Result<String>> saveProduct({
+    required String organizationId,
+    required String userId,
+    required ProductDraft draft,
+  }) async {
     final name = draft.name.trim();
     if (name.isEmpty) {
       return const FailureResult(ValidationFailure('Product name is required.'));
@@ -277,6 +278,40 @@ class ProductRepositoryImpl implements ProductRepository {
         for (final variant in draft.variants) {
           final variantId = variant.id ?? _uuid.v4();
           keptIds.add(variantId);
+          final existingVariant = variant.id == null
+              ? null
+              : await (_database.select(_database.productVariants)
+                    ..where(
+                      (t) =>
+                          t.id.equals(variant.id!) &
+                          t.organizationId.equals(organizationId),
+                    ))
+                  .getSingleOrNull();
+          if (existingVariant != null &&
+              (existingVariant.costPriceMinor != variant.costPriceMinor ||
+                  existingVariant.sellingPriceMinor !=
+                      variant.sellingPriceMinor ||
+                  existingVariant.wholesalePriceMinor !=
+                      variant.wholesalePriceMinor)) {
+            await _database.into(_database.productPriceChanges).insert(
+                  ProductPriceChangesCompanion.insert(
+                    id: _uuid.v4(),
+                    organizationId: organizationId,
+                    productVariantId: variantId,
+                    oldCostMinor: existingVariant.costPriceMinor,
+                    newCostMinor: variant.costPriceMinor,
+                    oldSellingPriceMinor:
+                        existingVariant.sellingPriceMinor,
+                    newSellingPriceMinor: variant.sellingPriceMinor,
+                    oldWholesalePriceMinor:
+                        Value(existingVariant.wholesalePriceMinor),
+                    newWholesalePriceMinor:
+                        Value(variant.wholesalePriceMinor),
+                    reason: 'Price updated',
+                    changedBy: userId,
+                  ),
+                );
+          }
           final companion = ProductVariantsCompanion.insert(
             id: variantId,
             organizationId: organizationId,
@@ -309,6 +344,59 @@ class ProductRepositoryImpl implements ProductRepository {
       AppLogger.error('Saving product failed', error: error, stackTrace: stack);
       return const FailureResult(DatabaseFailure('Could not save the product.'));
     }
+  }
+
+  @override
+  Stream<List<PriceChangeSummary>> watchPriceChanges({
+    required String organizationId,
+    required String variantId,
+  }) {
+    final query = _database.select(_database.productPriceChanges).join([
+      innerJoin(
+        _database.productVariants,
+        _database.productVariants.id
+            .equalsExp(_database.productPriceChanges.productVariantId),
+      ),
+      innerJoin(
+        _database.users,
+        _database.users.id.equalsExp(_database.productPriceChanges.changedBy),
+      ),
+    ])
+      ..where(
+        _database.productPriceChanges.organizationId.equals(organizationId) &
+            _database.productPriceChanges.productVariantId.equals(variantId),
+      )
+      ..orderBy([
+        OrderingTerm.desc(_database.productPriceChanges.changedAt),
+      ]);
+    return query.watch().map(
+          (rows) => [
+            for (final row in rows)
+              PriceChangeSummary(
+                id: row.readTable(_database.productPriceChanges).id,
+                variantId: variantId,
+                variantName:
+                    row.readTable(_database.productVariants).name ?? '',
+                sku: row.readTable(_database.productVariants).sku,
+                oldCostMinor:
+                    row.readTable(_database.productPriceChanges).oldCostMinor,
+                newCostMinor:
+                    row.readTable(_database.productPriceChanges).newCostMinor,
+                oldSellingPriceMinor: row
+                    .readTable(_database.productPriceChanges)
+                    .oldSellingPriceMinor,
+                newSellingPriceMinor: row
+                    .readTable(_database.productPriceChanges)
+                    .newSellingPriceMinor,
+                reason:
+                    row.readTable(_database.productPriceChanges).reason,
+                changedByName:
+                    row.readTable(_database.users).displayName,
+                changedAt:
+                    row.readTable(_database.productPriceChanges).changedAt,
+              ),
+          ],
+        );
   }
 
   Future<String?> _findSkuConflict(

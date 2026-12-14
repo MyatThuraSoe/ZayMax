@@ -2,10 +2,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
-import '../../../../core/constants/app_constants.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../data/sales_repository_impl.dart';
@@ -265,9 +265,7 @@ class SalesActions {
         PermissionFailure('You are not allowed to apply discounts.'),
       );
     }
-    final database = _ref.read(appDatabaseProvider);
-    final deviceId =
-        await database.getSetting(AppConstants.deviceId) ?? 'local-device';
+    final deviceId = await _ref.read(deviceIdentityProvider).getOrCreate();
     final result = await _ref.read(salesRepositoryProvider).completeCashSale(
           organizationId: organizationId,
           userId: userId,

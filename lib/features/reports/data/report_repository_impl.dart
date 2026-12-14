@@ -16,7 +16,8 @@ class ReportRepositoryImpl implements ReportRepository {
       ..addColumns([salesTotalExpr, salesCountExpr])
       ..where(
         _db.sales.organizationId.equals(filter.organizationId) &
-            _db.sales.status.equals('completed') &
+            _db.sales.status
+                .isIn(['completed', 'partially_returned', 'returned']) &
             _db.sales.completedAt.isBiggerOrEqualValue(filter.from) &
             _db.sales.completedAt.isSmallerThanValue(filter.to),
       );
@@ -65,7 +66,8 @@ class ReportRepositoryImpl implements ReportRepository {
     ])
       ..where(
         _db.sales.organizationId.equals(filter.organizationId) &
-            _db.sales.status.equals('completed') &
+            _db.sales.status
+                .isIn(['completed', 'partially_returned', 'returned']) &
             _db.sales.completedAt.isBiggerOrEqualValue(filter.from) &
             _db.sales.completedAt.isSmallerThanValue(filter.to),
       );
@@ -139,7 +141,7 @@ class ReportRepositoryImpl implements ReportRepository {
           ..where(
             (s) =>
                 s.organizationId.equals(filter.organizationId) &
-                s.status.equals('completed') &
+                s.status.isIn(['completed', 'partially_returned', 'returned']) &
                 s.completedAt.isBiggerOrEqualValue(filter.from) &
                 s.completedAt.isSmallerThanValue(filter.to),
           )
@@ -181,7 +183,8 @@ class ReportRepositoryImpl implements ReportRepository {
     ])
           ..where(
             _db.sales.organizationId.equals(filter.organizationId) &
-                _db.sales.status.equals('completed') &
+                _db.sales.status
+                    .isIn(['completed', 'partially_returned', 'returned']) &
                 _db.sales.completedAt.isBiggerOrEqualValue(filter.from) &
                 _db.sales.completedAt.isSmallerThanValue(filter.to),
           )
@@ -261,6 +264,7 @@ class ReportRepositoryImpl implements ReportRepository {
     var outflow = 0;
     for (final row in rows) {
       if (filter.branchId != null && row.branchId != filter.branchId) continue;
+      if (row.transactionType == 'supplier_return_credit') continue;
       if (row.amountMinor >= 0) {
         inflow += row.amountMinor;
       } else {
@@ -360,6 +364,185 @@ class ReportRepositoryImpl implements ReportRepository {
     result.sort((a, b) => b.revenueMinor.compareTo(a.revenueMinor));
     return result;
   }
+
+  @override
+  Future<String> exportCsv(ReportFilter filter) async {
+    final revenue = await revenueSummary(filter);
+    final profit = await profitSummary(filter);
+    final sales = await dailySalesTrend(filter);
+    final products = await topProducts(filter);
+    final expenses = await expensesByCategory(filter);
+    final cashFlowSummary = await cashFlow(filter);
+    final branches = await branchPerformance(
+      ReportFilter(
+        organizationId: filter.organizationId,
+        from: filter.from,
+        to: filter.to,
+      ),
+    );
+    final valuation = filter.branchId == null
+        ? const <InventoryValuationItem>[]
+        : await inventoryValuation(
+            organizationId: filter.organizationId,
+            branchId: filter.branchId!,
+          );
+
+    final rows = <List<Object?>>[
+      ['section', 'name', 'from', 'to', 'amount_minor', 'quantity', 'transactions'],
+      [
+        'revenue',
+        'gross',
+        filter.from.toIso8601String(),
+        filter.to.toIso8601String(),
+        revenue.grossRevenueMinor,
+        null,
+        revenue.transactionCount,
+      ],
+      [
+        'revenue',
+        'returned',
+        filter.from.toIso8601String(),
+        filter.to.toIso8601String(),
+        revenue.returnedMinor,
+        null,
+        revenue.returnCount,
+      ],
+      [
+        'revenue',
+        'net',
+        filter.from.toIso8601String(),
+        filter.to.toIso8601String(),
+        revenue.netRevenueMinor,
+        null,
+        revenue.transactionCount,
+      ],
+      [
+        'profit',
+        'cogs',
+        filter.from.toIso8601String(),
+        filter.to.toIso8601String(),
+        profit.cogsMinor,
+        null,
+        null,
+      ],
+      [
+        'profit',
+        'gross',
+        filter.from.toIso8601String(),
+        filter.to.toIso8601String(),
+        profit.grossProfitMinor,
+        null,
+        null,
+      ],
+      [
+        'profit',
+        'expenses',
+        filter.from.toIso8601String(),
+        filter.to.toIso8601String(),
+        profit.expensesMinor,
+        null,
+        null,
+      ],
+      [
+        'profit',
+        'net',
+        filter.from.toIso8601String(),
+        filter.to.toIso8601String(),
+        profit.netProfitMinor,
+        null,
+        null,
+      ],
+      [
+        'cash_flow',
+        'inflow',
+        filter.from.toIso8601String(),
+        filter.to.toIso8601String(),
+        cashFlowSummary.inflowMinor,
+        null,
+        null,
+      ],
+      [
+        'cash_flow',
+        'outflow',
+        filter.from.toIso8601String(),
+        filter.to.toIso8601String(),
+        cashFlowSummary.outflowMinor,
+        null,
+        null,
+      ],
+      [
+        'cash_flow',
+        'net',
+        filter.from.toIso8601String(),
+        filter.to.toIso8601String(),
+        cashFlowSummary.netMinor,
+        null,
+        null,
+      ],
+      for (final point in sales)
+        [
+          'daily_sales',
+          point.date.toIso8601String(),
+          filter.from.toIso8601String(),
+          filter.to.toIso8601String(),
+          point.revenueMinor,
+          null,
+          point.transactionCount,
+        ],
+      for (final product in products)
+        [
+          'top_product',
+          product.displayName,
+          filter.from.toIso8601String(),
+          filter.to.toIso8601String(),
+          product.revenueMinor,
+          product.quantitySold,
+          null,
+        ],
+      for (final expense in expenses)
+        [
+          'expense_category',
+          expense.categoryName,
+          filter.from.toIso8601String(),
+          filter.to.toIso8601String(),
+          expense.totalMinor,
+          null,
+          null,
+        ],
+      for (final item in valuation)
+        [
+          'inventory_valuation',
+          item.displayName,
+          filter.from.toIso8601String(),
+          filter.to.toIso8601String(),
+          item.totalValueMinor,
+          item.quantityOnHand,
+          null,
+        ],
+      for (final branch in branches)
+        [
+          'branch_performance',
+          branch.branchName,
+          filter.from.toIso8601String(),
+          filter.to.toIso8601String(),
+          branch.revenueMinor,
+          null,
+          branch.transactionCount,
+        ],
+    ];
+    return rows.map(_csvRow).join('\r\n');
+  }
+}
+
+String _csvRow(List<Object?> values) =>
+    values.map((value) => _escapeCsv(value)).join(',');
+
+String _escapeCsv(Object? value) {
+  final text = value?.toString() ?? '';
+  if (!text.contains(',') && !text.contains('"') && !text.contains('\n')) {
+    return text;
+  }
+  return '"${text.replaceAll('"', '""')}"';
 }
 
 class _DailyAcc {

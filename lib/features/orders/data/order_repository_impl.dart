@@ -494,6 +494,7 @@ class OrderRepositoryImpl implements OrderRepository {
           throw const _OrderRuleException('Payment exceeds the order balance.');
         }
         final now = DateTime.now();
+        final paymentId = _uuid.v4();
         await (_database.update(_database.orders)
               ..where((row) => row.id.equals(orderId)))
             .write(
@@ -516,6 +517,21 @@ class OrderRepositoryImpl implements OrderRepository {
             now: now,
           );
         }
+        await _database.into(_database.financialTransactions).insert(
+              FinancialTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                organizationId: organizationId,
+                branchId: Value(order.branchId),
+                transactionType: 'order_payment',
+                referenceType: const Value('order'),
+                referenceId: Value(orderId),
+                amountMinor: amountMinor,
+                paymentMethod: const Value('cash'),
+                idempotencyKey: 'order:$orderId:payment:$paymentId',
+                createdBy: Value(userId),
+                occurredAt: now,
+              ),
+            );
       });
       return const Success(null);
     } on BranchAccessException catch (error) {

@@ -87,11 +87,23 @@ class AppShell extends ConsumerWidget {
           'Reports',
           Icons.bar_chart_outlined,
         ),
+      if (session.can(ZxPermission.viewAccounting.code))
+        const _NavDestination(
+          '/accounting',
+          'Accounting',
+          Icons.account_balance_outlined,
+        ),
       if (session.can(ZxPermission.manageBranches.code))
         const _NavDestination(
           '/settings/branches',
           'Branches',
           Icons.store_mall_directory_outlined,
+        ),
+      if (session.can(ZxPermission.manageBranches.code))
+        const _NavDestination(
+          '/settings/maintenance',
+          'Maintenance',
+          Icons.settings_outlined,
         ),
     ];
     final selected = items.indexWhere(
