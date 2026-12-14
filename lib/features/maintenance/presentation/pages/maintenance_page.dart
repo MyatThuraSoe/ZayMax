@@ -217,9 +217,25 @@ class _PrinterConfigurationFormState
   late final TextEditingController _labelHeight;
   late final TextEditingController _receiptWidth;
   late final TextEditingController _receiptHeader;
+  late final TextEditingController _receiptMainMessage;
   late final TextEditingController _receiptFooter;
+  late final TextEditingController _receiptAddress;
+  late final TextEditingController _receiptPhone;
+  late final TextEditingController _logoPath;
+  late final TextEditingController _logoSize;
+  String _timeFormat = '12';
+  String _fontSize = 'normal';
+  String _dividerStyle = 'dashed';
+  String _headerAlign = 'center';
+  bool _boldShopName = true;
+  bool _showShopName = true;
+  bool _showLogo = true;
+  bool _showAddress = true;
+  bool _showPhone = true;
   bool _showCustomer = true;
   bool _showCashier = true;
+  bool _showDiscount = true;
+  bool _showQr = false;
 
   @override
   void initState() {
@@ -229,13 +245,36 @@ class _PrinterConfigurationFormState
     _labelHeight =
         TextEditingController(text: widget.config.labelHeightMm.toString());
     _receiptWidth =
-        TextEditingController(text: widget.config.receiptWidthMm.toString());
+        TextEditingController(
+      text: widget.config.receiptWidthMm.round().toString(),
+    );
     _receiptHeader =
         TextEditingController(text: widget.config.receiptHeader ?? '');
+    _receiptMainMessage =
+        TextEditingController(text: widget.config.receiptMainMessage ?? '');
     _receiptFooter =
         TextEditingController(text: widget.config.receiptFooter ?? '');
+    _receiptAddress =
+        TextEditingController(text: widget.config.receiptAddress ?? '');
+    _receiptPhone =
+        TextEditingController(text: widget.config.receiptPhone ?? '');
+    _logoPath =
+        TextEditingController(text: widget.config.logoPath ?? '');
+    _logoSize =
+        TextEditingController(text: widget.config.logoSize.toString());
+    _timeFormat = widget.config.timeFormat;
+    _fontSize = widget.config.fontSize;
+    _dividerStyle = widget.config.dividerStyle;
+    _headerAlign = widget.config.headerAlign;
+    _boldShopName = widget.config.boldShopName;
+    _showShopName = widget.config.showShopName;
+    _showLogo = widget.config.showLogo;
+    _showAddress = widget.config.showAddress;
+    _showPhone = widget.config.showPhone;
     _showCustomer = widget.config.showCustomer;
     _showCashier = widget.config.showCashier;
+    _showDiscount = widget.config.showDiscount;
+    _showQr = widget.config.showQr;
   }
 
   @override
@@ -244,7 +283,12 @@ class _PrinterConfigurationFormState
     _labelHeight.dispose();
     _receiptWidth.dispose();
     _receiptHeader.dispose();
+    _receiptMainMessage.dispose();
     _receiptFooter.dispose();
+    _receiptAddress.dispose();
+    _receiptPhone.dispose();
+    _logoPath.dispose();
+    _logoSize.dispose();
     super.dispose();
   }
 
@@ -272,7 +316,12 @@ class _PrinterConfigurationFormState
             FilledButton.icon(
               onPressed: _save,
               icon: const Icon(Icons.save_outlined),
-              label: const Text('Save paper sizes'),
+              label: const Text('Save receipt settings'),
+            ),
+            OutlinedButton.icon(
+              onPressed: _reset,
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('Reset defaults'),
             ),
           ],
         ),
@@ -298,11 +347,20 @@ class _PrinterConfigurationFormState
             ),
             const SizedBox(width: AppSpacing.md),
             Expanded(
-              child: TextField(
-                controller: _receiptWidth,
-                keyboardType: TextInputType.number,
+              child: DropdownButtonFormField<String>(
+                value: _receiptWidth.text,
                 decoration:
-                    const InputDecoration(labelText: 'Receipt width (mm)'),
+                    const InputDecoration(labelText: 'Receipt paper width'),
+                items: const [
+                  DropdownMenuItem(value: '58', child: Text('58 mm')),
+                  DropdownMenuItem(value: '80', child: Text('80 mm')),
+                  DropdownMenuItem(value: '100', child: Text('100 mm')),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _receiptWidth.text = value);
+                  }
+                },
               ),
             ),
           ],
@@ -310,16 +368,135 @@ class _PrinterConfigurationFormState
         const SizedBox(height: AppSpacing.md),
         TextField(
           controller: _receiptHeader,
+          onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
             labelText: 'Receipt header (optional)',
           ),
         ),
         const SizedBox(height: AppSpacing.md),
         TextField(
+          controller: _receiptMainMessage,
+          onChanged: (_) => setState(() {}),
+          minLines: 2,
+          maxLines: 3,
+          decoration: const InputDecoration(
+            labelText: 'Main receipt message',
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
           controller: _receiptFooter,
+          onChanged: (_) => setState(() {}),
           decoration: const InputDecoration(
             labelText: 'Receipt footer (optional)',
           ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _receiptAddress,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'Shop address',
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _receiptPhone,
+          onChanged: (_) => setState(() {}),
+          decoration: const InputDecoration(
+            labelText: 'Shop phone',
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _logoPath,
+                readOnly: true,
+                decoration: const InputDecoration(
+                  labelText: 'Logo file',
+                ),
+              ),
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            OutlinedButton.icon(
+              onPressed: _chooseLogo,
+              icon: const Icon(Icons.image_outlined),
+              label: const Text('Choose'),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        TextField(
+          controller: _logoSize,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Logo height (points)',
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Wrap(
+          spacing: AppSpacing.md,
+          runSpacing: AppSpacing.md,
+          children: [
+            SizedBox(
+              width: 180,
+              child: DropdownButtonFormField<String>(
+                value: _timeFormat,
+                decoration: const InputDecoration(labelText: 'Time format'),
+                items: const [
+                  DropdownMenuItem(value: '12', child: Text('12-hour')),
+                  DropdownMenuItem(value: '24', child: Text('24-hour')),
+                ],
+                onChanged: (value) =>
+                    setState(() => _timeFormat = value ?? '12'),
+              ),
+            ),
+            SizedBox(
+              width: 180,
+              child: DropdownButtonFormField<String>(
+                value: _fontSize,
+                decoration: const InputDecoration(labelText: 'Font size'),
+                items: const [
+                  DropdownMenuItem(value: 'small', child: Text('Small')),
+                  DropdownMenuItem(value: 'normal', child: Text('Normal')),
+                  DropdownMenuItem(value: 'large', child: Text('Large')),
+                ],
+                onChanged: (value) =>
+                    setState(() => _fontSize = value ?? 'normal'),
+              ),
+            ),
+            SizedBox(
+              width: 180,
+              child: DropdownButtonFormField<String>(
+                value: _dividerStyle,
+                decoration: const InputDecoration(labelText: 'Divider style'),
+                items: const [
+                  DropdownMenuItem(value: 'dashed', child: Text('Dashed')),
+                  DropdownMenuItem(value: 'solid', child: Text('Solid')),
+                  DropdownMenuItem(value: 'dotted', child: Text('Dotted')),
+                  DropdownMenuItem(value: 'none', child: Text('None')),
+                ],
+                onChanged: (value) =>
+                    setState(() => _dividerStyle = value ?? 'dashed'),
+              ),
+            ),
+            SizedBox(
+              width: 180,
+              child: DropdownButtonFormField<String>(
+                value: _headerAlign,
+                decoration: const InputDecoration(labelText: 'Header align'),
+                items: const [
+                  DropdownMenuItem(value: 'left', child: Text('Left')),
+                  DropdownMenuItem(value: 'center', child: Text('Center')),
+                  DropdownMenuItem(value: 'right', child: Text('Right')),
+                ],
+                onChanged: (value) =>
+                    setState(() => _headerAlign = value ?? 'center'),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: AppSpacing.md),
         Wrap(
@@ -340,6 +517,82 @@ class _PrinterConfigurationFormState
               mainAxisSize: MainAxisSize.min,
               children: [
                 Switch(
+                  value: _showLogo,
+                  onChanged: (value) =>
+                      setState(() => _showLogo = value),
+                ),
+                const Text('Show logo'),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(
+                  value: _showShopName,
+                  onChanged: (value) =>
+                      setState(() => _showShopName = value),
+                ),
+                const Text('Show shop name'),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(
+                  value: _boldShopName,
+                  onChanged: (value) =>
+                      setState(() => _boldShopName = value),
+                ),
+                const Text('Bold shop name'),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(
+                  value: _showAddress,
+                  onChanged: (value) =>
+                      setState(() => _showAddress = value),
+                ),
+                const Text('Show address'),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(
+                  value: _showPhone,
+                  onChanged: (value) =>
+                      setState(() => _showPhone = value),
+                ),
+                const Text('Show phone'),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(
+                  value: _showDiscount,
+                  onChanged: (value) =>
+                      setState(() => _showDiscount = value),
+                ),
+                const Text('Show discount'),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(
+                  value: _showQr,
+                  onChanged: (value) => setState(() => _showQr = value),
+                ),
+                const Text('Show QR'),
+              ],
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Switch(
                   value: _showCashier,
                   onChanged: (value) =>
                       setState(() => _showCashier = value),
@@ -348,6 +601,26 @@ class _PrinterConfigurationFormState
               ],
             ),
           ],
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        _ReceiptPreview(
+          header: _receiptHeader.text,
+          mainMessage: _receiptMainMessage.text,
+          footer: _receiptFooter.text,
+          address: _receiptAddress.text,
+          phone: _receiptPhone.text,
+          showShopName: _showShopName,
+          showLogo: _showLogo,
+          showAddress: _showAddress,
+          showPhone: _showPhone,
+          showCustomer: _showCustomer,
+          showCashier: _showCashier,
+          showDiscount: _showDiscount,
+          showQr: _showQr,
+          fontSize: _fontSize,
+          dividerStyle: _dividerStyle,
+          headerAlign: _headerAlign,
+          boldShopName: _boldShopName,
         ),
       ],
     );
@@ -377,6 +650,7 @@ class _PrinterConfigurationFormState
     final labelWidth = double.tryParse(_labelWidth.text);
     final labelHeight = double.tryParse(_labelHeight.text);
     final receiptWidth = double.tryParse(_receiptWidth.text);
+    final logoSize = double.tryParse(_logoSize.text);
     if (labelWidth == null ||
         labelHeight == null ||
         receiptWidth == null ||
@@ -388,6 +662,12 @@ class _PrinterConfigurationFormState
       );
       return;
     }
+    if (logoSize == null || logoSize <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Logo size must be positive.')),
+      );
+      return;
+    }
     try {
       await ref.read(printerConfigurationRepositoryProvider).save(
             widget.config.copyWith(
@@ -395,9 +675,25 @@ class _PrinterConfigurationFormState
               labelHeightMm: labelHeight,
               receiptWidthMm: receiptWidth,
               receiptHeader: _receiptHeader.text.trim(),
+              receiptMainMessage: _receiptMainMessage.text.trim(),
               receiptFooter: _receiptFooter.text.trim(),
+              receiptAddress: _receiptAddress.text.trim(),
+              receiptPhone: _receiptPhone.text.trim(),
+              logoPath: _logoPath.text.trim(),
+              logoSize: logoSize,
+              timeFormat: _timeFormat,
+              fontSize: _fontSize,
+              dividerStyle: _dividerStyle,
+              headerAlign: _headerAlign,
+              boldShopName: _boldShopName,
+              showShopName: _showShopName,
+              showLogo: _showLogo,
+              showAddress: _showAddress,
+              showPhone: _showPhone,
               showCustomer: _showCustomer,
               showCashier: _showCashier,
+              showDiscount: _showDiscount,
+              showQr: _showQr,
             ),
           );
       if (!mounted) return;
@@ -406,6 +702,154 @@ class _PrinterConfigurationFormState
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not save paper sizes: $error')),
+      );
+    }
+
+  }
+
+  Future<void> _chooseLogo() async {
+    final file = await openFile(
+      acceptedTypeGroups: const [
+        XTypeGroup(
+          label: 'Images',
+          extensions: ['png', 'jpg', 'jpeg'],
+        ),
+      ],
+    );
+    if (file != null) {
+      setState(() => _logoPath.text = file.path);
+    }
+  }
+
+  void _reset() {
+    setState(() {
+      _receiptWidth.text = '80';
+      _receiptHeader.text = '';
+      _receiptMainMessage.text = '';
+      _receiptFooter.text = 'Thank you!';
+      _receiptAddress.text = '';
+      _receiptPhone.text = '';
+      _logoPath.text = '';
+      _logoSize.text = '60';
+      _timeFormat = '12';
+      _fontSize = 'small';
+      _dividerStyle = 'solid';
+      _headerAlign = 'center';
+      _boldShopName = true;
+      _showShopName = true;
+      _showLogo = true;
+      _showAddress = true;
+      _showPhone = true;
+      _showCustomer = true;
+      _showCashier = true;
+      _showDiscount = true;
+      _showQr = false;
+    });
+  }
+}
+
+class _ReceiptPreview extends StatelessWidget {
+    const _ReceiptPreview({
+      required this.header,
+      required this.mainMessage,
+      required this.footer,
+      required this.address,
+      required this.phone,
+      required this.showShopName,
+      required this.showLogo,
+      required this.showAddress,
+      required this.showPhone,
+      required this.showCustomer,
+      required this.showCashier,
+      required this.showDiscount,
+      required this.showQr,
+      required this.fontSize,
+      required this.dividerStyle,
+      required this.headerAlign,
+      required this.boldShopName,
+    });
+
+    final String header;
+    final String mainMessage;
+    final String footer;
+    final String address;
+    final String phone;
+    final bool showShopName;
+    final bool showLogo;
+    final bool showAddress;
+    final bool showPhone;
+    final bool showCustomer;
+    final bool showCashier;
+    final bool showDiscount;
+    final bool showQr;
+    final String fontSize;
+    final String dividerStyle;
+    final String headerAlign;
+    final bool boldShopName;
+
+    @override
+    Widget build(BuildContext context) {
+      final scale = fontSize == 'small'
+          ? 0.85
+          : fontSize == 'large'
+              ? 1.15
+              : 1.0;
+      final align = headerAlign == 'left'
+          ? TextAlign.left
+          : headerAlign == 'right'
+              ? TextAlign.right
+              : TextAlign.center;
+      final divider = dividerStyle == 'none'
+          ? const SizedBox.shrink()
+          : Text(
+              switch (dividerStyle) {
+                'dotted' => '................',
+                'solid' => '================',
+                _ => '----------------',
+              },
+              textAlign: TextAlign.center,
+            );
+      return ZxCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (showLogo)
+              const Center(child: Icon(Icons.image_outlined, size: 48)),
+            if (showShopName)
+              Text(
+                'ZayMax Shop',
+                textAlign: align,
+                style: TextStyle(
+                  fontSize: 16 * scale,
+                  fontWeight:
+                      boldShopName ? FontWeight.bold : FontWeight.normal,
+                ),
+              ),
+            if (header.trim().isNotEmpty)
+              Text(header, textAlign: align),
+            if (showAddress && address.trim().isNotEmpty)
+              Text(address, textAlign: align),
+            if (showPhone && phone.trim().isNotEmpty)
+              Text(phone, textAlign: align),
+            const Text('Branch 1', textAlign: TextAlign.center),
+            divider,
+            const Text('Receipt: ZM-000001'),
+            const Text('Date: 2026-12-14 10:30'),
+            if (showCashier) const Text('Cashier: Demo User'),
+            if (showCustomer) const Text('Customer: Walk-in'),
+            if (mainMessage.trim().isNotEmpty) Text(mainMessage),
+            divider,
+            const Text('Coffee × 2                  2,000 Ks'),
+            const Text('Subtotal                    2,000 Ks'),
+            if (showDiscount) const Text('Discount                       100 Ks'),
+            const Text('Total                       1,900 Ks'),
+            divider,
+            if (showQr)
+              const Center(child: Icon(Icons.qr_code_2, size: 64)),
+            if (footer.trim().isNotEmpty)
+              Text(footer, textAlign: TextAlign.center),
+          ],
+        ),
       );
     }
   }

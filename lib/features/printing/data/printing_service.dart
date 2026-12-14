@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:io';
 
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -125,38 +126,103 @@ class PrintingService {
     final document = pw.Document();
     final sale = receipt.sale;
     final header = configuration.receiptHeader;
+    final mainMessage = configuration.receiptMainMessage;
     final footer = configuration.receiptFooter;
+    final fontScale = switch (configuration.fontSize) {
+      'small' => 0.85,
+      'large' => 1.15,
+      _ => 1.0,
+    };
+    final dividerStyle = switch (configuration.dividerStyle) {
+      'solid' => pw.BorderStyle.solid,
+      'dotted' => pw.BorderStyle.dotted,
+      'none' => pw.BorderStyle.none,
+      _ => pw.BorderStyle.dashed,
+    };
+    final headerAlign = switch (configuration.headerAlign) {
+      'left' => pw.TextAlign.left,
+      'right' => pw.TextAlign.right,
+      _ => pw.TextAlign.center,
+    };
+    final logo = await _loadLogo(configuration.logoPath);
     document.addPage(
       pw.Page(
         pageFormat: format,
         build: (_) => pw.Column(
           crossAxisAlignment: pw.CrossAxisAlignment.stretch,
           children: [
-            pw.Center(
-              child: pw.Text(
-                header == null || header.trim().isEmpty
-                    ? receipt.organizationName
-                    : header.trim(),
-                style: pw.TextStyle(
-                  fontSize: 16,
-                  fontWeight: pw.FontWeight.bold,
+            if (configuration.showLogo && logo != null)
+              pw.Center(
+                child: pw.Image(
+                  logo,
+                  height: configuration.logoSize,
+                  fit: pw.BoxFit.contain,
                 ),
               ),
-            ),
+            if (configuration.showShopName)
+              pw.Text(
+                receipt.organizationName,
+                textAlign: headerAlign,
+                style: pw.TextStyle(
+                  fontSize: 16 * fontScale,
+                  fontWeight: configuration.boldShopName
+                      ? pw.FontWeight.bold
+                      : pw.FontWeight.normal,
+                ),
+              ),
+            if (header != null && header.trim().isNotEmpty)
+              pw.Text(
+                header.trim(),
+                textAlign: headerAlign,
+                style: pw.TextStyle(fontSize: 10 * fontScale),
+              ),
+            if (configuration.showAddress &&
+                configuration.receiptAddress != null &&
+                configuration.receiptAddress!.trim().isNotEmpty)
+              pw.Text(
+                configuration.receiptAddress!.trim(),
+                textAlign: headerAlign,
+                style: pw.TextStyle(fontSize: 9 * fontScale),
+              ),
+            if (configuration.showPhone &&
+                configuration.receiptPhone != null &&
+                configuration.receiptPhone!.trim().isNotEmpty)
+              pw.Text(
+                configuration.receiptPhone!.trim(),
+                textAlign: headerAlign,
+                style: pw.TextStyle(fontSize: 9 * fontScale),
+              ),
             pw.Center(
               child: pw.Text(
                 receipt.branchName,
-                style: const pw.TextStyle(fontSize: 9),
+                style: pw.TextStyle(fontSize: 9 * fontScale),
               ),
             ),
             pw.SizedBox(height: 10),
-            pw.Text('Receipt: ${sale.receiptNumber}'),
-            pw.Text('Date: ${sale.completedAt.toIso8601String()}'),
+            pw.Text(
+              'Receipt: ${sale.receiptNumber}',
+              style: pw.TextStyle(fontSize: 9 * fontScale),
+            ),
+            pw.Text(
+              'Date: ${_formatDate(sale.completedAt, configuration.timeFormat)}',
+              style: pw.TextStyle(fontSize: 9 * fontScale),
+            ),
             if (configuration.showCashier)
-              pw.Text('Cashier: ${receipt.cashierName}'),
+              pw.Text(
+                'Cashier: ${receipt.cashierName}',
+                style: pw.TextStyle(fontSize: 9 * fontScale),
+              ),
             if (configuration.showCustomer)
-              pw.Text('Customer: ${receipt.customerName ?? 'Walk-in'}'),
-            pw.Divider(),
+              pw.Text(
+                'Customer: ${receipt.customerName ?? 'Walk-in'}',
+                style: pw.TextStyle(fontSize: 9 * fontScale),
+              ),
+            if (mainMessage != null && mainMessage.trim().isNotEmpty)
+              pw.Text(
+                mainMessage.trim(),
+                style: pw.TextStyle(fontSize: 9 * fontScale),
+              ),
+            pw.Divider(borderStyle: dividerStyle),
             for (final line in receipt.lines)
               pw.Padding(
                 padding: const pw.EdgeInsets.symmetric(vertical: 2),
@@ -165,19 +231,54 @@ class PrintingService {
                     pw.Expanded(
                       child: pw.Text(
                         '${line.displayName} × ${line.quantity}',
+                        style: pw.TextStyle(fontSize: 9 * fontScale),
                       ),
                     ),
-                    pw.Text(Money(line.lineTotalMinor).format()),
+                    pw.Text(
+                      Money(line.lineTotalMinor).format(),
+                      style: pw.TextStyle(fontSize: 9 * fontScale),
+                    ),
                   ],
                 ),
               ),
-            pw.Divider(),
-            _receiptRow('Subtotal', sale.subtotalMinor),
-            if (sale.discountMinor > 0)
-              _receiptRow('Discount', -sale.discountMinor),
-            _receiptRow('Total', sale.totalMinor, bold: true),
-            _receiptRow('Cash', sale.amountPaidMinor),
-            _receiptRow('Change', sale.changeMinor),
+            pw.Divider(borderStyle: dividerStyle),
+            _receiptRow(
+              'Subtotal',
+              sale.subtotalMinor,
+              fontScale: fontScale,
+            ),
+            if (configuration.showDiscount && sale.discountMinor > 0)
+              _receiptRow(
+                'Discount',
+                -sale.discountMinor,
+                fontScale: fontScale,
+              ),
+            _receiptRow(
+              'Total',
+              sale.totalMinor,
+              bold: true,
+              fontScale: fontScale,
+            ),
+            _receiptRow(
+              'Cash',
+              sale.amountPaidMinor,
+              fontScale: fontScale,
+            ),
+            _receiptRow(
+              'Change',
+              sale.changeMinor,
+              fontScale: fontScale,
+            ),
+            if (configuration.showQr)
+              pw.Center(
+                child: pw.BarcodeWidget(
+                  data: sale.receiptNumber,
+                  barcode: pw.Barcode.qrCode(),
+                  width: 70,
+                  height: 70,
+                  drawText: false,
+                ),
+              ),
             pw.SizedBox(height: 12),
             pw.Center(
               child: pw.Text(
@@ -194,10 +295,31 @@ class PrintingService {
     return document.save();
   }
 
+  Future<pw.ImageProvider?> _loadLogo(String? path) async {
+    if (path == null || path.trim().isEmpty) return null;
+    final file = File(path);
+    if (!await file.exists()) return null;
+    return pw.MemoryImage(await file.readAsBytes());
+  }
+
+  String _formatDate(DateTime value, String timeFormat) {
+    final hour = timeFormat == '24'
+        ? value.hour.toString().padLeft(2, '0')
+        : (value.hour % 12 == 0 ? 12 : value.hour % 12);
+    final minute = value.minute.toString().padLeft(2, '0');
+    final period = timeFormat == '24'
+        ? ''
+        : (value.hour >= 12 ? ' PM' : ' AM');
+    return '${value.year}-${value.month.toString().padLeft(2, '0')}'
+        '-${value.day.toString().padLeft(2, '0')} '
+        '$hour:$minute$period';
+  }
+
   pw.Widget _receiptRow(
     String label,
     int amountMinor, {
     bool bold = false,
+    double fontScale = 1,
   }) =>
       pw.Row(
         children: [
@@ -205,15 +327,21 @@ class PrintingService {
             child: pw.Text(
               label,
               style: bold
-                  ? pw.TextStyle(fontWeight: pw.FontWeight.bold)
-                  : null,
+                  ? pw.TextStyle(
+                      fontSize: 9 * fontScale,
+                      fontWeight: pw.FontWeight.bold,
+                    )
+                  : pw.TextStyle(fontSize: 9 * fontScale),
             ),
           ),
           pw.Text(
             Money(amountMinor).format(),
             style: bold
-                ? pw.TextStyle(fontWeight: pw.FontWeight.bold)
-                : null,
+                ? pw.TextStyle(
+                    fontSize: 9 * fontScale,
+                    fontWeight: pw.FontWeight.bold,
+                  )
+                : pw.TextStyle(fontSize: 9 * fontScale),
           ),
         ],
       );
