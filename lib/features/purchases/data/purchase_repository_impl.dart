@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audit/audit_event_writer.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
@@ -835,6 +836,22 @@ ORDER BY s.name
             updatedAt: Value(now),
             version: Value(purchase.version + 1),
           ),
+        );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: purchase.branchId,
+          actorUserId: userId,
+          action: 'purchase.closed_short',
+          entityType: 'purchase',
+          entityId: purchase.id,
+          referenceType: 'purchase',
+          referenceId: purchase.id,
+          occurredAt: now,
+          details: {
+            'received_quantity': receivedQuantity,
+            'ordered_quantity': orderedQuantity,
+            'payable_minor': finalTotalMinor,
+          },
         );
       });
       return const Success(null);

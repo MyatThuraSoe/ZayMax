@@ -28,6 +28,20 @@ void main() {
     expect(_amount(tester, amountField), '5000');
   });
 
+  testWidgets('numeric keypad appends digits and backspace removes them',
+      (tester) async {
+    await _openCheckout(tester);
+    await tester.tap(find.text('Exact'));
+    await tester.pump();
+    final amountField = find.byType(TextField).first;
+    await tester.tap(find.text('1'));
+    await tester.pump();
+    expect(_amount(tester, amountField), '50001');
+    await tester.tap(find.byIcon(Icons.backspace_outlined));
+    await tester.pump();
+    expect(_amount(tester, amountField), '5000');
+  });
+
   testWidgets('comma-separated cash amount is accepted at checkout',
       (tester) async {
     final payments = await _openCheckout(tester);

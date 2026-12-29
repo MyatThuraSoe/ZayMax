@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/expense_entities.dart';
 import '../providers/expense_providers.dart';
 
@@ -13,17 +14,18 @@ class ExpensesPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final rows = ref.watch(expensesProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Expenses',
-          subtitle: 'Branch expenses and cash outflows.',
+          title: l10n.navExpenses,
+          subtitle: l10n.expensesSubtitle,
           action: FilledButton.icon(
             onPressed: () => _showExpenseDialog(context, ref),
             icon: const Icon(Icons.add),
-            label: const Text('Record expense'),
+            label: Text(l10n.recordExpense),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -31,15 +33,14 @@ class ExpensesPage extends ConsumerWidget {
           child: rows.when(
             loading: () => const ZxLoading(),
             error: (error, _) => ZxEmptyState(
-              title: 'Could not load expenses',
+              title: l10n.expensesLoadError,
               message: '$error',
               icon: Icons.error_outline,
             ),
             data: (items) => items.isEmpty
-                ? const ZxEmptyState(
-                    title: 'No expenses yet',
-                    message:
-                        'Record rent, utilities and other operating costs.',
+                ? ZxEmptyState(
+                    title: l10n.noExpensesYet,
+                    message: l10n.expensesEmptyHint,
                     icon: Icons.payments_outlined,
                   )
                 : ZxCard(
@@ -48,12 +49,12 @@ class ExpensesPage extends ConsumerWidget {
                       child: SizedBox(
                         width: double.infinity,
                         child: DataTable(
-                          columns: const [
-                            DataColumn(label: Text('Date')),
-                            DataColumn(label: Text('Category')),
-                            DataColumn(label: Text('Description')),
-                            DataColumn(label: Text('Method')),
-                            DataColumn(label: Text('Amount'), numeric: true),
+                          columns: [
+                            DataColumn(label: Text(l10n.date)),
+                            DataColumn(label: Text(l10n.category)),
+                            DataColumn(label: Text(l10n.description)),
+                            DataColumn(label: Text(l10n.method)),
+                            DataColumn(label: Text(l10n.amount), numeric: true),
                           ],
                           rows: [
                             for (final item in items)
@@ -83,6 +84,7 @@ class ExpensesPage extends ConsumerWidget {
       '${value.year}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
 
   Future<void> _showExpenseDialog(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context)!;
     final categories = await ref.read(expenseCategoriesProvider.future);
     if (!context.mounted) return;
     if (categories.isEmpty) {
@@ -98,7 +100,7 @@ class ExpensesPage extends ConsumerWidget {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
-          title: const Text('Record expense'),
+          title: Text(l10n.recordExpense),
           content: SizedBox(
             width: 420,
             child: Column(
@@ -106,7 +108,7 @@ class ExpensesPage extends ConsumerWidget {
               children: [
                 DropdownButtonFormField<String>(
                   initialValue: categoryId,
-                  decoration: const InputDecoration(labelText: 'Category'),
+                  decoration: InputDecoration(labelText: l10n.category),
                   items: [
                     for (final category in fresh.where((c) => c.isActive))
                       DropdownMenuItem(
@@ -119,11 +121,11 @@ class ExpensesPage extends ConsumerWidget {
                   },
                 ),
                 const SizedBox(height: 12),
-                ZxTextField(controller: description, label: 'Description'),
+                ZxTextField(controller: description, label: l10n.description),
                 const SizedBox(height: 12),
                 ZxTextField(
                   controller: amount,
-                  label: 'Amount (Ks)',
+                  label: '${l10n.amount} (Ks)',
                   keyboardType: TextInputType.number,
                 ),
               ],
@@ -132,11 +134,11 @@ class ExpensesPage extends ConsumerWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Save'),
+              child: Text(l10n.save),
             ),
           ],
         ),
@@ -158,25 +160,26 @@ class ExpensesPage extends ConsumerWidget {
       (failure) => ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(failure.message))),
       (_) => ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Expense recorded.'))),
+          .showSnackBar(SnackBar(content: Text(l10n.expenseRecorded))),
     );
   }
 
   Future<bool> _showCategoryDialog(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context)!;
     final name = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Create expense category'),
-        content: ZxTextField(controller: name, label: 'Category name'),
+        title: Text(l10n.createExpenseCategory),
+        content: ZxTextField(controller: name, label: l10n.categoryName),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Create'),
+            child: Text(l10n.create),
           ),
         ],
       ),

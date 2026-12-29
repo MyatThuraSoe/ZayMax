@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audit/audit_event_writer.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
@@ -204,30 +205,50 @@ class CustomerRepositoryImpl implements CustomerRepository {
               ),
             );
       } else {
-        final current = await (_database.select(_database.customers)
-              ..where(
-                (row) =>
-                    row.id.equals(customerId) &
-                    row.organizationId.equals(organizationId) &
-                    row.deletedAt.isNull(),
-              ))
-            .getSingleOrNull();
+        final current = await _database.transaction(() async {
+          final existing = await (_database.select(_database.customers)
+                ..where(
+                  (row) =>
+                      row.id.equals(customerId) &
+                      row.organizationId.equals(organizationId) &
+                      row.deletedAt.isNull(),
+                ))
+              .getSingleOrNull();
+          if (existing == null) return null;
+          final now = DateTime.now();
+          await (_database.update(_database.customers)
+                ..where((row) => row.id.equals(customerId)))
+              .write(
+            CustomersCompanion(
+              name: Value(name),
+              phone: Value(_clean(draft.phone)),
+              email: Value(_clean(draft.email)),
+              address: Value(_clean(draft.address)),
+              creditLimitMinor: Value(draft.creditLimitMinor),
+              updatedAt: Value(now),
+              version: Value(existing.version + 1),
+            ),
+          );
+          if (existing.creditLimitMinor != draft.creditLimitMinor) {
+            await AuditEventWriter(_database).record(
+              organizationId: organizationId,
+              branchId: null,
+              actorUserId: userId,
+              action: 'customer.credit_limit.updated',
+              entityType: 'customer',
+              entityId: customerId,
+              occurredAt: now,
+              details: {
+                'old_limit_minor': existing.creditLimitMinor,
+                'new_limit_minor': draft.creditLimitMinor,
+              },
+            );
+          }
+          return existing;
+        });
         if (current == null) {
           return const FailureResult(NotFoundFailure('Customer not found.'));
         }
-        await (_database.update(_database.customers)
-              ..where((row) => row.id.equals(customerId)))
-            .write(
-          CustomersCompanion(
-            name: Value(name),
-            phone: Value(_clean(draft.phone)),
-            email: Value(_clean(draft.email)),
-            address: Value(_clean(draft.address)),
-            creditLimitMinor: Value(draft.creditLimitMinor),
-            updatedAt: Value(DateTime.now()),
-            version: Value(current.version + 1),
-          ),
-        );
       }
       return Success(id);
     } catch (error, stack) {
@@ -364,6 +385,21 @@ class CustomerRepositoryImpl implements CustomerRepository {
                 occurredAt: now,
               ),
             );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: payment.branchId,
+          actorUserId: userId,
+          action: 'customer.settlement.recorded',
+          entityType: 'customer',
+          entityId: customerId,
+          referenceType: 'customer',
+          referenceId: customerId,
+          occurredAt: now,
+          details: {
+            'amount_minor': payment.amountMinor,
+            'balance_after_minor': balanceAfter,
+          },
+        );
       });
       return const Success(null);
     } on BranchAccessException catch (error) {

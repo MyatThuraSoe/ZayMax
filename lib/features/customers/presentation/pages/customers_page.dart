@@ -6,6 +6,7 @@ import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../providers/customer_providers.dart';
 
@@ -14,6 +15,7 @@ class CustomersPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final canManage = ref
         .watch(sessionControllerProvider)
         .can(ZxPermission.manageCustomers.code);
@@ -22,19 +24,19 @@ class CustomersPage extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Customers',
-          subtitle: 'Contact details, orders and account history.',
+          title: l10n.navCustomers,
+          subtitle: l10n.customersSubtitle,
           action: canManage
               ? FilledButton.icon(
                   onPressed: () => context.go('/customers/new'),
                   icon: const Icon(Icons.person_add_alt_1),
-                  label: const Text('New customer'),
+                  label: Text(l10n.newCustomer),
                 )
               : null,
         ),
         const SizedBox(height: AppSpacing.lg),
         ZxSearchField(
-          hint: 'Search by name, phone or email',
+          hint: l10n.customerSearchHint,
           onChanged: ref.read(customerSearchProvider.notifier).setQuery,
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -42,14 +44,14 @@ class CustomersPage extends ConsumerWidget {
           child: customers.when(
             loading: () => const ZxLoading(),
             error: (error, _) => ZxEmptyState(
-              title: 'Could not load customers',
+              title: l10n.customersLoadError,
               message: '$error',
               icon: Icons.error_outline,
             ),
             data: (rows) => rows.isEmpty
-                ? const ZxEmptyState(
-                    title: 'No customers yet',
-                    message: 'Create a customer or record a walk-in sale.',
+                ? ZxEmptyState(
+                    title: l10n.noCustomersYet,
+                    message: l10n.customersEmptyHint,
                     icon: Icons.people_outline,
                   )
                 : ZxCard(
@@ -59,12 +61,13 @@ class CustomersPage extends ConsumerWidget {
                         width: double.infinity,
                         child: DataTable(
                           showCheckboxColumn: false,
-                          columns: const [
-                            DataColumn(label: Text('Customer')),
-                            DataColumn(label: Text('Phone')),
-                            DataColumn(label: Text('Orders'), numeric: true),
-                            DataColumn(label: Text('Balance'), numeric: true),
-                            DataColumn(label: Text('Status')),
+                          columns: [
+                            DataColumn(label: Text(l10n.customer)),
+                            DataColumn(label: Text(l10n.phone)),
+                            DataColumn(label: Text(l10n.orders), numeric: true),
+                            DataColumn(
+                                label: Text(l10n.balance), numeric: true),
+                            DataColumn(label: Text(l10n.status)),
                           ],
                           rows: [
                             for (final customer in rows)
@@ -82,8 +85,8 @@ class CustomersPage extends ConsumerWidget {
                                     Chip(
                                       label: Text(
                                         customer.isActive
-                                            ? 'Active'
-                                            : 'Inactive',
+                                            ? l10n.active
+                                            : l10n.inactive,
                                       ),
                                       visualDensity: VisualDensity.compact,
                                     ),

@@ -12,6 +12,7 @@ import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../../settings/domain/entities/shop_info_entities.dart';
 import '../../../settings/presentation/providers/shop_info_providers.dart';
+import '../../data/held_cart_store.dart';
 import '../../data/sales_repository_impl.dart';
 import '../../domain/entities/sales_entities.dart';
 import '../../domain/repositories/sales_repository.dart';
@@ -249,8 +250,110 @@ class PosCartController extends Notifier<PosCartState> {
 
   void setNote(String note) => state = state.copyWith(note: note);
 
+  Future<void> holdCurrent({required String label}) async {
+    if (state.lines.isEmpty) throw StateError('The current cart is empty.');
+    final scope = ref.read(heldCartScopeProvider);
+    if (scope == null) throw StateError('Select a business and branch first.');
+    final carts = await ref.read(heldCartStoreProvider).load(scope);
+    carts.insert(
+        0, _snapshot(state, label.trim().isEmpty ? 'Held sale' : label));
+    await ref.read(heldCartStoreProvider).save(scope, carts);
+    clear();
+    ref.invalidate(heldPosCartsProvider);
+  }
+
+  Future<void> restoreHeld(String cartId) async {
+    final scope = ref.read(heldCartScopeProvider);
+    if (scope == null) throw StateError('Select a business and branch first.');
+    final store = ref.read(heldCartStoreProvider);
+    final carts = await store.load(scope);
+    final index = carts.indexWhere((cart) => cart.id == cartId);
+    if (index < 0) throw StateError('That held cart no longer exists.');
+    final selected = carts.removeAt(index);
+    if (state.lines.isNotEmpty) {
+      carts.insert(0, _snapshot(state, 'Swapped sale'));
+    }
+    await store.save(scope, carts);
+    state = PosCartState(
+      checkoutKey: selected.checkoutKey,
+      lines: [
+        for (final line in selected.lines)
+          PosCartLine(
+            product: PosProduct(
+              variantId: line.variantId,
+              productName: line.productName,
+              variantName: line.variantName,
+              sku: line.sku,
+              barcode: line.barcode,
+              unitSymbol: line.unitSymbol,
+              quantityOnHand: line.quantityOnHand,
+              unitPriceMinor: line.unitPriceMinor,
+            ),
+            quantity: line.quantity,
+          ),
+      ],
+      customer: selected.customer,
+      discount: selected.discount,
+      note: selected.note,
+    );
+    ref.invalidate(heldPosCartsProvider);
+  }
+
+  Future<void> deleteHeld(String cartId) async {
+    final scope = ref.read(heldCartScopeProvider);
+    if (scope == null) throw StateError('Select a business and branch first.');
+    final store = ref.read(heldCartStoreProvider);
+    final carts = await store.load(scope);
+    carts.removeWhere((cart) => cart.id == cartId);
+    await store.save(scope, carts);
+    ref.invalidate(heldPosCartsProvider);
+  }
+
+  HeldPosCart _snapshot(PosCartState cart, String label) => HeldPosCart(
+        id: _uuid.v4(),
+        label: label,
+        createdAt: DateTime.now(),
+        checkoutKey: cart.checkoutKey,
+        lines: [
+          for (final line in cart.lines)
+            HeldCartLine(
+              variantId: line.product.variantId,
+              productName: line.product.productName,
+              variantName: line.product.variantName,
+              sku: line.product.sku,
+              barcode: line.product.barcode,
+              unitSymbol: line.product.unitSymbol,
+              quantityOnHand: line.product.quantityOnHand,
+              quantity: line.quantity,
+              unitPriceMinor: line.product.unitPriceMinor,
+            ),
+        ],
+        customer: cart.customer,
+        discount: cart.discount,
+        note: cart.note,
+      );
+
   void clear() => state = PosCartState(checkoutKey: _uuid.v4());
 }
+
+final heldCartStoreProvider = Provider<HeldCartStore>(
+  (ref) => const HeldCartStore(),
+);
+
+final heldCartScopeProvider = Provider<String?>((ref) {
+  final session = ref.watch(sessionControllerProvider);
+  final organizationId = session.business?.id;
+  final branchId = session.branch?.id;
+  final userId = session.user?.id;
+  if (organizationId == null || branchId == null || userId == null) return null;
+  return '$organizationId:$branchId:$userId';
+});
+
+final heldPosCartsProvider = FutureProvider<List<HeldPosCart>>((ref) {
+  final scope = ref.watch(heldCartScopeProvider);
+  if (scope == null) return Future.value(const []);
+  return ref.watch(heldCartStoreProvider).load(scope);
+});
 
 final customerSearchProvider =
     NotifierProvider<CustomerSearchController, String>(

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/shop_info_entities.dart';
 import '../providers/shop_info_providers.dart';
 
@@ -14,18 +15,19 @@ class ShopInfoPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final shopInfo = ref.watch(shopInfoProvider);
     return shopInfo.when(
       loading: () => const ZxLoading(),
       error: (error, _) => ZxEmptyState(
-        title: 'Could not load shop information',
+        title: l10n.shopInformationLoadError,
         message: '$error',
         icon: Icons.storefront_outlined,
       ),
       data: (info) => info == null
-          ? const ZxEmptyState(
-              title: 'Shop not found',
-              message: 'Select a business before editing shop information.',
+          ? ZxEmptyState(
+              title: l10n.shopNotFound,
+              message: l10n.selectBusinessToEditShop,
               icon: Icons.storefront_outlined,
             )
           : _ShopInfoForm(
@@ -92,16 +94,16 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return ListView(
       children: [
         PageHeader(
-          title: 'Shop information',
-          subtitle:
-              'Business identity, contact details, currency, tax and discount defaults.',
+          title: l10n.shopInfoTitle,
+          subtitle: l10n.shopInfoSubtitle,
           action: FilledButton.icon(
             onPressed: _saving ? null : _save,
             icon: const Icon(Icons.save_outlined),
-            label: Text(_saving ? 'Saving...' : 'Save'),
+            label: Text(_saving ? l10n.saving : l10n.save),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -110,18 +112,18 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Shop details',
+                l10n.shopDetails,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.lg),
               TextField(
                 controller: _name,
-                decoration: const InputDecoration(labelText: 'Shop name'),
+                decoration: InputDecoration(labelText: l10n.shopName),
               ),
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<ShopType>(
                 initialValue: _shopType,
-                decoration: const InputDecoration(labelText: 'Shop type'),
+                decoration: InputDecoration(labelText: l10n.shopType),
                 items: [
                   for (final type in ShopType.values)
                     DropdownMenuItem(
@@ -136,7 +138,7 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
               const SizedBox(height: AppSpacing.md),
               DropdownButtonFormField<String>(
                 initialValue: _currency,
-                decoration: const InputDecoration(labelText: 'Currency'),
+                decoration: InputDecoration(labelText: l10n.currency),
                 items: const [
                   DropdownMenuItem(value: 'MMK', child: Text('Myanmar Kyat')),
                   DropdownMenuItem(value: 'USD', child: Text('US Dollar')),
@@ -157,8 +159,8 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
               TextField(
                 controller: _tax,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Tax percentage',
+                decoration: InputDecoration(
+                  labelText: l10n.taxPercentage,
                   suffixText: '%',
                 ),
               ),
@@ -167,17 +169,17 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
                 controller: _address,
                 minLines: 2,
                 maxLines: 4,
-                decoration: const InputDecoration(labelText: 'Address'),
+                decoration: InputDecoration(labelText: l10n.address),
               ),
               const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: _phone,
-                decoration: const InputDecoration(labelText: 'Phone'),
+                decoration: InputDecoration(labelText: l10n.phone),
               ),
               const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: _email,
-                decoration: const InputDecoration(labelText: 'Email'),
+                decoration: InputDecoration(labelText: l10n.email),
               ),
             ],
           ),
@@ -188,20 +190,20 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Discount defaults',
+                l10n.discountDefaults,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.sm),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Enable shop discount'),
+                title: Text(l10n.enableShopDiscount),
                 value: _discountEnabled,
                 onChanged: (value) => setState(() => _discountEnabled = value),
               ),
               if (_discountEnabled) ...[
                 DropdownButtonFormField<ShopDiscountType>(
                   initialValue: _discountType,
-                  decoration: const InputDecoration(labelText: 'Discount type'),
+                  decoration: InputDecoration(labelText: l10n.discountType),
                   items: [
                     for (final type in ShopDiscountType.values)
                       DropdownMenuItem(
@@ -221,8 +223,8 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
                   keyboardType: TextInputType.number,
                   decoration: InputDecoration(
                     labelText: _discountType == ShopDiscountType.percentage
-                        ? 'Discount percentage'
-                        : 'Discount value',
+                        ? l10n.discountPercentage
+                        : l10n.discountValue,
                     suffixText: _discountType == ShopDiscountType.percentage
                         ? '%'
                         : null,
@@ -238,7 +240,7 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Shop logo',
+                l10n.shopLogo,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.md),
@@ -258,13 +260,13 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
                   OutlinedButton.icon(
                     onPressed: _chooseLogo,
                     icon: const Icon(Icons.upload_outlined),
-                    label: const Text('Choose logo'),
+                    label: Text(l10n.chooseLogo),
                   ),
                   if (widget.info.logoPath != null)
                     TextButton.icon(
                       onPressed: _removeLogo,
                       icon: const Icon(Icons.delete_outline),
-                      label: const Text('Remove logo'),
+                      label: Text(l10n.removeLogo),
                     ),
                 ],
               ),
@@ -276,21 +278,22 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
   }
 
   Future<void> _save() async {
+    final l10n = AppLocalizations.of(context)!;
     final tax = double.tryParse(_tax.text.trim());
     final discount = double.tryParse(_discountValue.text.trim());
     if (_name.text.trim().isEmpty) {
-      _notify('Shop name is required.');
+      _notify(l10n.shopNameRequired);
       return;
     }
     if (tax == null || tax < 0 || tax > 100) {
-      _notify('Tax percentage must be between 0 and 100.');
+      _notify(l10n.taxRangeError);
       return;
     }
     if (_discountEnabled &&
         (discount == null ||
             discount < 0 ||
             (_discountType == ShopDiscountType.percentage && discount > 100))) {
-      _notify('Enter a valid discount value.');
+      _notify(l10n.validDiscountError);
       return;
     }
     setState(() => _saving = true);
@@ -312,16 +315,17 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
     setState(() => _saving = false);
     result.fold(
       (failure) => _notify(failure.message),
-      (_) => _notify('Shop information saved.'),
+      (_) => _notify(l10n.shopInformationSaved),
     );
   }
 
   Future<void> _chooseLogo() async {
+    final l10n = AppLocalizations.of(context)!;
     final file = await openFile(
-      acceptedTypeGroups: const [
+      acceptedTypeGroups: [
         XTypeGroup(
-          label: 'Images',
-          extensions: ['png', 'jpg', 'jpeg'],
+          label: l10n.images,
+          extensions: const ['png', 'jpg', 'jpeg'],
         ),
       ],
     );
@@ -330,7 +334,7 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
     if (!mounted) return;
     result.fold(
       (failure) => _notify(failure.message),
-      (_) => _notify('Shop logo updated.'),
+      (_) => _notify(l10n.shopLogoUpdated),
     );
   }
 
@@ -339,7 +343,7 @@ class _ShopInfoFormState extends ConsumerState<_ShopInfoForm> {
     if (!mounted) return;
     result.fold(
       (failure) => _notify(failure.message),
-      (_) => _notify('Shop logo removed.'),
+      (_) => _notify(AppLocalizations.of(context)!.shopLogoRemoved),
     );
   }
 

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../domain/entities/sale_return_entities.dart';
 import '../providers/sale_return_providers.dart';
 
@@ -30,17 +31,18 @@ class _SaleReturnPageState extends ConsumerState<SaleReturnPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final sale = ref.watch(returnableSaleProvider(widget.saleId));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Return items',
-          subtitle: 'Refund and optionally restock returned goods.',
+          title: l10n.returnItems,
+          subtitle: l10n.returnSubtitle,
           action: OutlinedButton.icon(
             onPressed: () => context.go('/sales/${widget.saleId}'),
             icon: const Icon(Icons.arrow_back),
-            label: const Text('Back to receipt'),
+            label: Text(l10n.backToReceipt),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -48,15 +50,15 @@ class _SaleReturnPageState extends ConsumerState<SaleReturnPage> {
           child: sale.when(
             loading: () => const ZxLoading(),
             error: (error, _) => ZxEmptyState(
-              title: 'Could not load sale',
+              title: l10n.saleLoadError,
               message: '$error',
               icon: Icons.error_outline,
             ),
             data: (data) {
               if (data == null) {
-                return const ZxEmptyState(
-                  title: 'Sale not found',
-                  message: 'This sale does not belong to the active business.',
+                return ZxEmptyState(
+                  title: l10n.saleNotFound,
+                  message: l10n.saleNotFoundHint,
                   icon: Icons.receipt_long_outlined,
                 );
               }
@@ -64,9 +66,9 @@ class _SaleReturnPageState extends ConsumerState<SaleReturnPage> {
                   .where((line) => line.availableQuantity > 0)
                   .toList();
               if (returnable.isEmpty) {
-                return const ZxEmptyState(
-                  title: 'Nothing left to return',
-                  message: 'All items on this sale have already been returned.',
+                return ZxEmptyState(
+                  title: l10n.nothingToReturn,
+                  message: l10n.alreadyReturnedHint,
                   icon: Icons.check_circle_outline,
                 );
               }
@@ -93,13 +95,14 @@ class _SaleReturnPageState extends ConsumerState<SaleReturnPage> {
                   const SizedBox(height: AppSpacing.md),
                   ZxTextField(
                     controller: _reasonController,
-                    label: 'Return reason',
+                    label: l10n.returnReason,
                   ),
                   const SizedBox(height: AppSpacing.md),
                   FilledButton.icon(
                     onPressed: _saving ? null : () => _submit(returnable),
                     icon: const Icon(Icons.assignment_return_outlined),
-                    label: Text(_saving ? 'Processing...' : 'Complete return'),
+                    label:
+                        Text(_saving ? l10n.processing : l10n.completeReturn),
                   ),
                 ],
               );
@@ -111,6 +114,7 @@ class _SaleReturnPageState extends ConsumerState<SaleReturnPage> {
   }
 
   Future<void> _submit(List<ReturnableSaleLine> lines) async {
+    final l10n = AppLocalizations.of(context)!;
     final drafts = <SaleReturnLineDraft>[];
     for (final line in lines) {
       final quantity = _quantities[line.saleItemId] ?? 0;
@@ -118,7 +122,7 @@ class _SaleReturnPageState extends ConsumerState<SaleReturnPage> {
       if (quantity > line.availableQuantity) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Too many ${line.displayName} to return.'),
+            content: Text(l10n.tooManyToReturn(line.displayName)),
           ),
         );
         return;
@@ -133,7 +137,8 @@ class _SaleReturnPageState extends ConsumerState<SaleReturnPage> {
     }
     if (drafts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Select at least one item to return.')),
+        SnackBar(
+            content: Text(AppLocalizations.of(context)!.selectItemsToReturn)),
       );
       return;
     }
@@ -153,8 +158,10 @@ class _SaleReturnPageState extends ConsumerState<SaleReturnPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Refunded ${Money(completed.refundMinor).format()} '
-              '(${completed.returnNumber}).',
+              AppLocalizations.of(context)!.refundedAmount(
+                Money(completed.refundMinor).format(),
+                completed.returnNumber,
+              ),
             ),
           ),
         );
@@ -191,8 +198,10 @@ class _ReturnLineTile extends StatelessWidget {
               children: [
                 Text(line.displayName),
                 Text(
-                  '${line.availableQuantity} returnable · '
-                  '${Money(line.unitPriceMinor).format()} each',
+                  AppLocalizations.of(context)!.returnableQuantityAndPrice(
+                    '${line.availableQuantity}',
+                    Money(line.unitPriceMinor).format(),
+                  ),
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ],
@@ -204,15 +213,17 @@ class _ReturnLineTile extends StatelessWidget {
               initialValue: '$quantity',
               textAlign: TextAlign.center,
               keyboardType: TextInputType.number,
-              decoration:
-                  const InputDecoration(isDense: true, labelText: 'Qty'),
+              decoration: InputDecoration(
+                isDense: true,
+                labelText: AppLocalizations.of(context)!.quantity,
+              ),
               onChanged: (value) => onQuantity(int.tryParse(value) ?? 0),
             ),
           ),
           const SizedBox(width: 8),
           Column(
             children: [
-              const Text('Restock'),
+              Text(AppLocalizations.of(context)!.restock),
               Switch(value: restock, onChanged: onRestock),
             ],
           ),

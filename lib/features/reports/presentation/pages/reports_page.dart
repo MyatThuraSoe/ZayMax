@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../domain/entities/report_entities.dart';
 import '../providers/report_providers.dart';
@@ -14,6 +15,7 @@ class ReportsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final revenue = ref.watch(revenueReportProvider);
     final profit = ref.watch(profitReportProvider);
     final trend = ref.watch(salesTrendProvider);
@@ -28,9 +30,8 @@ class ReportsPage extends ConsumerWidget {
     return ListView(
       children: [
         PageHeader(
-          title: 'Reports & accounting',
-          subtitle:
-              'Revenue, profit, cash flow and inventory value from real transactions.',
+          title: l10n.reportsTitle,
+          subtitle: l10n.reportsSubtitle,
           action: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -39,16 +40,16 @@ class ReportsPage extends ConsumerWidget {
                     ? null
                     : () => _exportCsv(context, ref, filter),
                 icon: const Icon(Icons.download),
-                label: const Text('Export CSV'),
+                label: Text(l10n.exportCsv),
               ),
               const SizedBox(width: AppSpacing.sm),
               OutlinedButton.icon(
                 onPressed: () => _pickRange(context, ref, period),
                 icon: const Icon(Icons.date_range),
-                label: Text(
-                  '${_date(period.from)} to '
-                  '${_date(period.to.subtract(const Duration(days: 1)))}',
-                ),
+                label: Text(l10n.reportDateRange(
+                  _date(period.from),
+                  _date(period.to.subtract(const Duration(days: 1))),
+                )),
               ),
             ],
           ),
@@ -56,44 +57,45 @@ class ReportsPage extends ConsumerWidget {
         const SizedBox(height: AppSpacing.lg),
         revenue.when(
           loading: () => const ZxLoading(),
-          error: (e, _) => _error(e),
+          error: (e, _) => _error(l10n, e),
           data: (r) => r == null
               ? const SizedBox.shrink()
               : Wrap(
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                    _Metric('Net revenue', Money(r.netRevenueMinor).format()),
-                    _Metric('Transactions', '${r.transactionCount}'),
-                    _Metric('Returns', Money(r.returnedMinor).format()),
+                    _Metric(l10n.netRevenue, Money(r.netRevenueMinor).format()),
+                    _Metric(l10n.transactions, '${r.transactionCount}'),
+                    _Metric(l10n.returns, Money(r.returnedMinor).format()),
                   ],
                 ),
         ),
         const SizedBox(height: AppSpacing.lg),
         profit.when(
           loading: () => const SizedBox.shrink(),
-          error: (e, _) => _error(e),
+          error: (e, _) => _error(l10n, e),
           data: (p) => p == null
               ? const SizedBox.shrink()
               : Wrap(
                   spacing: 12,
                   runSpacing: 12,
                   children: [
-                    _Metric('COGS', Money(p.cogsMinor).format()),
-                    _Metric('Gross profit', Money(p.grossProfitMinor).format()),
-                    _Metric('Expenses', Money(p.expensesMinor).format()),
-                    _Metric('Net profit', Money(p.netProfitMinor).format()),
+                    _Metric(l10n.cogsAbbrev, Money(p.cogsMinor).format()),
+                    _Metric(
+                        l10n.grossProfit, Money(p.grossProfitMinor).format()),
+                    _Metric(l10n.navExpenses, Money(p.expensesMinor).format()),
+                    _Metric(l10n.netProfit, Money(p.netProfitMinor).format()),
                   ],
                 ),
         ),
         const SizedBox(height: AppSpacing.xl),
         _Section(
-          title: 'Daily sales',
+          title: l10n.dailySales,
           child: trend.when(
             loading: () => const ZxLoading(),
-            error: (e, _) => _error(e),
+            error: (e, _) => _error(l10n, e),
             data: (rows) => rows.isEmpty
-                ? const Text('No sales in this period.')
+                ? Text(l10n.noSalesInPeriod)
                 : Column(
                     children: [
                       for (final row in rows)
@@ -114,10 +116,10 @@ class ReportsPage extends ConsumerWidget {
           children: [
             Expanded(
               child: _Section(
-                title: 'Top products',
+                title: l10n.topProducts,
                 child: products.when(
                   loading: () => const ZxLoading(),
-                  error: (e, _) => _error(e),
+                  error: (e, _) => _error(l10n, e),
                   data: (rows) => Column(
                     children: [
                       for (final row in rows)
@@ -136,10 +138,10 @@ class ReportsPage extends ConsumerWidget {
             const SizedBox(width: AppSpacing.lg),
             Expanded(
               child: _Section(
-                title: 'Expenses by category',
+                title: l10n.expensesByCategory,
                 child: expenses.when(
                   loading: () => const ZxLoading(),
-                  error: (e, _) => _error(e),
+                  error: (e, _) => _error(l10n, e),
                   data: (rows) => Column(
                     children: [
                       for (final row in rows)
@@ -157,29 +159,32 @@ class ReportsPage extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         _Section(
-          title: 'Cash flow',
+          title: l10n.cashFlow,
           child: cashFlow.when(
             loading: () => const ZxLoading(),
-            error: (e, _) => _error(e),
+            error: (e, _) => _error(l10n, e),
             data: (row) => row == null
                 ? const SizedBox.shrink()
                 : Wrap(
                     spacing: 24,
                     children: [
-                      Text('Inflows: ${Money(row.inflowMinor).format()}'),
-                      Text('Outflows: ${Money(row.outflowMinor).format()}'),
-                      Text('Net: ${Money(row.netMinor).format()}'),
+                      Text(
+                          '${l10n.inflows}: ${Money(row.inflowMinor).format()}'),
+                      Text(
+                          '${l10n.outflows}: ${Money(row.outflowMinor).format()}'),
+                      Text('${l10n.net}: ${Money(row.netMinor).format()}'),
                     ],
                   ),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
         _Section(
-          title:
-              'Inventory valuation · ${ref.watch(sessionControllerProvider).branch?.name ?? ''}',
+          title: l10n.inventoryValuation(
+            ref.watch(sessionControllerProvider).branch?.name ?? '',
+          ),
           child: valuation.when(
             loading: () => const ZxLoading(),
-            error: (e, _) => _error(e),
+            error: (e, _) => _error(l10n, e),
             data: (rows) => Column(
               children: [
                 for (final row in rows.take(20))
@@ -197,17 +202,20 @@ class ReportsPage extends ConsumerWidget {
         ),
         const SizedBox(height: AppSpacing.lg),
         _Section(
-          title: 'Branch performance',
+          title: l10n.branchPerformance,
           child: branches.when(
             loading: () => const ZxLoading(),
-            error: (e, _) => _error(e),
+            error: (e, _) => _error(l10n, e),
             data: (rows) => Column(
               children: [
                 for (final row in rows)
                   ListTile(
                     title: Text(row.branchName),
                     subtitle: Text(
-                      '${row.transactionCount} transactions · expenses ${Money(row.expensesMinor).format()}',
+                      l10n.transactionsAndExpenses(
+                        '${row.transactionCount}',
+                        Money(row.expensesMinor).format(),
+                      ),
                     ),
                     trailing: Text(Money(row.revenueMinor).format()),
                   ),
@@ -220,7 +228,8 @@ class ReportsPage extends ConsumerWidget {
     );
   }
 
-  static Widget _error(Object error) => Text('Could not load report: $error');
+  static Widget _error(AppLocalizations l10n, Object error) =>
+      Text(l10n.reportLoadError('$error'));
 
   Future<void> _pickRange(
     BuildContext context,
@@ -263,13 +272,15 @@ class ReportsPage extends ConsumerWidget {
           .export(filter, outputPath: location.path);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Report exported to $filePath')),
+        SnackBar(
+            content:
+                Text(AppLocalizations.of(context)!.reportExported(filePath))),
       );
     } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not export report: $error')),
-      );
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content:
+              Text(AppLocalizations.of(context)!.reportExportError('$error'))));
     }
   }
 

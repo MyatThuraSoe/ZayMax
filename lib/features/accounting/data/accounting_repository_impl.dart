@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audit/audit_event_writer.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
@@ -314,10 +315,12 @@ class AccountingRepositoryImpl implements AccountingRepository {
           from: from,
           to: to,
         );
+        final closureId = existing?.id ?? _uuid.v4();
+        final closedAt = DateTime.now();
         if (existing == null) {
           await _database.into(_database.monthlyAccountingClosures).insert(
                 MonthlyAccountingClosuresCompanion.insert(
-                  id: _uuid.v4(),
+                  id: closureId,
                   organizationId: organizationId,
                   periodStart: from,
                   periodEnd: to,
@@ -333,12 +336,29 @@ class AccountingRepositoryImpl implements AccountingRepository {
             MonthlyAccountingClosuresCompanion(
               status: const Value('closed'),
               closedBy: Value(userId),
-              closedAt: Value(DateTime.now()),
+              closedAt: Value(closedAt),
               debitMinor: Value(summary.debitMinor),
               creditMinor: Value(summary.creditMinor),
             ),
           );
         }
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: null,
+          actorUserId: userId,
+          action: 'accounting_period.closed',
+          entityType: 'accounting_period',
+          entityId: closureId,
+          referenceType: 'accounting_period',
+          referenceId: closureId,
+          occurredAt: closedAt,
+          details: {
+            'period_start_ms': from.millisecondsSinceEpoch,
+            'period_end_ms': to.millisecondsSinceEpoch,
+            'debit_minor': summary.debitMinor,
+            'credit_minor': summary.creditMinor,
+          },
+        );
       });
       return const Success(null);
     } catch (error, stack) {
@@ -385,14 +405,30 @@ class AccountingRepositoryImpl implements AccountingRepository {
               ))
             .getSingleOrNull();
         if (closure == null) return false;
+        final reopenedAt = DateTime.now();
         await (_database.update(_database.monthlyAccountingClosures)
               ..where((row) => row.id.equals(closure.id)))
             .write(
           MonthlyAccountingClosuresCompanion(
             status: const Value('reopened'),
             reopenedBy: Value(userId),
-            reopenedAt: Value(DateTime.now()),
+            reopenedAt: Value(reopenedAt),
           ),
+        );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: null,
+          actorUserId: userId,
+          action: 'accounting_period.reopened',
+          entityType: 'accounting_period',
+          entityId: closure.id,
+          referenceType: 'accounting_period',
+          referenceId: closure.id,
+          occurredAt: reopenedAt,
+          details: {
+            'period_start_ms': from.millisecondsSinceEpoch,
+            'period_end_ms': to.millisecondsSinceEpoch,
+          },
         );
         return true;
       });

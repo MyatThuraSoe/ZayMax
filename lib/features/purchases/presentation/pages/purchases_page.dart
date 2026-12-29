@@ -6,6 +6,7 @@ import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../providers/purchase_providers.dart';
 
@@ -14,6 +15,7 @@ class PurchasesPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final session = ref.watch(sessionControllerProvider);
     final purchases = ref.watch(purchasesProvider);
     final canManage = session.can(ZxPermission.managePurchases.code);
@@ -22,21 +24,21 @@ class PurchasesPage extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Purchases',
-          subtitle: 'Supplier orders and stock receiving.',
+          title: l10n.navPurchases,
+          subtitle: l10n.purchasesSubtitle,
           action: Wrap(
             spacing: AppSpacing.sm,
             children: [
               OutlinedButton.icon(
                 onPressed: () => context.go('/purchases/suppliers'),
                 icon: const Icon(Icons.people_alt_outlined),
-                label: const Text('Suppliers'),
+                label: Text(l10n.suppliers),
               ),
               if (canManage)
                 FilledButton.icon(
                   onPressed: () => context.go('/purchases/new'),
                   icon: const Icon(Icons.add),
-                  label: const Text('New purchase'),
+                  label: Text(l10n.newPurchase),
                 ),
             ],
           ),
@@ -46,20 +48,19 @@ class PurchasesPage extends ConsumerWidget {
           child: purchases.when(
             loading: () => const ZxLoading(),
             error: (error, _) => ZxEmptyState(
-              title: 'Could not load purchases',
+              title: l10n.purchasesLoadError,
               message: '$error',
               icon: Icons.error_outline,
             ),
             data: (rows) => rows.isEmpty
                 ? ZxEmptyState(
-                    title: 'No purchases yet',
-                    message:
-                        'Record a supplier purchase to receive stock into a branch.',
+                    title: l10n.noPurchasesYet,
+                    message: l10n.purchasesEmptyHint,
                     icon: Icons.local_shipping_outlined,
                     action: canManage
                         ? FilledButton(
                             onPressed: () => context.go('/purchases/new'),
-                            child: const Text('New purchase'),
+                            child: Text(l10n.newPurchase),
                           )
                         : null,
                   )
@@ -70,12 +71,13 @@ class PurchasesPage extends ConsumerWidget {
                         width: double.infinity,
                         child: DataTable(
                           showCheckboxColumn: false,
-                          columns: const [
-                            DataColumn(label: Text('Number')),
-                            DataColumn(label: Text('Supplier')),
-                            DataColumn(label: Text('Status')),
-                            DataColumn(label: Text('Total'), numeric: true),
-                            DataColumn(label: Text('Balance'), numeric: true),
+                          columns: [
+                            DataColumn(label: Text(l10n.number)),
+                            DataColumn(label: Text(l10n.supplier)),
+                            DataColumn(label: Text(l10n.status)),
+                            DataColumn(label: Text(l10n.total), numeric: true),
+                            DataColumn(
+                                label: Text(l10n.balance), numeric: true),
                           ],
                           rows: [
                             for (final purchase in rows)
@@ -115,6 +117,7 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final received = status == 'received';
     final color = received ? Colors.green : Colors.orange;
     return Container(
@@ -124,7 +127,7 @@ class _StatusChip extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        received ? 'Received' : 'Draft',
+        received ? l10n.received : l10n.draft,
         style: TextStyle(color: color, fontWeight: FontWeight.w600),
       ),
     );

@@ -5,23 +5,25 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../providers/order_providers.dart';
 
 class OrdersPage extends ConsumerWidget {
   const OrdersPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final orders = ref.watch(ordersProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Orders',
-          subtitle: 'Facebook, Messenger, phone and other recorded orders.',
+          title: l10n.navOrders,
+          subtitle: l10n.ordersSubtitle,
           action: FilledButton.icon(
             onPressed: () => context.go('/orders/new'),
             icon: const Icon(Icons.add_shopping_cart),
-            label: const Text('New order'),
+            label: Text(l10n.newOrder),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -29,14 +31,13 @@ class OrdersPage extends ConsumerWidget {
           child: orders.when(
             loading: () => const ZxLoading(),
             error: (error, _) => ZxEmptyState(
-              title: 'Could not load orders',
+              title: l10n.ordersLoadError,
               message: '$error',
             ),
             data: (rows) => rows.isEmpty
-                ? const ZxEmptyState(
-                    title: 'No orders yet',
-                    message:
-                        'Record an order from Facebook, Messenger or phone.',
+                ? ZxEmptyState(
+                    title: l10n.noOrdersYet,
+                    message: l10n.ordersEmptyHint,
                     icon: Icons.shopping_bag_outlined,
                   )
                 : ZxCard(
@@ -46,13 +47,13 @@ class OrdersPage extends ConsumerWidget {
                         width: double.infinity,
                         child: DataTable(
                           showCheckboxColumn: false,
-                          columns: const [
-                            DataColumn(label: Text('Order')),
-                            DataColumn(label: Text('Customer')),
-                            DataColumn(label: Text('Source')),
-                            DataColumn(label: Text('Status')),
-                            DataColumn(label: Text('Payment')),
-                            DataColumn(label: Text('Total'), numeric: true),
+                          columns: [
+                            DataColumn(label: Text(l10n.order)),
+                            DataColumn(label: Text(l10n.customer)),
+                            DataColumn(label: Text(l10n.source)),
+                            DataColumn(label: Text(l10n.status)),
+                            DataColumn(label: Text(l10n.payment)),
+                            DataColumn(label: Text(l10n.total), numeric: true),
                           ],
                           rows: [
                             for (final order in rows)

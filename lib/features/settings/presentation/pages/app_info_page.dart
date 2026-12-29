@@ -1,20 +1,66 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../../app/config/app_config.dart';
+import '../../../../app/localization/app_locale_provider.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 
-class AppInfoPage extends StatelessWidget {
+class AppInfoPage extends ConsumerWidget {
   const AppInfoPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
+    final locale = ref.watch(appLocaleProvider);
     return ListView(
       children: [
         const PageHeader(
           title: 'App information',
           subtitle: 'ZayMax application and MegaCode company details.',
+        ),
+        const SizedBox(height: AppSpacing.lg),
+        ZxCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.languageTitle,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(l10n.languageDescription),
+              const SizedBox(height: AppSpacing.md),
+              DropdownButtonFormField<Locale>(
+                key: ValueKey(locale.languageCode),
+                initialValue: locale,
+                decoration: InputDecoration(labelText: l10n.languageTitle),
+                items: [
+                  DropdownMenuItem(
+                    value: supportedAppLocales[0],
+                    child: Text(l10n.languageEnglish),
+                  ),
+                  DropdownMenuItem(
+                    value: supportedAppLocales[1],
+                    child: Text(l10n.languageBurmese),
+                  ),
+                ],
+                onChanged: (value) async {
+                  if (value == null) return;
+                  try {
+                    await ref.read(appLocaleProvider.notifier).setLocale(value);
+                  } catch (_) {
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text(l10n.localeSaveFailed)),
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: AppSpacing.lg),
         ZxCard(

@@ -5,6 +5,7 @@ import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../providers/accounting_providers.dart';
 
@@ -13,6 +14,7 @@ class AccountingPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final period = ref.watch(accountingPeriodProvider);
     final summary = ref.watch(accountingSummaryProvider);
     final journal = ref.watch(accountingJournalProvider);
@@ -22,9 +24,8 @@ class AccountingPage extends ConsumerWidget {
     return ListView(
       children: [
         PageHeader(
-          title: 'Accounting ledger',
-          subtitle:
-              'Double-entry monthly ledger derived from real transactions.',
+          title: l10n.accountingLedger,
+          subtitle: l10n.accountingSubtitle,
           action: OutlinedButton.icon(
             onPressed: () => _pickMonth(context, ref, period),
             icon: const Icon(Icons.calendar_month_outlined),
@@ -37,15 +38,15 @@ class AccountingPage extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Monthly account totals',
+                l10n.monthlyAccountTotals,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.md),
               summary.when(
                 loading: () => const ZxLoading(),
-                error: (error, _) => Text('Could not load summary: $error'),
+                error: (error, _) => Text(l10n.summaryLoadError('$error')),
                 data: (value) => value == null
-                    ? const Text('Select a business.')
+                    ? Text(l10n.selectBusiness)
                     : Column(
                         children: [
                           for (final account in value.accounts)
@@ -62,8 +63,10 @@ class AccountingPage extends ConsumerWidget {
                             ),
                           const Divider(),
                           Text(
-                            'Debits ${Money(value.debitMinor).format()} · '
-                            'Credits ${Money(value.creditMinor).format()}',
+                            l10n.debitsCredits(
+                              Money(value.debitMinor).format(),
+                              Money(value.creditMinor).format(),
+                            ),
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                         ],
@@ -74,15 +77,14 @@ class AccountingPage extends ConsumerWidget {
                 loading: () => FilledButton.icon(
                   onPressed: null,
                   icon: const Icon(Icons.lock_outline),
-                  label: const Text('Checking month status…'),
+                  label: Text(l10n.checkingMonthStatus),
                 ),
-                error: (error, _) =>
-                    Text('Could not check month status: $error'),
+                error: (error, _) => Text(l10n.checkMonthError('$error')),
                 data: (isClosed) => isClosed
                     ? Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text('This month is closed.'),
+                          Text(l10n.monthClosed),
                           const SizedBox(height: AppSpacing.sm),
                           OutlinedButton.icon(
                             onPressed: session.business == null ||
@@ -93,7 +95,7 @@ class AccountingPage extends ConsumerWidget {
                                 ? null
                                 : () => _reopenMonth(context, ref, period),
                             icon: const Icon(Icons.lock_open_outlined),
-                            label: const Text('Reopen this month'),
+                            label: Text(l10n.reopenMonth),
                           ),
                         ],
                       )
@@ -106,7 +108,7 @@ class AccountingPage extends ConsumerWidget {
                             ? null
                             : () => _closeMonth(context, ref, period),
                         icon: const Icon(Icons.lock_outline),
-                        label: const Text('Close this month'),
+                        label: Text(l10n.closeMonth),
                       ),
               ),
             ],
@@ -118,15 +120,15 @@ class AccountingPage extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Journal',
+                l10n.journal,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.md),
               journal.when(
                 loading: () => const ZxLoading(),
-                error: (error, _) => Text('Could not load journal: $error'),
+                error: (error, _) => Text(l10n.journalLoadError('$error')),
                 data: (rows) => rows.isEmpty
-                    ? const Text('No accounting entries for this month.')
+                    ? Text(l10n.noAccountingEntries)
                     : Column(
                         children: [
                           for (final row in rows)
@@ -175,37 +177,37 @@ class AccountingPage extends ConsumerWidget {
     WidgetRef ref,
     DateTimeRange period,
   ) async {
+    final l10n = AppLocalizations.of(context)!;
     final confirmation = _month(period.start);
     final controller = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setState) => AlertDialog(
-          title: const Text('Close accounting month?'),
+          title: Text(l10n.closeAccountingMonthPrompt),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                  'Type $confirmation to confirm. The current month cannot be closed.'),
+              Text(l10n.confirmMonthClose(confirmation)),
               const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: controller,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(labelText: 'Month'),
+                decoration: InputDecoration(labelText: l10n.month),
               ),
             ],
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel'),
+              child: Text(l10n.cancel),
             ),
             FilledButton(
               onPressed: controller.text.trim() == confirmation
                   ? () => Navigator.pop(dialogContext, true)
                   : null,
-              child: const Text('Close month'),
+              child: Text(l10n.closeMonth),
             ),
           ],
         ),
@@ -234,7 +236,7 @@ class AccountingPage extends ConsumerWidget {
         ref.invalidate(accountingJournalProvider);
         ref.invalidate(accountingMonthClosedProvider);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Month closed successfully.')),
+          SnackBar(content: Text(l10n.monthClosedSuccessfully)),
         );
       },
     );
@@ -245,21 +247,22 @@ class AccountingPage extends ConsumerWidget {
     WidgetRef ref,
     DateTimeRange period,
   ) async {
+    final l10n = AppLocalizations.of(context)!;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Reopen accounting month?'),
+        title: Text(l10n.reopenAccountingMonthPrompt),
         content: Text(
-          'Reopen ${_month(period.start)} to allow transactions to be recorded in this period?',
+          l10n.reopenMonthConfirm(_month(period.start)),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Reopen month'),
+            child: Text(l10n.reopenMonth),
           ),
         ],
       ),
@@ -283,7 +286,7 @@ class AccountingPage extends ConsumerWidget {
       (_) {
         ref.invalidate(accountingMonthClosedProvider);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Month reopened successfully.')),
+          SnackBar(content: Text(l10n.reopenMonthSuccessfully)),
         );
       },
     );

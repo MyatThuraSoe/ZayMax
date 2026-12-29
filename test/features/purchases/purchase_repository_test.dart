@@ -434,6 +434,11 @@ void main() {
       await database.select(database.purchaseReceiptEvents).get(),
       hasLength(1),
     );
+    final auditEvents = await (database.select(database.auditEvents)
+          ..where((row) => row.action.equals('purchase.closed_short')))
+        .get();
+    expect(auditEvents, hasLength(1));
+    expect(auditEvents.single.entityId, purchaseId);
 
     final detail = await purchases.purchaseDetail(
       organizationId: organizationId,

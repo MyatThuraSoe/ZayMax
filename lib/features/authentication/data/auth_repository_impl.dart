@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audit/audit_event_writer.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
@@ -558,6 +559,18 @@ class AuthRepositoryImpl implements AuthRepository {
                 ),
               );
         }
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: null,
+          actorUserId: callerUserId,
+          action: 'employee.created',
+          entityType: 'employee',
+          entityId: userId,
+          referenceType: 'membership',
+          referenceId: membershipId,
+          occurredAt: DateTime.now(),
+          details: {'assigned_branch_count': branchIds.length},
+        );
         return Success(
           AppUser(
               id: userId,
@@ -633,6 +646,17 @@ class AuthRepositoryImpl implements AuthRepository {
                       roleId: roleId,
                     ),
                   );
+              await AuditEventWriter(_database).record(
+                organizationId: organizationId,
+                branchId: null,
+                actorUserId: callerUserId,
+                action: 'employee.role_assigned',
+                entityType: 'membership',
+                entityId: membership.id,
+                referenceType: 'role',
+                referenceId: roleId,
+                occurredAt: DateTime.now(),
+              );
               return const Success(null);
             },
           ));
@@ -659,6 +683,15 @@ class AuthRepositoryImpl implements AuthRepository {
               await (_database.update(_database.memberships)
                     ..where((row) => row.id.equals(membership.id)))
                   .write(const MembershipsCompanion(status: Value('inactive')));
+              await AuditEventWriter(_database).record(
+                organizationId: organizationId,
+                branchId: null,
+                actorUserId: callerUserId,
+                action: 'employee.deactivated',
+                entityType: 'membership',
+                entityId: membership.id,
+                occurredAt: DateTime.now(),
+              );
               return const Success(null);
             },
           ));
@@ -689,13 +722,25 @@ class AuthRepositoryImpl implements AuthRepository {
             membershipId: membershipId,
             operation: (membership) async {
               final hash = await _hasher.hash(newPassword);
+              final resetAt = DateTime.now();
               await (_database.update(_database.users)
                     ..where((row) => row.id.equals(membership.userId)))
                   .write(UsersCompanion(
                 passwordHash: Value(hash),
                 quickPinHash: const Value(null),
-                updatedAt: Value(DateTime.now()),
+                updatedAt: Value(resetAt),
               ));
+              await AuditEventWriter(_database).record(
+                organizationId: organizationId,
+                branchId: null,
+                actorUserId: callerUserId,
+                action: 'employee.password_reset',
+                entityType: 'employee',
+                entityId: membership.userId,
+                referenceType: 'membership',
+                referenceId: membership.id,
+                occurredAt: resetAt,
+              );
               return const Success(null);
             },
           ));

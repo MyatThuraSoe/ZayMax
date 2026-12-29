@@ -62,6 +62,11 @@ void main() {
       await repository.permissionsFor(employee.id, organizationId),
       contains('process_sales'),
     );
+    final auditEvent = await (database.select(database.auditEvents)
+          ..where((row) => row.action.equals('employee.created')))
+        .getSingle();
+    expect(auditEvent.actorUserId, owner.id);
+    expect(auditEvent.entityId, employee.id);
   });
 
   test(
@@ -107,6 +112,17 @@ void main() {
     expect(await repository.businessesFor(employee.id), isEmpty);
     expect(
         await repository.permissionsFor(employee.id, organizationId), isEmpty);
+    final auditActions = (await database.select(database.auditEvents).get())
+        .map((row) => row.action)
+        .toSet();
+    expect(
+      auditActions,
+      containsAll({
+        'employee.created',
+        'employee.password_reset',
+        'employee.deactivated',
+      }),
+    );
   });
 
   test('password change and owner recovery work offline', () async {

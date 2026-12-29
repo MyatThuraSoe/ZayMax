@@ -7,6 +7,7 @@ import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../../settings/presentation/providers/shop_info_providers.dart';
 import '../../domain/entities/sales_entities.dart';
@@ -33,6 +34,7 @@ class _PosPageState extends ConsumerState<PosPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final products = ref.watch(posProductsProvider);
     final cart = ref.watch(posCartProvider);
     final pricing = ref.watch(posCartPricingProvider);
@@ -43,12 +45,12 @@ class _PosPageState extends ConsumerState<PosPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Point of sale',
-          subtitle: 'Search, scan and complete a cash sale offline.',
+          title: l10n.posTitle,
+          subtitle: l10n.posSubtitle,
           action: OutlinedButton.icon(
             onPressed: () => context.go('/sales'),
             icon: const Icon(Icons.receipt_long_outlined),
-            label: const Text('Sales history'),
+            label: Text(l10n.salesHistory),
           ),
         ),
         const SizedBox(height: AppSpacing.lg),
@@ -60,7 +62,7 @@ class _PosPageState extends ConsumerState<PosPage> {
           onSubmitted: (_) => _addExactBarcodeMatch(),
           decoration: InputDecoration(
             prefixIcon: const Icon(Icons.search),
-            hintText: 'Search product, SKU or scan barcode',
+            hintText: l10n.posSearchHint,
             suffixIcon: _search.text.isEmpty
                 ? null
                 : IconButton(
@@ -78,15 +80,14 @@ class _PosPageState extends ConsumerState<PosPage> {
           child: products.when(
             loading: () => const ZxLoading(),
             error: (error, _) => ZxEmptyState(
-              title: 'Could not load products',
+              title: l10n.productsLoadError,
               message: '$error',
               icon: Icons.error_outline,
             ),
             data: (rows) => rows.isEmpty
-                ? const ZxEmptyState(
-                    title: 'No products found',
-                    message:
-                        'Create active products or try another name, SKU or barcode.',
+                ? ZxEmptyState(
+                    title: l10n.noProductsFound,
+                    message: l10n.noProductsFoundHint,
                     icon: Icons.search_off,
                   )
                 : GridView.builder(
@@ -117,6 +118,8 @@ class _PosPageState extends ConsumerState<PosPage> {
       onCustomer: _chooseCustomer,
       onDiscount: _setDiscount,
       onCheckout: _checkout,
+      onHold: _holdCart,
+      onHeldCarts: _showHeldCarts,
     );
 
     return CallbackShortcuts(
@@ -195,6 +198,38 @@ class _PosPageState extends ConsumerState<PosPage> {
     );
     if (discount != null) {
       ref.read(posCartProvider.notifier).setDiscount(discount);
+    }
+  }
+
+  Future<void> _holdCart() async {
+    if (ref.read(posCartProvider).lines.isEmpty) return;
+    final label = await showDialog<String>(
+      context: context,
+      builder: (_) => const _HoldCartDialog(),
+    );
+    if (label == null) return;
+    try {
+      await ref.read(posCartProvider.notifier).holdCurrent(label: label);
+      if (mounted) _message('Sale held for later.');
+    } on StateError catch (error) {
+      if (mounted) _message(error.message);
+    } on Exception catch (error) {
+      if (mounted) _message('Could not hold the sale: $error');
+    }
+  }
+
+  Future<void> _showHeldCarts() async {
+    final cartId = await showDialog<String>(
+      context: context,
+      builder: (_) => const _HeldCartsDialog(),
+    );
+    if (cartId == null) return;
+    try {
+      await ref.read(posCartProvider.notifier).restoreHeld(cartId);
+    } on StateError catch (error) {
+      if (mounted) _message(error.message);
+    } on Exception catch (error) {
+      if (mounted) _message('Could not restore the held sale: $error');
     }
   }
 
@@ -312,6 +347,8 @@ class _CartPanel extends ConsumerWidget {
     required this.onCustomer,
     required this.onDiscount,
     required this.onCheckout,
+    required this.onHold,
+    required this.onHeldCarts,
   });
 
   final PosCartState cart;
@@ -322,6 +359,8 @@ class _CartPanel extends ConsumerWidget {
   final VoidCallback onCustomer;
   final VoidCallback onDiscount;
   final VoidCallback onCheckout;
+  final VoidCallback onHold;
+  final VoidCallback onHeldCarts;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ZxCard(
@@ -338,6 +377,16 @@ class _CartPanel extends ConsumerWidget {
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const Spacer(),
+                  IconButton(
+                    tooltip: 'Held carts',
+                    onPressed: onHeldCarts,
+                    icon: const Icon(Icons.pause_circle_outline),
+                  ),
+                  IconButton(
+                    tooltip: 'Hold current sale',
+                    onPressed: cart.lines.isEmpty ? null : onHold,
+                    icon: const Icon(Icons.save_outlined),
+                  ),
                   TextButton(
                     onPressed: cart.lines.isEmpty
                         ? null
@@ -543,6 +592,126 @@ class _TotalRow extends StatelessWidget {
           ],
         ),
       );
+}
+
+class _HoldCartDialog extends StatefulWidget {
+  const _HoldCartDialog();
+
+  @override
+  State<_HoldCartDialog> createState() => _HoldCartDialogState();
+}
+
+class _HoldCartDialogState extends State<_HoldCartDialog> {
+  final _label = TextEditingController();
+
+  @override
+  void dispose() {
+    _label.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Hold sale'),
+        content: TextField(
+          controller: _label,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Cart label'),
+          onSubmitted: (_) => _submit(),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(onPressed: _submit, child: const Text('Hold sale')),
+        ],
+      );
+
+  void _submit() {
+    final label = _label.text.trim();
+    if (label.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a label for this sale.')),
+      );
+      return;
+    }
+    Navigator.pop(context, label);
+  }
+}
+
+class _HeldCartsDialog extends ConsumerWidget {
+  const _HeldCartsDialog();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final heldCarts = ref.watch(heldPosCartsProvider);
+    return AlertDialog(
+      title: const Text('Held carts'),
+      content: SizedBox(
+        width: 480,
+        height: 420,
+        child: heldCarts.when(
+          loading: () => const ZxLoading(),
+          error: (error, _) => ZxEmptyState(
+            title: 'Could not load held carts',
+            message: '$error',
+          ),
+          data: (carts) => carts.isEmpty
+              ? const ZxEmptyState(
+                  title: 'No held carts',
+                  message: 'Hold a sale to return to it later.',
+                  icon: Icons.pause_circle_outline,
+                )
+              : ListView.separated(
+                  itemCount: carts.length,
+                  separatorBuilder: (_, __) => const Divider(height: 1),
+                  itemBuilder: (context, index) {
+                    final cart = carts[index];
+                    return ListTile(
+                      title: Text(cart.label),
+                      subtitle: Text(
+                        '${cart.lines.length} items · ${Money(cart.totalMinor).format()} · ${cart.createdAt.toLocal()}',
+                      ),
+                      onTap: () => Navigator.pop(context, cart.id),
+                      trailing: IconButton(
+                        tooltip: 'Delete held cart',
+                        onPressed: () async {
+                          try {
+                            await ref
+                                .read(posCartProvider.notifier)
+                                .deleteHeld(cart.id);
+                          } on StateError catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(error.message)),
+                              );
+                            }
+                          } on Exception catch (error) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                    content: Text(
+                                        'Could not delete held cart: $error')),
+                              );
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Close'),
+        ),
+      ],
+    );
+  }
 }
 
 class _CustomerDialog extends ConsumerWidget {
@@ -864,6 +1033,50 @@ class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
                     onPressed: () => _setCashAmount(increment: 10000),
                     child: const Text('+10,000'),
                   ),
+                  OutlinedButton(
+                    onPressed: () => _enterCashKey('1'),
+                    child: const Text('1'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _enterCashKey('2'),
+                    child: const Text('2'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _enterCashKey('3'),
+                    child: const Text('3'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _enterCashKey('4'),
+                    child: const Text('4'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _enterCashKey('5'),
+                    child: const Text('5'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _enterCashKey('6'),
+                    child: const Text('6'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _enterCashKey('7'),
+                    child: const Text('7'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _enterCashKey('8'),
+                    child: const Text('8'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _enterCashKey('9'),
+                    child: const Text('9'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _enterCashKey('0'),
+                    child: const Text('0'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _enterCashKey('backspace'),
+                    child: const Icon(Icons.backspace_outlined),
+                  ),
                   TextButton.icon(
                     onPressed: () => setState(
                       () => _tenders.add(_TenderInput(SalePaymentMethod.card)),
@@ -899,6 +1112,27 @@ class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
         FilledButton(onPressed: _submit, child: const Text('Complete sale')),
       ],
     );
+  }
+
+  void _enterCashKey(String key) {
+    var cashIndex = _tenders.indexWhere(
+      (tender) => tender.method == SalePaymentMethod.cash,
+    );
+    if (cashIndex < 0) {
+      _tenders.add(_TenderInput(SalePaymentMethod.cash));
+      cashIndex = _tenders.length - 1;
+    }
+    final controller = _tenders[cashIndex].amount;
+    final current = _parseTenderAmount(controller.text)?.toString() ?? '';
+    final updated = key == 'backspace'
+        ? current.isEmpty
+            ? ''
+            : current.substring(0, current.length - 1)
+        : '$current$key';
+    controller
+      ..text = updated
+      ..selection = TextSelection.collapsed(offset: updated.length);
+    setState(() => _error = null);
   }
 
   void _setCashAmount({int? increment, bool exact = false}) {

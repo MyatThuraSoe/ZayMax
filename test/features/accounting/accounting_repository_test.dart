@@ -157,6 +157,11 @@ void main() {
       ),
       isTrue,
     );
+    final closedAuditEvents = await (database.select(database.auditEvents)
+          ..where((row) => row.action.equals('accounting_period.closed')))
+        .get();
+    expect(closedAuditEvents, hasLength(1));
+    expect(closedAuditEvents.single.entityId, isNotEmpty);
     expect(
       await accounting.reopenMonth(
         organizationId: organizationId,
@@ -171,6 +176,11 @@ void main() {
     expect(closure.status, 'reopened');
     expect(closure.reopenedBy, userId);
     expect(closure.reopenedAt, isNotNull);
+    final reopenedAuditEvents = await (database.select(database.auditEvents)
+          ..where((row) => row.action.equals('accounting_period.reopened')))
+        .get();
+    expect(reopenedAuditEvents, hasLength(1));
+    expect(reopenedAuditEvents.single.entityId, closure.id);
     expect(
       await accounting.isMonthClosed(
         organizationId: organizationId,

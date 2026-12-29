@@ -4,6 +4,7 @@ import '../../app/config/app_config.dart';
 import '../logging/app_logger.dart';
 import '../permissions/permissions.dart';
 import 'connection/open_connection.dart';
+import 'tables/audit_tables.dart';
 import 'tables/finance_tables.dart';
 import 'tables/identity_tables.dart';
 import 'tables/inventory_tables.dart';
@@ -17,6 +18,7 @@ part 'app_database.g.dart';
 
 @DriftDatabase(
   tables: [
+    AuditEvents,
     AppSettings,
     Users,
     Organizations,
@@ -80,6 +82,7 @@ class AppDatabase extends _$AppDatabase {
         onCreate: (migrator) async {
           await migrator.createAll();
           await _createSyncOutbox();
+          await _createAuditEventGuards();
           await _createActiveBarcodeIndex();
           await _createPerformanceIndexes();
         },
@@ -286,6 +289,10 @@ WHERE id IN (
               'INTEGER NOT NULL DEFAULT 0',
             );
           }
+          if (from < 22) {
+            await migrator.createTable(auditEvents);
+            await _createAuditEventGuards();
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -405,6 +412,31 @@ SET line_discount_minor = (
 )
 WHERE id IN (SELECT id FROM ranked_shares)
 ''');
+
+  Future<void> _createAuditEventGuards() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_audit_events_org_time '
+      'ON audit_events(organization_id, occurred_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_audit_events_entity_time '
+      'ON audit_events(entity_type, entity_id, occurred_at)',
+    );
+    await customStatement('''
+CREATE TRIGGER IF NOT EXISTS audit_events_no_update
+BEFORE UPDATE ON audit_events
+BEGIN
+  SELECT RAISE(ABORT, 'audit events are append-only');
+END
+''');
+    await customStatement('''
+CREATE TRIGGER IF NOT EXISTS audit_events_no_delete
+BEFORE DELETE ON audit_events
+BEGIN
+  SELECT RAISE(ABORT, 'audit events are append-only');
+END
+''');
+  }
 
   Future<void> _createActiveBarcodeIndex() => customStatement(
         'CREATE UNIQUE INDEX IF NOT EXISTS idx_barcodes_active_org_code '

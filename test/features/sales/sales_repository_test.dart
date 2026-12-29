@@ -456,6 +456,14 @@ void main() {
         await database.select(database.customerTransactions).get();
     expect(accountEntries.map((row) => row.amountMinor), [6000, 5000]);
     expect(accountEntries.last.balanceAfterMinor, 11000);
+    final creditAuditEvents = await (database.select(database.auditEvents)
+          ..where((row) => row.action.equals('sale.credit_charged')))
+        .get();
+    expect(creditAuditEvents, hasLength(2));
+    expect(
+      creditAuditEvents.map((row) => row.entityId).toSet(),
+      {partialSale.id, (onAccount as Success<CompletedSale>).value.id},
+    );
   });
 
   test('credit sale exceeding the configured limit is rejected atomically',

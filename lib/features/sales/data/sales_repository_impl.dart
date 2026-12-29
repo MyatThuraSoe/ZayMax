@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audit/audit_event_writer.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
@@ -560,6 +561,18 @@ class SalesRepositoryImpl implements SalesRepository {
                   createdAt: Value(now),
                 ),
               );
+          await AuditEventWriter(_database).record(
+            organizationId: organizationId,
+            branchId: draft.branchId,
+            actorUserId: userId,
+            action: 'sale.credit_charged',
+            entityType: 'sale',
+            entityId: saleId,
+            referenceType: 'customer',
+            referenceId: draft.customerId,
+            occurredAt: now,
+            details: {'amount_minor': unpaidMinor},
+          );
         }
         await _syncOutbox.enqueue(
           organizationId: organizationId,

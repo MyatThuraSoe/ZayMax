@@ -8,6 +8,7 @@ import '../../core/constants/app_constants.dart';
 import '../../core/permissions/permissions.dart';
 import '../../features/authentication/presentation/providers/auth_providers.dart';
 import '../../features/branches/presentation/pages/employee_management_dialog.dart';
+import '../../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 
 class AppShell extends ConsumerStatefulWidget {
@@ -70,100 +71,101 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionControllerProvider);
+    final l10n = AppLocalizations.of(context)!;
     final wide =
         MediaQuery.sizeOf(context).width >= AppConstants.desktopBreakpoint;
     final items = <_NavDestination>[
-      const _NavDestination(
+      _NavDestination(
         '/dashboard',
-        'Dashboard',
+        l10n.navDashboard,
         Icons.dashboard_outlined,
       ),
       if (session.can(ZxPermission.processSales.code))
-        const _NavDestination('/pos', 'POS', Icons.point_of_sale_outlined),
+        _NavDestination('/pos', l10n.navPos, Icons.point_of_sale_outlined),
       if (session.can(ZxPermission.processSales.code) ||
           session.can(ZxPermission.viewReports.code) ||
           session.can(ZxPermission.refundTransactions.code))
-        const _NavDestination(
+        _NavDestination(
           '/sales',
-          'Sales',
+          l10n.navSales,
           Icons.receipt_long_outlined,
         ),
       if (session.can(ZxPermission.manageOrders.code))
-        const _NavDestination(
+        _NavDestination(
           '/orders',
-          'Orders',
+          l10n.navOrders,
           Icons.shopping_bag_outlined,
         ),
       if (session.can(ZxPermission.manageDeliveries.code))
-        const _NavDestination(
+        _NavDestination(
           '/deliveries',
-          'Deliveries',
+          l10n.navDeliveries,
           Icons.delivery_dining_outlined,
         ),
       if (session.can(ZxPermission.viewCustomers.code))
-        const _NavDestination(
+        _NavDestination(
           '/customers',
-          'Customers',
+          l10n.navCustomers,
           Icons.people_outline,
         ),
       if (session.can(ZxPermission.managePurchases.code))
-        const _NavDestination(
+        _NavDestination(
           '/purchases',
-          'Purchases',
+          l10n.navPurchases,
           Icons.local_shipping_outlined,
         ),
       if (session.can(ZxPermission.viewProducts.code))
-        const _NavDestination(
+        _NavDestination(
           '/products',
-          'Products',
+          l10n.navProducts,
           Icons.inventory_2_outlined,
         ),
       if (session.can(ZxPermission.viewInventory.code))
-        const _NavDestination(
+        _NavDestination(
           '/inventory',
-          'Inventory',
+          l10n.navInventory,
           Icons.warehouse_outlined,
         ),
       if (session.can(ZxPermission.manageExpenses.code))
-        const _NavDestination(
+        _NavDestination(
           '/expenses',
-          'Expenses',
+          l10n.navExpenses,
           Icons.payments_outlined,
         ),
       if (session.can(ZxPermission.viewReports.code) ||
           session.can(ZxPermission.viewAccounting.code))
-        const _NavDestination(
+        _NavDestination(
           '/reports',
-          'Reports',
+          l10n.navReports,
           Icons.bar_chart_outlined,
         ),
       if (session.can(ZxPermission.viewAccounting.code))
-        const _NavDestination(
+        _NavDestination(
           '/accounting',
-          'Accounting',
+          l10n.navAccounting,
           Icons.account_balance_outlined,
         ),
       if (session.can(ZxPermission.manageBranches.code))
-        const _NavDestination(
+        _NavDestination(
           '/settings/branches',
-          'Branches',
+          l10n.navBranches,
           Icons.store_mall_directory_outlined,
         ),
       if (session.can(ZxPermission.manageSettings.code))
-        const _NavDestination(
+        _NavDestination(
           '/settings/shop-info',
-          'Shop info',
+          l10n.navShopInfo,
           Icons.storefront_outlined,
         ),
       if (session.can(ZxPermission.manageSettings.code))
-        const _NavDestination(
+        _NavDestination(
           '/settings/maintenance',
-          'Maintenance',
+          l10n.navMaintenance,
           Icons.settings_outlined,
         ),
-      const _NavDestination(
+      _NavDestination(
         '/settings/app-info',
-        'App info',
+        l10n.navAppInfo,
         Icons.info_outline,
       ),
     ];
@@ -205,13 +207,14 @@ class _AppShellState extends ConsumerState<AppShell>
             ),
             const Divider(height: 1),
             Tooltip(
-              message:
-                  _showMenuLabels ? 'Hide menu labels' : 'Show menu labels',
+              message: _showMenuLabels
+                  ? l10n.hideMenuLabelsTooltip
+                  : l10n.showMenuLabelsTooltip,
               child: ListTile(
                 leading: Icon(
                   _showMenuLabels ? Icons.chevron_left : Icons.chevron_right,
                 ),
-                title: _showMenuLabels ? const Text('Hide labels') : null,
+                title: _showMenuLabels ? Text(l10n.hideMenuLabels) : null,
                 contentPadding: EdgeInsets.symmetric(
                   horizontal: _showMenuLabels ? 16 : 24,
                 ),
@@ -266,36 +269,36 @@ class _AppShellState extends ConsumerState<AppShell>
                       child: Center(
                         child: Text(
                           '${session.user?.displayName ?? ''} · '
-                          '${session.branch?.name ?? 'No branch'}',
+                          '${session.branch?.name ?? l10n.noBranch}',
                         ),
                       ),
                     ),
                   if (session.can(ZxPermission.manageEmployees.code) ||
                       session.can(ZxPermission.manageBranches.code))
                     IconButton(
-                      tooltip: 'Employee accounts',
+                      tooltip: l10n.employeeAccounts,
                       onPressed: () =>
                           showEmployeeManagementDialog(context, ref),
                       icon: const Icon(Icons.manage_accounts_outlined),
                     ),
                   IconButton(
-                    tooltip: 'Change password',
+                    tooltip: l10n.changePassword,
                     onPressed: _changePassword,
                     icon: const Icon(Icons.key_outlined),
                   ),
                   IconButton(
-                    tooltip: 'Set quick PIN',
+                    tooltip: l10n.setQuickPin,
                     onPressed: _setQuickPin,
                     icon: const Icon(Icons.dialpad_outlined),
                   ),
                   IconButton(
-                    tooltip: 'Lock session',
+                    tooltip: l10n.lockSession,
                     onPressed:
                         ref.read(sessionControllerProvider.notifier).lock,
                     icon: const Icon(Icons.lock_outline),
                   ),
                   IconButton(
-                    tooltip: 'Switch business',
+                    tooltip: l10n.switchBusiness,
                     onPressed: ref
                         .read(sessionControllerProvider.notifier)
                         .switchBusiness,
@@ -337,6 +340,7 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   Future<void> _setQuickPin() async {
+    final l10n = AppLocalizations.of(context)!;
     final user = ref.read(sessionControllerProvider).user;
     if (user == null) return;
     final currentPassword = TextEditingController();
@@ -344,7 +348,7 @@ class _AppShellState extends ConsumerState<AppShell>
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Set quick PIN'),
+        title: Text(l10n.setQuickPin),
         content: SizedBox(
           width: 420,
           child: Column(
@@ -353,17 +357,13 @@ class _AppShellState extends ConsumerState<AppShell>
               TextField(
                 controller: currentPassword,
                 obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Current password',
-                ),
+                decoration: InputDecoration(labelText: l10n.currentPassword),
               ),
               TextField(
                 controller: pin,
                 obscureText: true,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Quick PIN (4 to 8 digits)',
-                ),
+                decoration: InputDecoration(labelText: l10n.quickPinInputHint),
               ),
             ],
           ),
@@ -371,7 +371,7 @@ class _AppShellState extends ConsumerState<AppShell>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () async {
@@ -388,7 +388,7 @@ class _AppShellState extends ConsumerState<AppShell>
                 (_) => Navigator.pop(dialogContext, true),
               );
             },
-            child: const Text('Save PIN'),
+            child: Text(l10n.savePin),
           ),
         ],
       ),
@@ -397,11 +397,12 @@ class _AppShellState extends ConsumerState<AppShell>
     pin.dispose();
     if (saved == true && mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Quick PIN saved.')));
+          .showSnackBar(SnackBar(content: Text(l10n.quickPinSaved)));
     }
   }
 
   Future<void> _changePassword() async {
+    final l10n = AppLocalizations.of(context)!;
     final current = TextEditingController();
     final next = TextEditingController();
     final recovery = TextEditingController();
@@ -411,34 +412,41 @@ class _AppShellState extends ConsumerState<AppShell>
     final saved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Change password'),
+        title: Text(l10n.changePasswordTitle),
         content: SizedBox(
           width: 420,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
-                  controller: current,
-                  obscureText: true,
-                  decoration:
-                      const InputDecoration(labelText: 'Current password')),
+                controller: current,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: l10n.currentPassword,
+                ),
+              ),
               TextField(
-                  controller: next,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                      labelText: 'New password (8+ characters)')),
+                controller: next,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: l10n.newPasswordHint,
+                ),
+              ),
               TextField(
-                  controller: recovery,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                      labelText: 'New owner recovery code (optional)')),
+                controller: recovery,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: l10n.recoveryCodeHint,
+                ),
+              ),
             ],
           ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(l10n.cancel),
+          ),
           FilledButton(
             onPressed: () async {
               final result =
@@ -456,7 +464,7 @@ class _AppShellState extends ConsumerState<AppShell>
                 (_) => Navigator.pop(dialogContext, true),
               );
             },
-            child: const Text('Update password'),
+            child: Text(l10n.updatePassword),
           ),
         ],
       ),
@@ -466,7 +474,7 @@ class _AppShellState extends ConsumerState<AppShell>
     recovery.dispose();
     if (saved == true && mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Password updated.')));
+          .showSnackBar(SnackBar(content: Text(l10n.passwordUpdated)));
     }
   }
 }
@@ -504,6 +512,7 @@ class _SessionLockOverlayState extends State<_SessionLockOverlay> {
   }
 
   Future<void> _submit() async {
+    final l10n = AppLocalizations.of(context)!;
     if (_busy || _password.text.isEmpty) return;
     setState(() {
       _busy = true;
@@ -513,12 +522,13 @@ class _SessionLockOverlayState extends State<_SessionLockOverlay> {
     if (!mounted) return;
     setState(() {
       _busy = false;
-      _error = unlocked ? null : 'Incorrect password.';
+      _error = unlocked ? null : l10n.incorrectPassword;
       if (unlocked) _password.clear();
     });
   }
 
   Future<void> _switchUser() async {
+    final l10n = AppLocalizations.of(context)!;
     final username = TextEditingController();
     final pin = TextEditingController();
     var busy = false;
@@ -541,7 +551,7 @@ class _SessionLockOverlayState extends State<_SessionLockOverlay> {
       } else {
         setDialogState(() {
           busy = false;
-          errorMessage = 'Incorrect username or quick PIN.';
+          errorMessage = l10n.incorrectUsernameOrPin;
         });
       }
     }
@@ -554,7 +564,7 @@ class _SessionLockOverlayState extends State<_SessionLockOverlay> {
             dialogContext = activeContext;
             updateDialog = setDialogState;
             return AlertDialog(
-              title: const Text('Switch user'),
+              title: Text(l10n.switchUserTitle),
               content: SizedBox(
                 width: 360,
                 child: Column(
@@ -563,13 +573,13 @@ class _SessionLockOverlayState extends State<_SessionLockOverlay> {
                     TextField(
                       controller: username,
                       autofocus: true,
-                      decoration: const InputDecoration(labelText: 'Username'),
+                      decoration: InputDecoration(labelText: l10n.username),
                     ),
                     TextField(
                       controller: pin,
                       obscureText: true,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'Quick PIN'),
+                      decoration: InputDecoration(labelText: l10n.quickPin),
                       onSubmitted: (_) => submit(),
                     ),
                     if (errorMessage != null) ...[
@@ -587,11 +597,11 @@ class _SessionLockOverlayState extends State<_SessionLockOverlay> {
               actions: [
                 TextButton(
                   onPressed: busy ? null : () => Navigator.pop(activeContext),
-                  child: const Text('Cancel'),
+                  child: Text(l10n.cancel),
                 ),
                 FilledButton(
                   onPressed: busy ? null : submit,
-                  child: Text(busy ? 'Switching...' : 'Switch user'),
+                  child: Text(busy ? l10n.switching : l10n.switchUser),
                 ),
               ],
             );
@@ -605,55 +615,60 @@ class _SessionLockOverlayState extends State<_SessionLockOverlay> {
   }
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: Theme.of(context).colorScheme.scrim.withOpacity(0.82),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(AppSpacing.xxl),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.lock_outline, size: 42),
-                    const SizedBox(height: AppSpacing.md),
-                    Text('Session locked',
-                        style: Theme.of(context).textTheme.headlineSmall),
-                    const SizedBox(height: AppSpacing.sm),
-                    const Text('Enter your password to continue.'),
-                    const SizedBox(height: AppSpacing.md),
-                    TextField(
-                      controller: _password,
-                      autofocus: true,
-                      obscureText: true,
-                      decoration: InputDecoration(
-                        labelText: 'Password',
-                        errorText: _error,
-                      ),
-                      onSubmitted: (_) => _submit(),
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Material(
+      color: Theme.of(context).colorScheme.scrim.withOpacity(0.82),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xxl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.lock_outline, size: 42),
+                  const SizedBox(height: AppSpacing.md),
+                  Text(
+                    l10n.sessionLocked,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(l10n.enterPasswordToContinue),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: _password,
+                    autofocus: true,
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: l10n.password,
+                      errorText: _error,
                     ),
-                    const SizedBox(height: AppSpacing.md),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        onPressed: _busy ? null : _submit,
-                        child: Text(_busy ? 'Checking...' : 'Unlock'),
-                      ),
+                    onSubmitted: (_) => _submit(),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton(
+                      onPressed: _busy ? null : _submit,
+                      child: Text(_busy ? l10n.checking : l10n.unlock),
                     ),
-                    TextButton(
-                      onPressed: _busy ? null : _switchUser,
-                      child: const Text('Switch user with quick PIN'),
-                    ),
-                    TextButton(
-                      onPressed: widget.onLogout,
-                      child: const Text('Sign out'),
-                    ),
-                  ],
-                ),
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : _switchUser,
+                    child: Text(l10n.switchUserWithQuickPin),
+                  ),
+                  TextButton(
+                    onPressed: widget.onLogout,
+                    child: Text(l10n.signOut),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
