@@ -7,6 +7,7 @@ import '../../../../core/permissions/permissions.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../../settings/presentation/providers/shop_info_providers.dart';
 import '../../domain/entities/sales_entities.dart';
 import '../../domain/services/sale_rules.dart';
 import '../providers/sales_providers.dart';
@@ -31,6 +32,8 @@ class _PosPageState extends ConsumerState<PosPage> {
   Widget build(BuildContext context) {
     final products = ref.watch(posProductsProvider);
     final cart = ref.watch(posCartProvider);
+    final pricing = ref.watch(posCartPricingProvider);
+    final shopInfo = ref.watch(shopInfoProvider);
     final session = ref.watch(sessionControllerProvider);
     final wide = MediaQuery.sizeOf(context).width >= 1250;
     final productPanel = Column(
@@ -101,6 +104,11 @@ class _PosPageState extends ConsumerState<PosPage> {
     );
     final cartPanel = _CartPanel(
       cart: cart,
+      pricing: pricing,
+      canCheckout: shopInfo.hasValue,
+      pricingError: shopInfo.hasError
+          ? 'Shop pricing could not be loaded: ${shopInfo.error}'
+          : null,
       canDiscount: session.can(ZxPermission.applyDiscounts.code),
       onCustomer: _chooseCustomer,
       onDiscount: _setDiscount,
@@ -172,18 +180,24 @@ class _PosPageState extends ConsumerState<PosPage> {
 
   Future<void> _checkout() async {
     final cart = ref.read(posCartProvider);
+    final pricing = ref.read(posCartPricingProvider);
     if (cart.lines.isEmpty) {
       _message('Add at least one product to the cart.');
       return;
     }
-    final tendered = await showDialog<int>(
+    final payments = await showDialog<List<SalePaymentDraft>>(
       context: context,
-      builder: (_) => _CashCheckoutDialog(totalMinor: cart.totalMinor),
+      builder: (_) => _CashCheckoutDialog(totalMinor: pricing.totalMinor),
     );
-    if (tendered == null) return;
-    final result = await ref
-        .read(salesActionsProvider)
-        .checkoutCash(tenderedMinor: tendered);
+    if (payments == null) return;
+    final tendered = payments.fold<int>(
+      0,
+      (sum, payment) => sum + payment.amountMinor,
+    );
+    final result = await ref.read(salesActionsProvider).checkoutCash(
+          tenderedMinor: tendered,
+          payments: payments,
+        );
     if (!mounted) return;
     await result.fold(
       (failure) async => _message(failure.message),
@@ -264,14 +278,20 @@ class _ProductTile extends StatelessWidget {
 class _CartPanel extends ConsumerWidget {
   const _CartPanel({
     required this.cart,
+    required this.pricing,
+    required this.canCheckout,
     required this.canDiscount,
+    this.pricingError,
     required this.onCustomer,
     required this.onDiscount,
     required this.onCheckout,
   });
 
   final PosCartState cart;
+  final PosCartPricing pricing;
+  final bool canCheckout;
   final bool canDiscount;
+  final String? pricingError;
   final VoidCallback onCustomer;
   final VoidCallback onDiscount;
   final VoidCallback onCheckout;
@@ -363,20 +383,32 @@ class _CartPanel extends ConsumerWidget {
                   ),
                   const SizedBox(height: AppSpacing.md),
                   _TotalRow(label: 'Subtotal', amount: cart.subtotalMinor),
-                  if (cart.discountMinor > 0)
+                  if (pricing.discountMinor > 0)
                     _TotalRow(
                       label: 'Discount',
-                      amount: -cart.discountMinor,
+                      amount: -pricing.discountMinor,
                     ),
+                  if (pricing.taxMinor > 0)
+                    _TotalRow(label: 'Tax', amount: pricing.taxMinor),
                   const Divider(),
                   _TotalRow(
                     label: 'Total',
-                    amount: cart.totalMinor,
+                    amount: pricing.totalMinor,
                     prominent: true,
                   ),
+                  if (pricingError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      child: Text(
+                        pricingError!,
+                        style: TextStyle(
+                            color: Theme.of(context).colorScheme.error),
+                      ),
+                    ),
                   const SizedBox(height: AppSpacing.md),
                   FilledButton.icon(
-                    onPressed: cart.lines.isEmpty ? null : onCheckout,
+                    onPressed:
+                        cart.lines.isEmpty || !canCheckout ? null : onCheckout,
                     icon: const Icon(Icons.payments_outlined),
                     label: const Padding(
                       padding: EdgeInsets.symmetric(vertical: 5),
@@ -649,25 +681,46 @@ class _CashCheckoutDialog extends StatefulWidget {
 }
 
 class _CashCheckoutDialogState extends State<_CashCheckoutDialog> {
-  late final TextEditingController _tendered = TextEditingController(
-    text: widget.totalMinor.toString(),
-  );
+  final List<_TenderInput> _tenders = [
+    _TenderInput(SalePaymentMethod.cash),
+  ];
   String? _error;
 
   @override
+  void initState() {
+    super.initState();
+    _tenders.first.amount.text = widget.totalMinor.toString();
+  }
+
+  @override
   void dispose() {
-    _tendered.dispose();
+    for (final tender in _tenders) {
+      tender.amount.dispose();
+    }
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final parsed = int.tryParse(_tendered.text) ?? 0;
-    final change = parsed >= widget.totalMinor ? parsed - widget.totalMinor : 0;
+    final totalTendered = _tenders.fold<int>(
+      0,
+      (sum, tender) => sum + (int.tryParse(tender.amount.text) ?? 0),
+    );
+    final cashTendered = _tenders
+        .where((tender) => tender.method == SalePaymentMethod.cash)
+        .fold<int>(
+          0,
+          (sum, tender) => sum + (int.tryParse(tender.amount.text) ?? 0),
+        );
+    final nonCashTendered = totalTendered - cashTendered;
+    final cashNeeded = widget.totalMinor > nonCashTendered
+        ? widget.totalMinor - nonCashTendered
+        : 0;
+    final change = cashTendered > cashNeeded ? cashTendered - cashNeeded : 0;
     return AlertDialog(
-      title: const Text('Cash checkout'),
+      title: const Text('Complete sale'),
       content: SizedBox(
-        width: 390,
+        width: 460,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -678,19 +731,75 @@ class _CashCheckoutDialogState extends State<_CashCheckoutDialog> {
               prominent: true,
             ),
             const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: _tendered,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              onChanged: (_) => setState(() => _error = null),
-              onSubmitted: (_) => _submit(),
-              decoration: InputDecoration(
-                labelText: 'Cash tendered (MMK)',
-                errorText: _error,
+            for (var index = 0; index < _tenders.length; index++)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: DropdownButtonFormField<SalePaymentMethod>(
+                        key: ObjectKey(_tenders[index]),
+                        initialValue: _tenders[index].method,
+                        decoration: const InputDecoration(labelText: 'Method'),
+                        items: [
+                          for (final method in SalePaymentMethod.values)
+                            DropdownMenuItem(
+                              value: method,
+                              child: Text(method.label),
+                            ),
+                        ],
+                        onChanged: (method) {
+                          if (method != null) {
+                            setState(() {
+                              _tenders[index].method = method;
+                              _error = null;
+                            });
+                          }
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: TextField(
+                        controller: _tenders[index].amount,
+                        autofocus: index == 0,
+                        keyboardType: TextInputType.number,
+                        onChanged: (_) => setState(() => _error = null),
+                        decoration: const InputDecoration(
+                          labelText: 'Amount (MMK)',
+                        ),
+                      ),
+                    ),
+                    if (_tenders.length > 1)
+                      IconButton(
+                        tooltip: 'Remove payment',
+                        onPressed: () => setState(() {
+                          _tenders.removeAt(index).amount.dispose();
+                          _error = null;
+                        }),
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                  ],
+                ),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setState(
+                  () => _tenders.add(_TenderInput(SalePaymentMethod.card)),
+                ),
+                icon: const Icon(Icons.add),
+                label: const Text('Add payment method'),
               ),
             ),
+            if (_error != null)
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             const SizedBox(height: AppSpacing.md),
-            _TotalRow(label: 'Change due', amount: change),
+            _TotalRow(label: 'Tendered', amount: totalTendered),
+            _TotalRow(label: 'Cash change due', amount: change),
           ],
         ),
       ),
@@ -705,13 +814,40 @@ class _CashCheckoutDialogState extends State<_CashCheckoutDialog> {
   }
 
   void _submit() {
-    final value = int.tryParse(_tendered.text.trim());
-    if (value == null || value < widget.totalMinor) {
-      setState(() => _error = 'Tendered cash must cover the sale total.');
+    final payments = <SalePaymentDraft>[];
+    for (final tender in _tenders) {
+      final amount = int.tryParse(tender.amount.text.trim());
+      if (amount == null || amount <= 0) {
+        setState(() => _error = 'Enter a positive amount for each payment.');
+        return;
+      }
+      payments.add(
+        SalePaymentDraft(paymentMethod: tender.method, amountMinor: amount),
+      );
+    }
+    final totalTendered = payments.fold<int>(
+      0,
+      (sum, payment) => sum + payment.amountMinor,
+    );
+    final nonCashTendered = payments
+        .where((payment) => payment.paymentMethod != SalePaymentMethod.cash)
+        .fold<int>(0, (sum, payment) => sum + payment.amountMinor);
+    if (totalTendered < widget.totalMinor) {
+      setState(() => _error = 'Payments must cover the sale total.');
       return;
     }
-    Navigator.pop(context, value);
+    if (nonCashTendered > widget.totalMinor) {
+      setState(() => _error = 'Non-cash payments cannot exceed the total.');
+      return;
+    }
+    Navigator.pop(context, payments);
   }
+}
+
+class _TenderInput {
+  _TenderInput(this.method);
+  SalePaymentMethod method;
+  final TextEditingController amount = TextEditingController();
 }
 
 class _SaleCompleteDialog extends StatelessWidget {
@@ -730,7 +866,7 @@ class _SaleCompleteDialog extends StatelessWidget {
               Text(sale.receiptNumber),
               const SizedBox(height: AppSpacing.lg),
               _TotalRow(label: 'Total', amount: sale.totalMinor),
-              _TotalRow(label: 'Cash', amount: sale.amountPaidMinor),
+              _TotalRow(label: 'Paid', amount: sale.amountPaidMinor),
               _TotalRow(
                 label: 'Change due',
                 amount: sale.changeMinor,

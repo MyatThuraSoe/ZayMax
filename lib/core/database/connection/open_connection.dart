@@ -10,7 +10,14 @@ import '../../../app/config/app_config.dart';
 QueryExecutor openConnection() {
   return LazyDatabase(() async {
     final file = File(await databaseFilePath());
-    return NativeDatabase.createInBackground(file);
+    return NativeDatabase.createInBackground(
+      file,
+      setup: (database) {
+        database.execute('PRAGMA journal_mode = WAL');
+        database.execute('PRAGMA synchronous = NORMAL');
+        database.execute('PRAGMA busy_timeout = 5000');
+      },
+    );
   });
 }
 

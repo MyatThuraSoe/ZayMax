@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as path;
@@ -7,19 +8,30 @@ import '../domain/entities/report_entities.dart';
 import '../domain/repositories/report_repository.dart';
 
 class ReportCsvExporter {
-  ReportCsvExporter(this._repository);
+  ReportCsvExporter(this._repository, {Directory? outputDirectory})
+      : _outputDirectory = outputDirectory;
 
   final ReportRepository _repository;
+  final Directory? _outputDirectory;
 
-  Future<String> export(ReportFilter filter) async {
+  Future<String> export(
+    ReportFilter filter, {
+    String? outputPath,
+  }) async {
     final csv = await _repository.exportCsv(filter);
-    final directory = await getDownloadsDirectory() ??
-        await getApplicationDocumentsDirectory();
-    final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
-    final file = File(
-      path.join(directory.path, 'zaymax-report-$timestamp.csv'),
-    );
-    await file.writeAsString(csv);
+    final file = outputPath == null
+        ? File(
+            path.join(
+              (_outputDirectory ??
+                      await getDownloadsDirectory() ??
+                      await getApplicationDocumentsDirectory())
+                  .path,
+              'zaymax-report-'
+              '${DateTime.now().toIso8601String().replaceAll(':', '-')}.csv',
+            ),
+          )
+        : File(outputPath);
+    await file.writeAsString('\uFEFF$csv', encoding: utf8);
     return file.path;
   }
 }

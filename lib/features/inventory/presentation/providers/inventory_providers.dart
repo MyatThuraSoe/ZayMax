@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -69,6 +71,27 @@ class InventoryFilterController extends Notifier<InventoryFilter> {
       state = state.copyWith(lowStockOnly: !state.lowStockOnly);
 }
 
+final debouncedInventoryQueryProvider =
+    StreamProvider.autoDispose<String>((ref) {
+  final controller = StreamController<String>();
+  Timer? timer;
+  var query = ref.read(inventoryFilterProvider).query;
+  controller.add(query);
+  ref.listen(inventoryFilterProvider, (_, filter) {
+    if (filter.query == query) return;
+    query = filter.query;
+    timer?.cancel();
+    timer = Timer(const Duration(milliseconds: 275), () {
+      if (!controller.isClosed) controller.add(query);
+    });
+  });
+  ref.onDispose(() {
+    timer?.cancel();
+    controller.close();
+  });
+  return controller.stream;
+});
+
 final inventoryBranchesProvider = StreamProvider<List<InventoryBranch>>((ref) {
   final session = ref.watch(sessionControllerProvider);
   final organizationId = session.business?.id;
@@ -87,7 +110,10 @@ final inventoryListProvider = StreamProvider<List<InventoryItem>>((ref) {
   final session = ref.watch(sessionControllerProvider);
   final organizationId = session.business?.id;
   final branchId = ref.watch(activeInventoryBranchIdProvider);
-  final filter = ref.watch(inventoryFilterProvider);
+  final lowStockOnly = ref.watch(
+    inventoryFilterProvider.select((filter) => filter.lowStockOnly),
+  );
+  final query = ref.watch(debouncedInventoryQueryProvider).value ?? '';
   if (organizationId == null ||
       branchId == null ||
       !session.canAccessBranch(branchId)) {
@@ -96,13 +122,13 @@ final inventoryListProvider = StreamProvider<List<InventoryItem>>((ref) {
   return ref.watch(inventoryRepositoryProvider).watchInventory(
         organizationId: organizationId,
         branchId: branchId,
-        query: filter.query,
-        lowStockOnly: filter.lowStockOnly,
+        query: query,
+        lowStockOnly: lowStockOnly,
       );
 });
 
 final inventorySummaryProvider = Provider<InventorySummary>((ref) {
-  final items = ref.watch(inventoryListProvider).value ?? const [];
+  final items = ref.watch(allBranchInventoryProvider).value ?? const [];
   return InventorySummary.fromItems(items);
 });
 
@@ -142,12 +168,10 @@ class MovementFilterController extends Notifier<MovementFilter> {
   @override
   MovementFilter build() => const MovementFilter();
 
-  void setType(StockMovementType? type) =>
-      state = MovementFilter(type: type);
+  void setType(StockMovementType? type) => state = MovementFilter(type: type);
 }
 
-final stockMovementsProvider =
-    StreamProvider<List<StockMovementDetail>>((ref) {
+final stockMovementsProvider = StreamProvider<List<StockMovementDetail>>((ref) {
   final session = ref.watch(sessionControllerProvider);
   final organizationId = session.business?.id;
   final branchId = ref.watch(activeInventoryBranchIdProvider);
@@ -168,8 +192,7 @@ class InventoryActions {
   InventoryActions(this._ref);
   final Ref _ref;
 
-  InventoryRepository get _repository =>
-      _ref.read(inventoryRepositoryProvider);
+  InventoryRepository get _repository => _ref.read(inventoryRepositoryProvider);
 
   Result<_InventoryContext> _guard() {
     final session = _ref.read(sessionControllerProvider);
@@ -216,7 +239,8 @@ class InventoryActions {
     final controller = _ref.read(sessionControllerProvider.notifier);
     final sourceFailure = controller.requireBranch(draft.sourceBranchId);
     if (sourceFailure != null) return FailureResult(sourceFailure);
-    final destinationFailure = controller.requireBranch(draft.destinationBranchId);
+    final destinationFailure =
+        controller.requireBranch(draft.destinationBranchId);
     if (destinationFailure != null) return FailureResult(destinationFailure);
     final deviceId = await _ref.read(deviceIdentityProvider).getOrCreate();
     return guard.fold(

@@ -32,6 +32,7 @@ class Sales extends Table {
   TextColumn get currencyCode => text().withDefault(const Constant('MMK'))();
   IntColumn get subtotalMinor => integer()();
   IntColumn get discountMinor => integer().withDefault(const Constant(0))();
+  IntColumn get taxMinor => integer().withDefault(const Constant(0))();
   IntColumn get totalMinor => integer()();
   IntColumn get amountPaidMinor => integer()();
   IntColumn get changeMinor => integer().withDefault(const Constant(0))();

@@ -81,6 +81,7 @@ class AppDatabase extends _$AppDatabase {
           await migrator.createAll();
           await _createSyncOutbox();
           await _createActiveBarcodeIndex();
+          await _createPerformanceIndexes();
         },
         onUpgrade: (migrator, from, to) async {
           AppLogger.info('Migrating database from v$from to v$to');
@@ -266,6 +267,19 @@ WHERE id IN (
               'ALTER TABLE users ADD COLUMN quick_pin_hash TEXT',
             );
           }
+          if (from < 18) await _createPerformanceIndexes();
+          if (from < 19) {
+            await customStatement(
+              'ALTER TABLE sales ADD COLUMN tax_minor '
+              'INTEGER NOT NULL DEFAULT 0',
+            );
+          }
+          if (from < 20) {
+            await customStatement(
+              'ALTER TABLE sale_returns ADD COLUMN tax_refund_minor '
+              'INTEGER NOT NULL DEFAULT 0',
+            );
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -390,6 +404,27 @@ WHERE id IN (SELECT id FROM ranked_shares)
         'CREATE UNIQUE INDEX IF NOT EXISTS idx_barcodes_active_org_code '
         'ON barcodes(organization_id, code) WHERE deleted_at IS NULL',
       );
+
+  Future<void> _createPerformanceIndexes() async {
+    for (final statement in [
+      'CREATE INDEX IF NOT EXISTS idx_sales_org_completed_at '
+          'ON sales(organization_id, completed_at)',
+      'CREATE INDEX IF NOT EXISTS idx_sale_items_sale_id '
+          'ON sale_items(sale_id)',
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_branch_variant_created '
+          'ON stock_movements(branch_id, product_variant_id, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_barcodes_code ON barcodes(code)',
+      'CREATE INDEX IF NOT EXISTS idx_customer_transactions_customer '
+          'ON customer_transactions(customer_id)',
+      'CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id)',
+      'CREATE INDEX IF NOT EXISTS idx_purchase_items_purchase '
+          'ON purchase_items(purchase_id)',
+      'CREATE INDEX IF NOT EXISTS idx_financial_transactions_org_occurred '
+          'ON financial_transactions(organization_id, occurred_at)',
+    ]) {
+      await customStatement(statement);
+    }
+  }
 
   Future<void> _createSyncOutbox() async {
     await customStatement('''

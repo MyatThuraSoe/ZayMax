@@ -110,7 +110,8 @@ void main() {
     final row = await (database.select(database.inventoryLevels)
           ..where(
             (t) =>
-                t.branchId.equals(branchId) & t.productVariantId.equals(variant),
+                t.branchId.equals(branchId) &
+                t.productVariantId.equals(variant),
           ))
         .getSingleOrNull();
     return row?.quantityOnHand ?? 0;
@@ -120,6 +121,25 @@ void main() {
     final rows = await database.select(database.stockMovements).get();
     return rows.length;
   }
+
+  test('inventory search filters by SKU in SQLite', () async {
+    final matches = await repository
+        .watchInventory(
+          organizationId: org,
+          branchId: mainBranch,
+          query: 'BAS-0001',
+        )
+        .first;
+    final missing = await repository
+        .watchInventory(
+          organizationId: org,
+          branchId: mainBranch,
+          query: 'missing',
+        )
+        .first;
+    expect(matches.map((item) => item.variantId), [variant]);
+    expect(missing, isEmpty);
+  });
 
   test('opening count creates a level and one traceable movement', () async {
     final result = await repository.applyAdjustment(
@@ -253,7 +273,8 @@ void main() {
     expect(await movementCount(), 0);
   });
 
-  test('inventory stream reports low stock using the variant threshold', () async {
+  test('inventory stream reports low stock using the variant threshold',
+      () async {
     await repository.applyAdjustment(
       organizationId: org,
       userId: user,

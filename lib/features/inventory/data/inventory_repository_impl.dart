@@ -60,7 +60,15 @@ class InventoryRepositoryImpl implements InventoryRepository {
         OrderingTerm.asc(_database.productVariants.sku),
       ]);
 
-    final normalized = query.trim().toLowerCase();
+    final normalized = query.trim();
+    if (normalized.isNotEmpty) {
+      select.where(
+        _database.products.name.contains(normalized) |
+            _database.productVariants.name.contains(normalized) |
+            _database.productVariants.sku.contains(normalized) |
+            _database.barcodes.code.contains(normalized),
+      );
+    }
     return select.watch().map((rows) {
       final items = <InventoryItem>[];
       for (final result in rows) {
@@ -81,11 +89,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
           costPriceMinor: variant.costPriceMinor,
           sellingPriceMinor: variant.sellingPriceMinor,
         );
-        final matches = normalized.isEmpty ||
-            item.displayName.toLowerCase().contains(normalized) ||
-            item.sku.toLowerCase().contains(normalized) ||
-            (item.barcode ?? '').toLowerCase().contains(normalized);
-        if (matches && (!lowStockOnly || item.isLowStock)) items.add(item);
+        if (!lowStockOnly || item.isLowStock) items.add(item);
       }
       return items;
     });
@@ -151,7 +155,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
               referenceId: movement.referenceId,
               reason: movement.reason,
               note: movement.note,
-              createdByName: result.readTableOrNull(_database.users)?.displayName,
+              createdByName:
+                  result.readTableOrNull(_database.users)?.displayName,
               createdAt: movement.createdAt,
             );
           }).toList(),
@@ -271,7 +276,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
     } on ArgumentError catch (error) {
       return FailureResult(ValidationFailure(error.message.toString()));
     } catch (error, stack) {
-      AppLogger.error('Stock adjustment failed', error: error, stackTrace: stack);
+      AppLogger.error('Stock adjustment failed',
+          error: error, stackTrace: stack);
       return const FailureResult(
         DatabaseFailure('Could not save the stock adjustment.'),
       );

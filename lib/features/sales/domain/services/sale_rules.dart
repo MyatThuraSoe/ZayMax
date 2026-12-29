@@ -70,29 +70,47 @@ abstract final class SaleRules {
     return subtotalMinor - discountMinor;
   }
 
+  static int taxAmount({
+    required int taxableMinor,
+    required int taxBasisPoints,
+  }) {
+    if (taxableMinor < 0 || taxBasisPoints < 0 || taxBasisPoints > 10000) {
+      throw ArgumentError('Invalid taxable amount or tax percentage.');
+    }
+    return (taxableMinor * taxBasisPoints + 5000) ~/ 10000;
+  }
+
   static List<int> allocateDiscountToLines({
     required List<int> lineTotalsMinor,
     required int discountMinor,
+  }) =>
+      allocateAmountToLines(
+        lineTotalsMinor: lineTotalsMinor,
+        amountMinor: discountMinor,
+      );
+
+  static List<int> allocateAmountToLines({
+    required List<int> lineTotalsMinor,
+    required int amountMinor,
   }) {
     if (lineTotalsMinor.any((amount) => amount < 0)) {
       throw ArgumentError('Line totals cannot be negative.');
     }
     final subtotal = lineTotalsMinor.fold<int>(0, (sum, value) => sum + value);
-    if (discountMinor < 0 || discountMinor > subtotal) {
-      throw ArgumentError('Invalid sale discount allocation.');
+    if (amountMinor < 0 || amountMinor > subtotal) {
+      throw ArgumentError('Invalid proportional amount allocation.');
     }
     if (subtotal == 0) return List.filled(lineTotalsMinor.length, 0);
 
     final allocations = [
-      for (final amount in lineTotalsMinor) discountMinor * amount ~/ subtotal,
+      for (final amount in lineTotalsMinor) amountMinor * amount ~/ subtotal,
     ];
     var remainder =
-        discountMinor - allocations.fold<int>(0, (sum, amount) => sum + amount);
+        amountMinor - allocations.fold<int>(0, (sum, amount) => sum + amount);
     final order = List.generate(lineTotalsMinor.length, (index) => index)
       ..sort((left, right) {
-        final leftRemainder = discountMinor * lineTotalsMinor[left] % subtotal;
-        final rightRemainder =
-            discountMinor * lineTotalsMinor[right] % subtotal;
+        final leftRemainder = amountMinor * lineTotalsMinor[left] % subtotal;
+        final rightRemainder = amountMinor * lineTotalsMinor[right] % subtotal;
         final byRemainder = rightRemainder.compareTo(leftRemainder);
         return byRemainder != 0 ? byRemainder : left.compareTo(right);
       });

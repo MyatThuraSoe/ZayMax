@@ -25,61 +25,67 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     required String organizationId,
     String query = '',
   }) {
-    final select = _database.select(_database.suppliers)
-      ..where(
-        (row) =>
-            row.organizationId.equals(organizationId) &
-            row.isActive.equals(true) &
-            row.deletedAt.isNull(),
-      )
-      ..orderBy([(row) => OrderingTerm.asc(row.name)]);
     final normalized = query.trim().toLowerCase();
-    return select.watch().asyncMap((rows) async {
-      final result = <SupplierSummary>[];
-      for (final row in rows) {
-        if (normalized.isNotEmpty &&
-            !row.name.toLowerCase().contains(normalized) &&
-            !(row.phone ?? '').toLowerCase().contains(normalized)) {
-          continue;
-        }
-        final purchases = await (_database.select(_database.purchases)
-              ..where(
-                (purchase) =>
-                    purchase.organizationId.equals(organizationId) &
-                    purchase.supplierId.equals(row.id),
-              ))
-            .get();
-        final returns = await (_database.select(_database.supplierReturns)
-              ..where(
-                (supplierReturn) =>
-                    supplierReturn.organizationId.equals(organizationId) &
-                    supplierReturn.supplierId.equals(row.id),
-              ))
-            .get();
-        result.add(
-          SupplierSummary(
-            id: row.id,
-            name: row.name,
-            contactName: row.contactName,
-            phone: row.phone,
-            purchaseCount: purchases.length,
-            totalPurchasedMinor: purchases.fold(
-              0,
-              (sum, purchase) => sum + purchase.totalMinor,
-            ),
-            amountPaidMinor: purchases.fold(
-              0,
-              (sum, purchase) => sum + purchase.amountPaidMinor,
-            ),
-            returnedMinor: returns.fold(
-              0,
-              (sum, supplierReturn) => sum + supplierReturn.totalMinor,
-            ),
-          ),
+    return _database
+        .customSelect(
+          '''
+SELECT s.id, s.name, s.contact_name, s.phone,
+       COALESCE(p.purchase_count, 0) AS purchase_count,
+       COALESCE(p.total_purchased_minor, 0) AS total_purchased_minor,
+       COALESCE(p.amount_paid_minor, 0) AS amount_paid_minor,
+       COALESCE(r.returned_minor, 0) AS returned_minor
+FROM suppliers s
+LEFT JOIN (
+  SELECT supplier_id, COUNT(*) AS purchase_count,
+         SUM(total_minor) AS total_purchased_minor,
+         SUM(amount_paid_minor) AS amount_paid_minor
+  FROM purchases
+  WHERE organization_id = ?
+  GROUP BY supplier_id
+) p ON p.supplier_id = s.id
+LEFT JOIN (
+  SELECT supplier_id, SUM(total_minor) AS returned_minor
+  FROM supplier_returns
+  WHERE organization_id = ?
+  GROUP BY supplier_id
+) r ON r.supplier_id = s.id
+WHERE s.organization_id = ? AND s.is_active = 1 AND s.deleted_at IS NULL
+ORDER BY s.name
+''',
+          variables: [
+            Variable.withString(organizationId),
+            Variable.withString(organizationId),
+            Variable.withString(organizationId),
+          ],
+          readsFrom: {
+            _database.suppliers,
+            _database.purchases,
+            _database.supplierReturns,
+          },
+        )
+        .watch()
+        .map(
+          (rows) => rows
+              .map(
+                (row) => SupplierSummary(
+                  id: row.read<String>('id'),
+                  name: row.read<String>('name'),
+                  contactName: row.readNullable<String>('contact_name'),
+                  phone: row.readNullable<String>('phone'),
+                  purchaseCount: row.read<int>('purchase_count'),
+                  totalPurchasedMinor: row.read<int>('total_purchased_minor'),
+                  amountPaidMinor: row.read<int>('amount_paid_minor'),
+                  returnedMinor: row.read<int>('returned_minor'),
+                ),
+              )
+              .where(
+                (row) =>
+                    normalized.isEmpty ||
+                    row.name.toLowerCase().contains(normalized) ||
+                    (row.phone ?? '').toLowerCase().contains(normalized),
+              )
+              .toList(),
         );
-      }
-      return result;
-    });
   }
 
   @override
@@ -357,6 +363,17 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         );
         for (var index = 0; index < items.length; index++) {
           final item = items[index];
+          final remainingQuantity =
+              item.quantityOrdered - item.quantityReceived;
+          if (remainingQuantity <= 0) continue;
+          await _updateVariantCostAfterReceipt(
+            organizationId: organizationId,
+            userId: userId,
+            variantId: item.productVariantId,
+            receivedQuantity: remainingQuantity,
+            receivedUnitCostMinor: item.unitCostMinor,
+            changedAt: now,
+          );
           final level = await (_database.select(_database.inventoryLevels)
                 ..where(
                   (row) =>
@@ -367,7 +384,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
           final current = level?.quantityOnHand ?? 0;
           final next = StockRules.quantityAfter(
             currentQuantity: current,
-            quantityDelta: item.quantityOrdered,
+            quantityDelta: remainingQuantity,
           );
           if (level == null) {
             await _database.into(_database.inventoryLevels).insert(
@@ -397,7 +414,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                   branchId: purchase.branchId,
                   productVariantId: item.productVariantId,
                   movementType: StockMovementType.purchaseReceived.code,
-                  quantityDelta: item.quantityOrdered,
+                  quantityDelta: remainingQuantity,
                   quantityAfter: next,
                   referenceType: const Value('purchase'),
                   referenceId: Value(purchaseId),
@@ -415,8 +432,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                   branchId: purchase.branchId,
                   purchaseId: purchase.id,
                   purchaseItemId: item.id,
-                  quantity: item.quantityOrdered,
-                  amountMinor: item.quantityOrdered * item.unitCostMinor,
+                  quantity: remainingQuantity,
+                  amountMinor: remainingQuantity * item.unitCostMinor,
                   idempotencyKey: 'purchase:$purchaseId:receipt:${item.id}',
                   occurredAt: now,
                 ),
@@ -559,6 +576,14 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
               'Cannot receive more than $remaining units of ${item.sku}.',
             );
           }
+          await _updateVariantCostAfterReceipt(
+            organizationId: organizationId,
+            userId: userId,
+            variantId: line.variantId,
+            receivedQuantity: line.quantity,
+            receivedUnitCostMinor: item.unitCostMinor,
+            changedAt: now,
+          );
           final level = await (_database.select(_database.inventoryLevels)
                 ..where(
                   (row) =>
@@ -1071,6 +1096,73 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       (_database.select(_database.purchases)
             ..where((row) => row.idempotencyKey.equals(key)))
           .getSingleOrNull();
+
+  Future<void> _updateVariantCostAfterReceipt({
+    required String organizationId,
+    required String userId,
+    required String variantId,
+    required int receivedQuantity,
+    required int receivedUnitCostMinor,
+    required DateTime changedAt,
+  }) async {
+    final variant = await (_database.select(_database.productVariants)
+          ..where(
+            (row) =>
+                row.id.equals(variantId) &
+                row.organizationId.equals(organizationId),
+          ))
+        .getSingleOrNull();
+    if (variant == null) {
+      throw const _PurchaseRuleException('A received product was not found.');
+    }
+
+    // Variant cost is shared across branches, so include all organization stock.
+    final stockLevels = await (_database.select(_database.inventoryLevels)
+          ..where(
+            (row) =>
+                row.organizationId.equals(organizationId) &
+                row.productVariantId.equals(variantId),
+          ))
+        .get();
+    final currentQuantity = stockLevels.fold<int>(
+      0,
+      (quantity, level) => quantity + level.quantityOnHand,
+    );
+    final totalQuantity = currentQuantity + receivedQuantity;
+    final nextCostMinor = currentQuantity <= 0
+        ? receivedUnitCostMinor
+        : (variant.costPriceMinor * currentQuantity +
+                receivedUnitCostMinor * receivedQuantity +
+                totalQuantity ~/ 2) ~/
+            totalQuantity;
+    if (nextCostMinor == variant.costPriceMinor) return;
+
+    await (_database.update(_database.productVariants)
+          ..where((row) => row.id.equals(variantId)))
+        .write(
+      ProductVariantsCompanion(
+        costPriceMinor: Value(nextCostMinor),
+        updatedAt: Value(changedAt),
+        version: Value(variant.version + 1),
+      ),
+    );
+    await _database.into(_database.productPriceChanges).insert(
+          ProductPriceChangesCompanion.insert(
+            id: _uuid.v4(),
+            organizationId: organizationId,
+            productVariantId: variantId,
+            oldCostMinor: variant.costPriceMinor,
+            newCostMinor: nextCostMinor,
+            oldSellingPriceMinor: variant.sellingPriceMinor,
+            newSellingPriceMinor: variant.sellingPriceMinor,
+            oldWholesalePriceMinor: Value(variant.wholesalePriceMinor),
+            newWholesalePriceMinor: Value(variant.wholesalePriceMinor),
+            reason: 'Purchase received (weighted-average cost)',
+            changedBy: userId,
+            changedAt: Value(changedAt),
+          ),
+        );
+  }
 
   Future<_CheckedPurchaseLine> _loadLine(
     String organizationId,

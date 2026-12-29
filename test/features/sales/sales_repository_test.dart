@@ -1,7 +1,7 @@
 @Tags(['database'])
 library;
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zaymax/core/database/app_database.dart';
@@ -136,6 +136,25 @@ void main() {
 
   tearDown(() => database.close());
 
+  test('POS search filters products by SKU in SQLite', () async {
+    final matches = await sales
+        .watchPosProducts(
+          organizationId: org,
+          branchId: branch,
+          query: 'BAS-0001',
+        )
+        .first;
+    final missing = await sales
+        .watchPosProducts(
+          organizationId: org,
+          branchId: branch,
+          query: 'missing',
+        )
+        .first;
+    expect(matches.map((product) => product.variantId), [variantA]);
+    expect(missing, isEmpty);
+  });
+
   test('a cash sale writes sale, items, payment and stock movement atomically',
       () async {
     await stock(variantA, 10);
@@ -185,6 +204,48 @@ void main() {
     expect(saleMovements.single.referenceId, sale.id);
   });
 
+  test('split payments allocate amounts and change by payment method',
+      () async {
+    await stock(variantA, 5);
+
+    final result = await sales.completeCashSale(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: const SaleDraft(
+        branchId: branch,
+        lines: [
+          SaleLineDraft(variantId: variantA, quantity: 2, unitPriceMinor: 5000),
+        ],
+        tenderedMinor: 0,
+        idempotencyKey: 'checkout-split-tender',
+        payments: [
+          SalePaymentDraft(
+            paymentMethod: SalePaymentMethod.cash,
+            amountMinor: 5000,
+          ),
+          SalePaymentDraft(
+            paymentMethod: SalePaymentMethod.card,
+            amountMinor: 6000,
+          ),
+        ],
+      ),
+    );
+
+    final sale = (result as Success<CompletedSale>).value;
+    expect(sale.amountPaidMinor, 11000);
+    expect(sale.changeMinor, 1000);
+    final payments = await database.select(database.salePayments).get();
+    expect(payments.map((payment) => payment.paymentMethod), ['cash', 'card']);
+    expect(payments.map((payment) => payment.amountMinor), [4000, 6000]);
+    expect(payments.map((payment) => payment.changeMinor), [1000, 0]);
+    final transactions = await (database.select(database.financialTransactions)
+          ..where((row) => row.transactionType.equals('sale_payment')))
+        .get();
+    expect(transactions.map((row) => row.paymentMethod), ['cash', 'card']);
+    expect(transactions.map((row) => row.amountMinor), [4000, 6000]);
+  });
+
   test('a percentage discount is recorded and reduces the total', () async {
     await stock(variantA, 5);
 
@@ -219,6 +280,45 @@ void main() {
     final discounts = await database.select(database.saleDiscounts).get();
     expect(discounts.single.amountMinor, 1000);
     expect(discounts.single.authorizedBy, user);
+  });
+
+  test('shop discount and tax settings determine the charged total', () async {
+    await stock(variantA, 5);
+    await (database.update(database.organizations)
+          ..where((row) => row.id.equals(org)))
+        .write(
+      const OrganizationsCompanion(
+        discountEnabled: Value(true),
+        discountType: Value('PERCENTAGE'),
+        discountValue: Value(1000),
+        taxPercentageBasisPoints: Value(1000),
+      ),
+    );
+
+    final result = await sales.completeCashSale(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: const SaleDraft(
+        branchId: branch,
+        lines: [
+          SaleLineDraft(variantId: variantA, quantity: 2, unitPriceMinor: 5000),
+        ],
+        tenderedMinor: 10000,
+        idempotencyKey: 'checkout-shop-pricing',
+      ),
+    );
+
+    final completed = (result as Success<CompletedSale>).value;
+    expect(completed.subtotalMinor, 10000);
+    expect(completed.discountMinor, 1000);
+    expect(completed.taxMinor, 900);
+    expect(completed.totalMinor, 9900);
+    expect(completed.changeMinor, 100);
+    final stored = (await database.select(database.sales).getSingle());
+    expect(stored.taxMinor, 900);
+    final discounts = await database.select(database.saleDiscounts).get();
+    expect(discounts.single.reason, 'Default shop discount');
   });
 
   test('insufficient stock rolls the whole sale back', () async {
@@ -447,6 +547,27 @@ void main() {
         await sales.watchSales(organizationId: org, branchId: branch).first;
     expect(history, hasLength(1));
     expect(history.single.itemQuantity, 2);
+    expect(
+      await sales
+          .watchSales(
+            organizationId: org,
+            branchId: branch,
+            query: history.single.receiptNumber,
+          )
+          .first,
+      hasLength(1),
+    );
+    expect(
+      await sales
+          .watchSales(
+            organizationId: org,
+            branchId: branch,
+            limit: 1,
+            offset: 1,
+          )
+          .first,
+      isEmpty,
+    );
 
     final receipt =
         await sales.saleReceipt(organizationId: org, saleId: sale.id);

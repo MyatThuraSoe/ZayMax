@@ -10680,6 +10680,14 @@ class $SalesTable extends Sales with TableInfo<$SalesTable, SaleRow> {
       type: DriftSqlType.int,
       requiredDuringInsert: false,
       defaultValue: const Constant(0));
+  static const VerificationMeta _taxMinorMeta =
+      const VerificationMeta('taxMinor');
+  @override
+  late final GeneratedColumn<int> taxMinor = GeneratedColumn<int>(
+      'tax_minor', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
   static const VerificationMeta _totalMinorMeta =
       const VerificationMeta('totalMinor');
   @override
@@ -10771,6 +10779,7 @@ class $SalesTable extends Sales with TableInfo<$SalesTable, SaleRow> {
         currencyCode,
         subtotalMinor,
         discountMinor,
+        taxMinor,
         totalMinor,
         amountPaidMinor,
         changeMinor,
@@ -10849,6 +10858,10 @@ class $SalesTable extends Sales with TableInfo<$SalesTable, SaleRow> {
           _discountMinorMeta,
           discountMinor.isAcceptableOrUnknown(
               data['discount_minor']!, _discountMinorMeta));
+    }
+    if (data.containsKey('tax_minor')) {
+      context.handle(_taxMinorMeta,
+          taxMinor.isAcceptableOrUnknown(data['tax_minor']!, _taxMinorMeta));
     }
     if (data.containsKey('total_minor')) {
       context.handle(
@@ -10943,6 +10956,8 @@ class $SalesTable extends Sales with TableInfo<$SalesTable, SaleRow> {
           .read(DriftSqlType.int, data['${effectivePrefix}subtotal_minor'])!,
       discountMinor: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}discount_minor'])!,
+      taxMinor: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}tax_minor'])!,
       totalMinor: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}total_minor'])!,
       amountPaidMinor: attachedDatabase.typeMapping
@@ -10984,6 +10999,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
   final String currencyCode;
   final int subtotalMinor;
   final int discountMinor;
+  final int taxMinor;
   final int totalMinor;
   final int amountPaidMinor;
   final int changeMinor;
@@ -11005,6 +11021,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
       required this.currencyCode,
       required this.subtotalMinor,
       required this.discountMinor,
+      required this.taxMinor,
       required this.totalMinor,
       required this.amountPaidMinor,
       required this.changeMinor,
@@ -11030,6 +11047,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
     map['currency_code'] = Variable<String>(currencyCode);
     map['subtotal_minor'] = Variable<int>(subtotalMinor);
     map['discount_minor'] = Variable<int>(discountMinor);
+    map['tax_minor'] = Variable<int>(taxMinor);
     map['total_minor'] = Variable<int>(totalMinor);
     map['amount_paid_minor'] = Variable<int>(amountPaidMinor);
     map['change_minor'] = Variable<int>(changeMinor);
@@ -11061,6 +11079,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
       currencyCode: Value(currencyCode),
       subtotalMinor: Value(subtotalMinor),
       discountMinor: Value(discountMinor),
+      taxMinor: Value(taxMinor),
       totalMinor: Value(totalMinor),
       amountPaidMinor: Value(amountPaidMinor),
       changeMinor: Value(changeMinor),
@@ -11090,6 +11109,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
       currencyCode: serializer.fromJson<String>(json['currencyCode']),
       subtotalMinor: serializer.fromJson<int>(json['subtotalMinor']),
       discountMinor: serializer.fromJson<int>(json['discountMinor']),
+      taxMinor: serializer.fromJson<int>(json['taxMinor']),
       totalMinor: serializer.fromJson<int>(json['totalMinor']),
       amountPaidMinor: serializer.fromJson<int>(json['amountPaidMinor']),
       changeMinor: serializer.fromJson<int>(json['changeMinor']),
@@ -11116,6 +11136,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
       'currencyCode': serializer.toJson<String>(currencyCode),
       'subtotalMinor': serializer.toJson<int>(subtotalMinor),
       'discountMinor': serializer.toJson<int>(discountMinor),
+      'taxMinor': serializer.toJson<int>(taxMinor),
       'totalMinor': serializer.toJson<int>(totalMinor),
       'amountPaidMinor': serializer.toJson<int>(amountPaidMinor),
       'changeMinor': serializer.toJson<int>(changeMinor),
@@ -11140,6 +11161,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
           String? currencyCode,
           int? subtotalMinor,
           int? discountMinor,
+          int? taxMinor,
           int? totalMinor,
           int? amountPaidMinor,
           int? changeMinor,
@@ -11161,6 +11183,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
         currencyCode: currencyCode ?? this.currencyCode,
         subtotalMinor: subtotalMinor ?? this.subtotalMinor,
         discountMinor: discountMinor ?? this.discountMinor,
+        taxMinor: taxMinor ?? this.taxMinor,
         totalMinor: totalMinor ?? this.totalMinor,
         amountPaidMinor: amountPaidMinor ?? this.amountPaidMinor,
         changeMinor: changeMinor ?? this.changeMinor,
@@ -11195,6 +11218,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
       discountMinor: data.discountMinor.present
           ? data.discountMinor.value
           : this.discountMinor,
+      taxMinor: data.taxMinor.present ? data.taxMinor.value : this.taxMinor,
       totalMinor:
           data.totalMinor.present ? data.totalMinor.value : this.totalMinor,
       amountPaidMinor: data.amountPaidMinor.present
@@ -11228,6 +11252,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
           ..write('currencyCode: $currencyCode, ')
           ..write('subtotalMinor: $subtotalMinor, ')
           ..write('discountMinor: $discountMinor, ')
+          ..write('taxMinor: $taxMinor, ')
           ..write('totalMinor: $totalMinor, ')
           ..write('amountPaidMinor: $amountPaidMinor, ')
           ..write('changeMinor: $changeMinor, ')
@@ -11244,27 +11269,29 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
   }
 
   @override
-  int get hashCode => Object.hash(
-      id,
-      organizationId,
-      branchId,
-      receiptNumber,
-      customerId,
-      status,
-      currencyCode,
-      subtotalMinor,
-      discountMinor,
-      totalMinor,
-      amountPaidMinor,
-      changeMinor,
-      note,
-      idempotencyKey,
-      createdBy,
-      deviceId,
-      completedAt,
-      createdAt,
-      updatedAt,
-      version);
+  int get hashCode => Object.hashAll([
+        id,
+        organizationId,
+        branchId,
+        receiptNumber,
+        customerId,
+        status,
+        currencyCode,
+        subtotalMinor,
+        discountMinor,
+        taxMinor,
+        totalMinor,
+        amountPaidMinor,
+        changeMinor,
+        note,
+        idempotencyKey,
+        createdBy,
+        deviceId,
+        completedAt,
+        createdAt,
+        updatedAt,
+        version
+      ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -11278,6 +11305,7 @@ class SaleRow extends DataClass implements Insertable<SaleRow> {
           other.currencyCode == this.currencyCode &&
           other.subtotalMinor == this.subtotalMinor &&
           other.discountMinor == this.discountMinor &&
+          other.taxMinor == this.taxMinor &&
           other.totalMinor == this.totalMinor &&
           other.amountPaidMinor == this.amountPaidMinor &&
           other.changeMinor == this.changeMinor &&
@@ -11301,6 +11329,7 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
   final Value<String> currencyCode;
   final Value<int> subtotalMinor;
   final Value<int> discountMinor;
+  final Value<int> taxMinor;
   final Value<int> totalMinor;
   final Value<int> amountPaidMinor;
   final Value<int> changeMinor;
@@ -11323,6 +11352,7 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
     this.currencyCode = const Value.absent(),
     this.subtotalMinor = const Value.absent(),
     this.discountMinor = const Value.absent(),
+    this.taxMinor = const Value.absent(),
     this.totalMinor = const Value.absent(),
     this.amountPaidMinor = const Value.absent(),
     this.changeMinor = const Value.absent(),
@@ -11346,6 +11376,7 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
     this.currencyCode = const Value.absent(),
     required int subtotalMinor,
     this.discountMinor = const Value.absent(),
+    this.taxMinor = const Value.absent(),
     required int totalMinor,
     required int amountPaidMinor,
     this.changeMinor = const Value.absent(),
@@ -11377,6 +11408,7 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
     Expression<String>? currencyCode,
     Expression<int>? subtotalMinor,
     Expression<int>? discountMinor,
+    Expression<int>? taxMinor,
     Expression<int>? totalMinor,
     Expression<int>? amountPaidMinor,
     Expression<int>? changeMinor,
@@ -11400,6 +11432,7 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
       if (currencyCode != null) 'currency_code': currencyCode,
       if (subtotalMinor != null) 'subtotal_minor': subtotalMinor,
       if (discountMinor != null) 'discount_minor': discountMinor,
+      if (taxMinor != null) 'tax_minor': taxMinor,
       if (totalMinor != null) 'total_minor': totalMinor,
       if (amountPaidMinor != null) 'amount_paid_minor': amountPaidMinor,
       if (changeMinor != null) 'change_minor': changeMinor,
@@ -11425,6 +11458,7 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
       Value<String>? currencyCode,
       Value<int>? subtotalMinor,
       Value<int>? discountMinor,
+      Value<int>? taxMinor,
       Value<int>? totalMinor,
       Value<int>? amountPaidMinor,
       Value<int>? changeMinor,
@@ -11447,6 +11481,7 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
       currencyCode: currencyCode ?? this.currencyCode,
       subtotalMinor: subtotalMinor ?? this.subtotalMinor,
       discountMinor: discountMinor ?? this.discountMinor,
+      taxMinor: taxMinor ?? this.taxMinor,
       totalMinor: totalMinor ?? this.totalMinor,
       amountPaidMinor: amountPaidMinor ?? this.amountPaidMinor,
       changeMinor: changeMinor ?? this.changeMinor,
@@ -11491,6 +11526,9 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
     }
     if (discountMinor.present) {
       map['discount_minor'] = Variable<int>(discountMinor.value);
+    }
+    if (taxMinor.present) {
+      map['tax_minor'] = Variable<int>(taxMinor.value);
     }
     if (totalMinor.present) {
       map['total_minor'] = Variable<int>(totalMinor.value);
@@ -11543,6 +11581,7 @@ class SalesCompanion extends UpdateCompanion<SaleRow> {
           ..write('currencyCode: $currencyCode, ')
           ..write('subtotalMinor: $subtotalMinor, ')
           ..write('discountMinor: $discountMinor, ')
+          ..write('taxMinor: $taxMinor, ')
           ..write('totalMinor: $totalMinor, ')
           ..write('amountPaidMinor: $amountPaidMinor, ')
           ..write('changeMinor: $changeMinor, ')
@@ -17519,6 +17558,14 @@ class $SaleReturnsTable extends SaleReturns
   late final GeneratedColumn<int> refundMinor = GeneratedColumn<int>(
       'refund_minor', aliasedName, false,
       type: DriftSqlType.int, requiredDuringInsert: true);
+  static const VerificationMeta _taxRefundMinorMeta =
+      const VerificationMeta('taxRefundMinor');
+  @override
+  late final GeneratedColumn<int> taxRefundMinor = GeneratedColumn<int>(
+      'tax_refund_minor', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
   static const VerificationMeta _reasonMeta = const VerificationMeta('reason');
   @override
   late final GeneratedColumn<String> reason = GeneratedColumn<String>(
@@ -17577,6 +17624,7 @@ class $SaleReturnsTable extends SaleReturns
         returnNumber,
         status,
         refundMinor,
+        taxRefundMinor,
         reason,
         note,
         idempotencyKey,
@@ -17639,6 +17687,12 @@ class $SaleReturnsTable extends SaleReturns
               data['refund_minor']!, _refundMinorMeta));
     } else if (isInserting) {
       context.missing(_refundMinorMeta);
+    }
+    if (data.containsKey('tax_refund_minor')) {
+      context.handle(
+          _taxRefundMinorMeta,
+          taxRefundMinor.isAcceptableOrUnknown(
+              data['tax_refund_minor']!, _taxRefundMinorMeta));
     }
     if (data.containsKey('reason')) {
       context.handle(_reasonMeta,
@@ -17705,6 +17759,8 @@ class $SaleReturnsTable extends SaleReturns
           .read(DriftSqlType.string, data['${effectivePrefix}status'])!,
       refundMinor: attachedDatabase.typeMapping
           .read(DriftSqlType.int, data['${effectivePrefix}refund_minor'])!,
+      taxRefundMinor: attachedDatabase.typeMapping
+          .read(DriftSqlType.int, data['${effectivePrefix}tax_refund_minor'])!,
       reason: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}reason'])!,
       note: attachedDatabase.typeMapping
@@ -17736,6 +17792,7 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
   final String returnNumber;
   final String status;
   final int refundMinor;
+  final int taxRefundMinor;
   final String reason;
   final String? note;
   final String idempotencyKey;
@@ -17751,6 +17808,7 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
       required this.returnNumber,
       required this.status,
       required this.refundMinor,
+      required this.taxRefundMinor,
       required this.reason,
       this.note,
       required this.idempotencyKey,
@@ -17768,6 +17826,7 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
     map['return_number'] = Variable<String>(returnNumber);
     map['status'] = Variable<String>(status);
     map['refund_minor'] = Variable<int>(refundMinor);
+    map['tax_refund_minor'] = Variable<int>(taxRefundMinor);
     map['reason'] = Variable<String>(reason);
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
@@ -17791,6 +17850,7 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
       returnNumber: Value(returnNumber),
       status: Value(status),
       refundMinor: Value(refundMinor),
+      taxRefundMinor: Value(taxRefundMinor),
       reason: Value(reason),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
       idempotencyKey: Value(idempotencyKey),
@@ -17814,6 +17874,7 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
       returnNumber: serializer.fromJson<String>(json['returnNumber']),
       status: serializer.fromJson<String>(json['status']),
       refundMinor: serializer.fromJson<int>(json['refundMinor']),
+      taxRefundMinor: serializer.fromJson<int>(json['taxRefundMinor']),
       reason: serializer.fromJson<String>(json['reason']),
       note: serializer.fromJson<String?>(json['note']),
       idempotencyKey: serializer.fromJson<String>(json['idempotencyKey']),
@@ -17834,6 +17895,7 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
       'returnNumber': serializer.toJson<String>(returnNumber),
       'status': serializer.toJson<String>(status),
       'refundMinor': serializer.toJson<int>(refundMinor),
+      'taxRefundMinor': serializer.toJson<int>(taxRefundMinor),
       'reason': serializer.toJson<String>(reason),
       'note': serializer.toJson<String?>(note),
       'idempotencyKey': serializer.toJson<String>(idempotencyKey),
@@ -17852,6 +17914,7 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
           String? returnNumber,
           String? status,
           int? refundMinor,
+          int? taxRefundMinor,
           String? reason,
           Value<String?> note = const Value.absent(),
           String? idempotencyKey,
@@ -17867,6 +17930,7 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
         returnNumber: returnNumber ?? this.returnNumber,
         status: status ?? this.status,
         refundMinor: refundMinor ?? this.refundMinor,
+        taxRefundMinor: taxRefundMinor ?? this.taxRefundMinor,
         reason: reason ?? this.reason,
         note: note.present ? note.value : this.note,
         idempotencyKey: idempotencyKey ?? this.idempotencyKey,
@@ -17889,6 +17953,9 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
       status: data.status.present ? data.status.value : this.status,
       refundMinor:
           data.refundMinor.present ? data.refundMinor.value : this.refundMinor,
+      taxRefundMinor: data.taxRefundMinor.present
+          ? data.taxRefundMinor.value
+          : this.taxRefundMinor,
       reason: data.reason.present ? data.reason.value : this.reason,
       note: data.note.present ? data.note.value : this.note,
       idempotencyKey: data.idempotencyKey.present
@@ -17912,6 +17979,7 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
           ..write('returnNumber: $returnNumber, ')
           ..write('status: $status, ')
           ..write('refundMinor: $refundMinor, ')
+          ..write('taxRefundMinor: $taxRefundMinor, ')
           ..write('reason: $reason, ')
           ..write('note: $note, ')
           ..write('idempotencyKey: $idempotencyKey, ')
@@ -17932,6 +18000,7 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
       returnNumber,
       status,
       refundMinor,
+      taxRefundMinor,
       reason,
       note,
       idempotencyKey,
@@ -17950,6 +18019,7 @@ class SaleReturnRow extends DataClass implements Insertable<SaleReturnRow> {
           other.returnNumber == this.returnNumber &&
           other.status == this.status &&
           other.refundMinor == this.refundMinor &&
+          other.taxRefundMinor == this.taxRefundMinor &&
           other.reason == this.reason &&
           other.note == this.note &&
           other.idempotencyKey == this.idempotencyKey &&
@@ -17967,6 +18037,7 @@ class SaleReturnsCompanion extends UpdateCompanion<SaleReturnRow> {
   final Value<String> returnNumber;
   final Value<String> status;
   final Value<int> refundMinor;
+  final Value<int> taxRefundMinor;
   final Value<String> reason;
   final Value<String?> note;
   final Value<String> idempotencyKey;
@@ -17983,6 +18054,7 @@ class SaleReturnsCompanion extends UpdateCompanion<SaleReturnRow> {
     this.returnNumber = const Value.absent(),
     this.status = const Value.absent(),
     this.refundMinor = const Value.absent(),
+    this.taxRefundMinor = const Value.absent(),
     this.reason = const Value.absent(),
     this.note = const Value.absent(),
     this.idempotencyKey = const Value.absent(),
@@ -18000,6 +18072,7 @@ class SaleReturnsCompanion extends UpdateCompanion<SaleReturnRow> {
     required String returnNumber,
     this.status = const Value.absent(),
     required int refundMinor,
+    this.taxRefundMinor = const Value.absent(),
     required String reason,
     this.note = const Value.absent(),
     required String idempotencyKey,
@@ -18025,6 +18098,7 @@ class SaleReturnsCompanion extends UpdateCompanion<SaleReturnRow> {
     Expression<String>? returnNumber,
     Expression<String>? status,
     Expression<int>? refundMinor,
+    Expression<int>? taxRefundMinor,
     Expression<String>? reason,
     Expression<String>? note,
     Expression<String>? idempotencyKey,
@@ -18042,6 +18116,7 @@ class SaleReturnsCompanion extends UpdateCompanion<SaleReturnRow> {
       if (returnNumber != null) 'return_number': returnNumber,
       if (status != null) 'status': status,
       if (refundMinor != null) 'refund_minor': refundMinor,
+      if (taxRefundMinor != null) 'tax_refund_minor': taxRefundMinor,
       if (reason != null) 'reason': reason,
       if (note != null) 'note': note,
       if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
@@ -18061,6 +18136,7 @@ class SaleReturnsCompanion extends UpdateCompanion<SaleReturnRow> {
       Value<String>? returnNumber,
       Value<String>? status,
       Value<int>? refundMinor,
+      Value<int>? taxRefundMinor,
       Value<String>? reason,
       Value<String?>? note,
       Value<String>? idempotencyKey,
@@ -18077,6 +18153,7 @@ class SaleReturnsCompanion extends UpdateCompanion<SaleReturnRow> {
       returnNumber: returnNumber ?? this.returnNumber,
       status: status ?? this.status,
       refundMinor: refundMinor ?? this.refundMinor,
+      taxRefundMinor: taxRefundMinor ?? this.taxRefundMinor,
       reason: reason ?? this.reason,
       note: note ?? this.note,
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
@@ -18111,6 +18188,9 @@ class SaleReturnsCompanion extends UpdateCompanion<SaleReturnRow> {
     }
     if (refundMinor.present) {
       map['refund_minor'] = Variable<int>(refundMinor.value);
+    }
+    if (taxRefundMinor.present) {
+      map['tax_refund_minor'] = Variable<int>(taxRefundMinor.value);
     }
     if (reason.present) {
       map['reason'] = Variable<String>(reason.value);
@@ -18149,6 +18229,7 @@ class SaleReturnsCompanion extends UpdateCompanion<SaleReturnRow> {
           ..write('returnNumber: $returnNumber, ')
           ..write('status: $status, ')
           ..write('refundMinor: $refundMinor, ')
+          ..write('taxRefundMinor: $taxRefundMinor, ')
           ..write('reason: $reason, ')
           ..write('note: $note, ')
           ..write('idempotencyKey: $idempotencyKey, ')
@@ -42205,6 +42286,7 @@ typedef $$SalesTableCreateCompanionBuilder = SalesCompanion Function({
   Value<String> currencyCode,
   required int subtotalMinor,
   Value<int> discountMinor,
+  Value<int> taxMinor,
   required int totalMinor,
   required int amountPaidMinor,
   Value<int> changeMinor,
@@ -42228,6 +42310,7 @@ typedef $$SalesTableUpdateCompanionBuilder = SalesCompanion Function({
   Value<String> currencyCode,
   Value<int> subtotalMinor,
   Value<int> discountMinor,
+  Value<int> taxMinor,
   Value<int> totalMinor,
   Value<int> amountPaidMinor,
   Value<int> changeMinor,
@@ -42384,6 +42467,9 @@ class $$SalesTableFilterComposer extends Composer<_$AppDatabase, $SalesTable> {
 
   ColumnFilters<int> get discountMinor => $composableBuilder(
       column: $table.discountMinor, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get taxMinor => $composableBuilder(
+      column: $table.taxMinor, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<int> get totalMinor => $composableBuilder(
       column: $table.totalMinor, builder: (column) => ColumnFilters(column));
@@ -42613,6 +42699,9 @@ class $$SalesTableOrderingComposer
       column: $table.discountMinor,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<int> get taxMinor => $composableBuilder(
+      column: $table.taxMinor, builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<int> get totalMinor => $composableBuilder(
       column: $table.totalMinor, builder: (column) => ColumnOrderings(column));
 
@@ -42752,6 +42841,9 @@ class $$SalesTableAnnotationComposer
 
   GeneratedColumn<int> get discountMinor => $composableBuilder(
       column: $table.discountMinor, builder: (column) => column);
+
+  GeneratedColumn<int> get taxMinor =>
+      $composableBuilder(column: $table.taxMinor, builder: (column) => column);
 
   GeneratedColumn<int> get totalMinor => $composableBuilder(
       column: $table.totalMinor, builder: (column) => column);
@@ -42988,6 +43080,7 @@ class $$SalesTableTableManager extends RootTableManager<
             Value<String> currencyCode = const Value.absent(),
             Value<int> subtotalMinor = const Value.absent(),
             Value<int> discountMinor = const Value.absent(),
+            Value<int> taxMinor = const Value.absent(),
             Value<int> totalMinor = const Value.absent(),
             Value<int> amountPaidMinor = const Value.absent(),
             Value<int> changeMinor = const Value.absent(),
@@ -43011,6 +43104,7 @@ class $$SalesTableTableManager extends RootTableManager<
             currencyCode: currencyCode,
             subtotalMinor: subtotalMinor,
             discountMinor: discountMinor,
+            taxMinor: taxMinor,
             totalMinor: totalMinor,
             amountPaidMinor: amountPaidMinor,
             changeMinor: changeMinor,
@@ -43034,6 +43128,7 @@ class $$SalesTableTableManager extends RootTableManager<
             Value<String> currencyCode = const Value.absent(),
             required int subtotalMinor,
             Value<int> discountMinor = const Value.absent(),
+            Value<int> taxMinor = const Value.absent(),
             required int totalMinor,
             required int amountPaidMinor,
             Value<int> changeMinor = const Value.absent(),
@@ -43057,6 +43152,7 @@ class $$SalesTableTableManager extends RootTableManager<
             currencyCode: currencyCode,
             subtotalMinor: subtotalMinor,
             discountMinor: discountMinor,
+            taxMinor: taxMinor,
             totalMinor: totalMinor,
             amountPaidMinor: amountPaidMinor,
             changeMinor: changeMinor,
@@ -49040,6 +49136,7 @@ typedef $$SaleReturnsTableCreateCompanionBuilder = SaleReturnsCompanion
   required String returnNumber,
   Value<String> status,
   required int refundMinor,
+  Value<int> taxRefundMinor,
   required String reason,
   Value<String?> note,
   required String idempotencyKey,
@@ -49058,6 +49155,7 @@ typedef $$SaleReturnsTableUpdateCompanionBuilder = SaleReturnsCompanion
   Value<String> returnNumber,
   Value<String> status,
   Value<int> refundMinor,
+  Value<int> taxRefundMinor,
   Value<String> reason,
   Value<String?> note,
   Value<String> idempotencyKey,
@@ -49180,6 +49278,10 @@ class $$SaleReturnsTableFilterComposer
 
   ColumnFilters<int> get refundMinor => $composableBuilder(
       column: $table.refundMinor, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get taxRefundMinor => $composableBuilder(
+      column: $table.taxRefundMinor,
+      builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get reason => $composableBuilder(
       column: $table.reason, builder: (column) => ColumnFilters(column));
@@ -49345,6 +49447,10 @@ class $$SaleReturnsTableOrderingComposer
   ColumnOrderings<int> get refundMinor => $composableBuilder(
       column: $table.refundMinor, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<int> get taxRefundMinor => $composableBuilder(
+      column: $table.taxRefundMinor,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get reason => $composableBuilder(
       column: $table.reason, builder: (column) => ColumnOrderings(column));
 
@@ -49465,6 +49571,9 @@ class $$SaleReturnsTableAnnotationComposer
 
   GeneratedColumn<int> get refundMinor => $composableBuilder(
       column: $table.refundMinor, builder: (column) => column);
+
+  GeneratedColumn<int> get taxRefundMinor => $composableBuilder(
+      column: $table.taxRefundMinor, builder: (column) => column);
 
   GeneratedColumn<String> get reason =>
       $composableBuilder(column: $table.reason, builder: (column) => column);
@@ -49643,6 +49752,7 @@ class $$SaleReturnsTableTableManager extends RootTableManager<
             Value<String> returnNumber = const Value.absent(),
             Value<String> status = const Value.absent(),
             Value<int> refundMinor = const Value.absent(),
+            Value<int> taxRefundMinor = const Value.absent(),
             Value<String> reason = const Value.absent(),
             Value<String?> note = const Value.absent(),
             Value<String> idempotencyKey = const Value.absent(),
@@ -49660,6 +49770,7 @@ class $$SaleReturnsTableTableManager extends RootTableManager<
             returnNumber: returnNumber,
             status: status,
             refundMinor: refundMinor,
+            taxRefundMinor: taxRefundMinor,
             reason: reason,
             note: note,
             idempotencyKey: idempotencyKey,
@@ -49677,6 +49788,7 @@ class $$SaleReturnsTableTableManager extends RootTableManager<
             required String returnNumber,
             Value<String> status = const Value.absent(),
             required int refundMinor,
+            Value<int> taxRefundMinor = const Value.absent(),
             required String reason,
             Value<String?> note = const Value.absent(),
             required String idempotencyKey,
@@ -49694,6 +49806,7 @@ class $$SaleReturnsTableTableManager extends RootTableManager<
             returnNumber: returnNumber,
             status: status,
             refundMinor: refundMinor,
+            taxRefundMinor: taxRefundMinor,
             reason: reason,
             note: note,
             idempotencyKey: idempotencyKey,

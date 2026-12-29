@@ -66,7 +66,14 @@ class SalesRepositoryImpl implements SalesRepository {
         OrderingTerm.asc(_database.productVariants.sku),
       ]);
 
-    final normalized = query.trim().toLowerCase();
+    final normalized = query.trim();
+    if (normalized.isNotEmpty) {
+      select.where(
+        _database.products.name.contains(normalized) |
+            _database.productVariants.sku.contains(normalized) |
+            _database.barcodes.code.contains(normalized),
+      );
+    }
     return select.watch().map((rows) {
       final products = <PosProduct>[];
       for (final result in rows) {
@@ -74,21 +81,18 @@ class SalesRepositoryImpl implements SalesRepository {
         final product = result.readTable(_database.products);
         final barcode = result.readTableOrNull(_database.barcodes)?.code;
         final level = result.readTableOrNull(_database.inventoryLevels);
-        final item = PosProduct(
-          variantId: variant.id,
-          productName: product.name,
-          variantName: variant.name,
-          sku: variant.sku,
-          barcode: barcode,
-          unitSymbol: result.readTable(_database.units).symbol,
-          quantityOnHand: level?.quantityOnHand ?? 0,
-          unitPriceMinor: variant.sellingPriceMinor,
+        products.add(
+          PosProduct(
+            variantId: variant.id,
+            productName: product.name,
+            variantName: variant.name,
+            sku: variant.sku,
+            barcode: barcode,
+            unitSymbol: result.readTable(_database.units).symbol,
+            quantityOnHand: level?.quantityOnHand ?? 0,
+            unitPriceMinor: variant.sellingPriceMinor,
+          ),
         );
-        final matches = normalized.isEmpty ||
-            item.displayName.toLowerCase().contains(normalized) ||
-            item.sku.toLowerCase().contains(normalized) ||
-            (item.barcode ?? '').toLowerCase().contains(normalized);
-        if (matches) products.add(item);
       }
       return products;
     });
@@ -199,6 +203,9 @@ class SalesRepositoryImpl implements SalesRepository {
         await _validateCustomer(organizationId, draft.customerId!);
       }
 
+      final organization = await (_database.select(_database.organizations)
+            ..where((row) => row.id.equals(organizationId)))
+          .getSingle();
       final lineData = <_CheckedSaleLine>[];
       for (final line in draft.lines) {
         final checked = await _loadSaleLine(organizationId, line);
@@ -213,13 +220,83 @@ class SalesRepositoryImpl implements SalesRepository {
           ),
       ];
       final subtotal = SaleRules.subtotal(normalizedLines);
+      final configuredDiscount = organization.discountEnabled &&
+              organization.discountValue > 0 &&
+              (organization.discountType == 'PERCENTAGE' || subtotal > 0)
+          ? SaleDiscountDraft(
+              type: organization.discountType == 'PERCENTAGE'
+                  ? SaleDiscountType.percentage
+                  : SaleDiscountType.fixed,
+              value: organization.discountType == 'PERCENTAGE'
+                  ? organization.discountValue
+                  : organization.discountValue > subtotal
+                      ? subtotal
+                      : organization.discountValue,
+              reason: 'Default shop discount',
+            )
+          : null;
+      final effectiveDiscount = draft.discount ?? configuredDiscount;
       final discount = SaleRules.discountAmount(
         subtotalMinor: subtotal,
-        discount: draft.discount,
+        discount: effectiveDiscount,
       );
-      final total = SaleRules.total(
+      final taxableMinor = SaleRules.total(
         subtotalMinor: subtotal,
         discountMinor: discount,
+      );
+      final tax = SaleRules.taxAmount(
+        taxableMinor: taxableMinor,
+        taxBasisPoints: organization.taxPercentageBasisPoints,
+      );
+      final total = taxableMinor + tax;
+      final tenders = draft.payments.isEmpty
+          ? [
+              SalePaymentDraft(
+                paymentMethod: SalePaymentMethod.cash,
+                amountMinor: draft.tenderedMinor,
+              ),
+            ]
+          : draft.payments;
+      if (tenders.any((tender) => tender.amountMinor <= 0)) {
+        throw const _SaleRuleException(
+          'Every payment amount must be greater than zero.',
+        );
+      }
+      final nonCashTendered = tenders
+          .where((tender) => tender.paymentMethod != SalePaymentMethod.cash)
+          .fold<int>(0, (sum, tender) => sum + tender.amountMinor);
+      final totalTendered =
+          tenders.fold<int>(0, (sum, tender) => sum + tender.amountMinor);
+      if (totalTendered < total) {
+        throw const _SaleRuleException('Payment must cover the sale total.');
+      }
+      if (nonCashTendered > total) {
+        throw const _SaleRuleException(
+          'Non-cash payments cannot exceed the sale total.',
+        );
+      }
+      var remainingCashToApply = total - nonCashTendered;
+      final allocations = <_SalePaymentAllocation>[];
+      for (final tender in tenders) {
+        final applied = tender.paymentMethod == SalePaymentMethod.cash
+            ? (tender.amountMinor < remainingCashToApply
+                ? tender.amountMinor
+                : remainingCashToApply)
+            : tender.amountMinor;
+        if (tender.paymentMethod == SalePaymentMethod.cash) {
+          remainingCashToApply -= applied;
+        }
+        allocations.add(
+          _SalePaymentAllocation(
+            tender: tender,
+            appliedMinor: applied,
+            changeMinor: tender.amountMinor - applied,
+          ),
+        );
+      }
+      final change = allocations.fold<int>(
+        0,
+        (sum, allocation) => sum + allocation.changeMinor,
       );
       final lineDiscounts = SaleRules.allocateDiscountToLines(
         lineTotalsMinor: [
@@ -231,13 +308,6 @@ class SalesRepositoryImpl implements SalesRepository {
         ],
         discountMinor: discount,
       );
-      final change = SaleRules.changeDue(
-        totalMinor: total,
-        tenderedMinor: draft.tenderedMinor,
-      );
-      final organization = await (_database.select(_database.organizations)
-            ..where((row) => row.id.equals(organizationId)))
-          .getSingle();
       final now = DateTime.now();
       final saleId = _uuid.v4();
       final receiptNumber = _receiptNumber(now, saleId);
@@ -270,8 +340,9 @@ class SalesRepositoryImpl implements SalesRepository {
                 currencyCode: Value(organization.currencyCode),
                 subtotalMinor: subtotal,
                 discountMinor: Value(discount),
+                taxMinor: Value(tax),
                 totalMinor: total,
-                amountPaidMinor: draft.tenderedMinor,
+                amountPaidMinor: totalTendered,
                 changeMinor: Value(change),
                 note: Value(_nullableTrim(draft.note)),
                 idempotencyKey: draft.idempotencyKey,
@@ -366,7 +437,7 @@ class SalesRepositoryImpl implements SalesRepository {
               );
         }
 
-        if (draft.discount case final discountDraft?) {
+        if (effectiveDiscount case final discountDraft?) {
           await _database.into(_database.saleDiscounts).insert(
                 SaleDiscountsCompanion.insert(
                   id: _uuid.v4(),
@@ -379,32 +450,38 @@ class SalesRepositoryImpl implements SalesRepository {
                 ),
               );
         }
-        await _database.into(_database.salePayments).insert(
-              SalePaymentsCompanion.insert(
-                id: _uuid.v4(),
-                saleId: saleId,
-                amountMinor: total,
-                tenderedMinor: draft.tenderedMinor,
-                changeMinor: Value(change),
-                paidAt: Value(now),
-                createdBy: userId,
-              ),
-            );
-        await _database.into(_database.financialTransactions).insert(
-              FinancialTransactionsCompanion.insert(
-                id: _uuid.v4(),
-                organizationId: organizationId,
-                branchId: Value(draft.branchId),
-                transactionType: 'sale_payment',
-                referenceType: const Value('sale'),
-                referenceId: Value(saleId),
-                amountMinor: total,
-                paymentMethod: const Value('cash'),
-                idempotencyKey: 'sale:$saleId:payment',
-                createdBy: Value(userId),
-                occurredAt: now,
-              ),
-            );
+        for (var index = 0; index < allocations.length; index++) {
+          final allocation = allocations[index];
+          if (allocation.appliedMinor == 0) continue;
+          await _database.into(_database.salePayments).insert(
+                SalePaymentsCompanion.insert(
+                  id: _uuid.v4(),
+                  saleId: saleId,
+                  amountMinor: allocation.appliedMinor,
+                  tenderedMinor: allocation.tender.amountMinor,
+                  changeMinor: Value(allocation.changeMinor),
+                  paymentMethod: Value(allocation.tender.paymentMethod.code),
+                  reference: Value(_nullableTrim(allocation.tender.reference)),
+                  paidAt: Value(now),
+                  createdBy: userId,
+                ),
+              );
+          await _database.into(_database.financialTransactions).insert(
+                FinancialTransactionsCompanion.insert(
+                  id: _uuid.v4(),
+                  organizationId: organizationId,
+                  branchId: Value(draft.branchId),
+                  transactionType: 'sale_payment',
+                  referenceType: const Value('sale'),
+                  referenceId: Value(saleId),
+                  amountMinor: allocation.appliedMinor,
+                  paymentMethod: Value(allocation.tender.paymentMethod.code),
+                  idempotencyKey: 'sale:$saleId:payment:$index',
+                  createdBy: Value(userId),
+                  occurredAt: now,
+                ),
+              );
+        }
         await _syncOutbox.enqueue(
           organizationId: organizationId,
           entityType: 'sale',
@@ -427,8 +504,9 @@ class SalesRepositoryImpl implements SalesRepository {
           receiptNumber: receiptNumber,
           subtotalMinor: subtotal,
           discountMinor: discount,
+          taxMinor: tax,
           totalMinor: total,
-          amountPaidMinor: draft.tenderedMinor,
+          amountPaidMinor: totalTendered,
           changeMinor: change,
           completedAt: now,
         );
@@ -443,7 +521,7 @@ class SalesRepositoryImpl implements SalesRepository {
     } on StateError catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Cash sale failed', error: error, stackTrace: stack);
+      AppLogger.error('Sale checkout failed', error: error, stackTrace: stack);
       return const FailureResult(
         DatabaseFailure('Could not complete the sale. Nothing was charged.'),
       );
@@ -454,7 +532,15 @@ class SalesRepositoryImpl implements SalesRepository {
   Stream<List<SaleSummary>> watchSales({
     required String organizationId,
     String? branchId,
+    String query = '',
+    DateTime? from,
+    DateTime? through,
+    int limit = 50,
+    int offset = 0,
   }) {
+    if (limit <= 0 || offset < 0) {
+      throw ArgumentError('Sales history pagination values are invalid.');
+    }
     final itemCount = _database.saleItems.quantity.sum();
     final select = _database.select(_database.sales).join([
       innerJoin(
@@ -479,9 +565,23 @@ class SalesRepositoryImpl implements SalesRepository {
         _database.customers.id,
       ])
       ..orderBy([OrderingTerm.desc(_database.sales.completedAt)])
-      ..limit(500);
+      ..limit(limit, offset: offset);
     if (branchId != null) {
       select.where(_database.sales.branchId.equals(branchId));
+    }
+    final normalized = query.trim();
+    if (normalized.isNotEmpty) {
+      select.where(
+        _database.sales.receiptNumber.contains(normalized) |
+            _database.users.displayName.contains(normalized) |
+            _database.customers.name.contains(normalized),
+      );
+    }
+    if (from != null) {
+      select.where(_database.sales.completedAt.isBiggerOrEqualValue(from));
+    }
+    if (through != null) {
+      select.where(_database.sales.completedAt.isSmallerThanValue(through));
     }
     return select.watch().map(
           (rows) => rows.map((result) {
@@ -509,7 +609,8 @@ class SalesRepositoryImpl implements SalesRepository {
     final start = DateTime(day.year, day.month, day.day);
     final end = start.add(const Duration(days: 1));
     final count = _database.sales.id.count();
-    final revenue = _database.sales.totalMinor.sum();
+    final revenue =
+        (_database.sales.totalMinor - _database.sales.taxMinor).sum();
     final query = _database.selectOnly(_database.sales)
       ..addColumns([count, revenue])
       ..where(
@@ -681,6 +782,7 @@ class SalesRepositoryImpl implements SalesRepository {
         receiptNumber: row.receiptNumber,
         subtotalMinor: row.subtotalMinor,
         discountMinor: row.discountMinor,
+        taxMinor: row.taxMinor,
         totalMinor: row.totalMinor,
         amountPaidMinor: row.amountPaidMinor,
         changeMinor: row.changeMinor,
@@ -698,6 +800,18 @@ class SalesRepositoryImpl implements SalesRepository {
     final trimmed = value?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
+}
+
+class _SalePaymentAllocation {
+  const _SalePaymentAllocation({
+    required this.tender,
+    required this.appliedMinor,
+    required this.changeMinor,
+  });
+
+  final SalePaymentDraft tender;
+  final int appliedMinor;
+  final int changeMinor;
 }
 
 class _CheckedSaleLine {

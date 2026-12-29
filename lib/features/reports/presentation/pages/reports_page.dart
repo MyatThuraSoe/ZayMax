@@ -1,3 +1,4 @@
+import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -249,7 +250,17 @@ class ReportsPage extends ConsumerWidget {
     ReportFilter filter,
   ) async {
     try {
-      final filePath = await ref.read(reportCsvExporterProvider).export(filter);
+      final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
+      final location = await getSaveLocation(
+        acceptedTypeGroups: const [
+          XTypeGroup(label: 'CSV spreadsheet', extensions: ['csv']),
+        ],
+        suggestedName: 'zaymax-report-$timestamp.csv',
+      );
+      if (location == null || !context.mounted) return;
+      final filePath = await ref
+          .read(reportCsvExporterProvider)
+          .export(filter, outputPath: location.path);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Report exported to $filePath')),

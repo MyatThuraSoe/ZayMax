@@ -82,6 +82,33 @@ class SaleLineDraft {
   final int unitPriceMinor;
 }
 
+enum SalePaymentMethod {
+  cash('cash', 'Cash'),
+  card('card', 'Card'),
+  kbzPay('kbzpay', 'KBZPay'),
+  wavePay('wavepay', 'WavePay'),
+  ayaPay('ayapay', 'AYA Pay'),
+  mobileWallet('mobile_wallet', 'Other mobile wallet'),
+  bankTransfer('bank_transfer', 'Bank transfer');
+
+  const SalePaymentMethod(this.code, this.label);
+  final String code;
+  final String label;
+}
+
+@immutable
+class SalePaymentDraft {
+  const SalePaymentDraft({
+    required this.paymentMethod,
+    required this.amountMinor,
+    this.reference,
+  });
+
+  final SalePaymentMethod paymentMethod;
+  final int amountMinor;
+  final String? reference;
+}
+
 @immutable
 class SaleDraft {
   const SaleDraft({
@@ -92,6 +119,7 @@ class SaleDraft {
     this.customerId,
     this.discount,
     this.note,
+    this.payments = const [],
   });
 
   final String branchId;
@@ -101,6 +129,7 @@ class SaleDraft {
   final String? customerId;
   final SaleDiscountDraft? discount;
   final String? note;
+  final List<SalePaymentDraft> payments;
 }
 
 @immutable
@@ -110,6 +139,7 @@ class CompletedSale {
     required this.receiptNumber,
     required this.subtotalMinor,
     required this.discountMinor,
+    required this.taxMinor,
     required this.totalMinor,
     required this.amountPaidMinor,
     required this.changeMinor,
@@ -120,6 +150,7 @@ class CompletedSale {
   final String receiptNumber;
   final int subtotalMinor;
   final int discountMinor;
+  final int taxMinor;
   final int totalMinor;
   final int amountPaidMinor;
   final int changeMinor;

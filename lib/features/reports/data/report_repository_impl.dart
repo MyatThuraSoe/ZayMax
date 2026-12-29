@@ -10,7 +10,7 @@ class ReportRepositoryImpl implements ReportRepository {
 
   @override
   Future<RevenueSummary> revenueSummary(ReportFilter filter) async {
-    final salesTotalExpr = _db.sales.totalMinor.sum();
+    final salesTotalExpr = (_db.sales.totalMinor - _db.sales.taxMinor).sum();
     final salesCountExpr = _db.sales.id.count();
     final salesQuery = _db.selectOnly(_db.sales)
       ..addColumns([salesTotalExpr, salesCountExpr])
@@ -28,7 +28,8 @@ class ReportRepositoryImpl implements ReportRepository {
     final grossRevenue = salesRow.read(salesTotalExpr) ?? 0;
     final txCount = salesRow.read(salesCountExpr) ?? 0;
 
-    final returnsTotalExpr = _db.saleReturns.refundMinor.sum();
+    final returnsTotalExpr =
+        (_db.saleReturns.refundMinor - _db.saleReturns.taxRefundMinor).sum();
     final returnsCountExpr = _db.saleReturns.id.count();
     final returnsQuery = _db.selectOnly(_db.saleReturns)
       ..addColumns([returnsTotalExpr, returnsCountExpr])
@@ -56,59 +57,49 @@ class ReportRepositoryImpl implements ReportRepository {
   @override
   Future<ProfitSummary> profitSummary(ReportFilter filter) async {
     final revenue = await revenueSummary(filter);
+    final branchPredicate =
+        filter.branchId == null ? '' : ' AND s.branch_id = ?';
+    final saleVariables = [
+      Variable.withString(filter.organizationId),
+      Variable.withDateTime(filter.from),
+      Variable.withDateTime(filter.to),
+      if (filter.branchId != null) Variable.withString(filter.branchId!),
+    ];
+    final cogsRow = await _db.customSelect(
+      '''
+SELECT COALESCE(SUM(si.unit_cost_minor * si.quantity), 0) AS cogs_minor
+FROM sale_items si
+JOIN sales s ON s.id = si.sale_id
+WHERE s.organization_id = ?
+  AND s.status IN ('completed', 'partially_returned', 'returned')
+  AND s.completed_at >= ? AND s.completed_at < ?$branchPredicate
+''',
+      variables: saleVariables,
+    ).getSingle();
+    final salesCogsMinor = cogsRow.read<int>('cogs_minor');
 
-    // COGS = sum of (unit_cost * quantity) for completed sales items in range.
-    final cogsQuery = _db.select(_db.saleItems).join([
-      innerJoin(
-        _db.sales,
-        _db.sales.id.equalsExp(_db.saleItems.saleId),
-      ),
-    ])
-      ..where(
-        _db.sales.organizationId.equals(filter.organizationId) &
-            _db.sales.status
-                .isIn(['completed', 'partially_returned', 'returned']) &
-            _db.sales.completedAt.isBiggerOrEqualValue(filter.from) &
-            _db.sales.completedAt.isSmallerThanValue(filter.to),
-      );
-    if (filter.branchId != null) {
-      cogsQuery.where(_db.sales.branchId.equals(filter.branchId!));
-    }
-    final saleItems = await cogsQuery.get();
-    var cogsMinor = 0;
-    for (final row in saleItems) {
-      final item = row.readTable(_db.saleItems);
-      cogsMinor += item.unitCostMinor * item.quantity;
-    }
+    final returnBranchPredicate =
+        filter.branchId == null ? '' : ' AND r.branch_id = ?';
+    final returnVariables = [
+      Variable.withString(filter.organizationId),
+      Variable.withDateTime(filter.from),
+      Variable.withDateTime(filter.to),
+      if (filter.branchId != null) Variable.withString(filter.branchId!),
+    ];
+    final returnedCogsRow = await _db.customSelect(
+      '''
+SELECT COALESCE(SUM(si.unit_cost_minor * ri.quantity), 0) AS returned_cogs_minor
+FROM sale_return_items ri
+JOIN sale_returns r ON r.id = ri.sale_return_id
+JOIN sale_items si ON si.id = ri.sale_item_id
+WHERE r.organization_id = ? AND ri.restockable = 1
+  AND r.completed_at >= ? AND r.completed_at < ?$returnBranchPredicate
+''',
+      variables: returnVariables,
+    ).getSingle();
+    final cogsMinor =
+        salesCogsMinor - returnedCogsRow.read<int>('returned_cogs_minor');
 
-    // Adjust COGS for returned items (restockable returns reduce COGS).
-    final returnItemsQuery = _db.select(_db.saleReturnItems).join([
-      innerJoin(
-        _db.saleReturns,
-        _db.saleReturns.id.equalsExp(_db.saleReturnItems.saleReturnId),
-      ),
-      innerJoin(
-        _db.saleItems,
-        _db.saleItems.id.equalsExp(_db.saleReturnItems.saleItemId),
-      ),
-    ])
-      ..where(
-        _db.saleReturns.organizationId.equals(filter.organizationId) &
-            _db.saleReturnItems.restockable.equals(true) &
-            _db.saleReturns.completedAt.isBiggerOrEqualValue(filter.from) &
-            _db.saleReturns.completedAt.isSmallerThanValue(filter.to),
-      );
-    if (filter.branchId != null) {
-      returnItemsQuery.where(_db.saleReturns.branchId.equals(filter.branchId!));
-    }
-    final returnItems = await returnItemsQuery.get();
-    for (final row in returnItems) {
-      final item = row.readTable(_db.saleReturnItems);
-      final saleItem = row.readTable(_db.saleItems);
-      cogsMinor -= saleItem.unitCostMinor * item.quantity;
-    }
-
-    // Expenses in range.
     final expensesExpr = _db.expenses.amountMinor.sum();
     final expensesQuery = _db.selectOnly(_db.expenses)
       ..addColumns([expensesExpr])
@@ -136,37 +127,37 @@ class ReportRepositoryImpl implements ReportRepository {
 
   @override
   Future<List<DailySalesPoint>> dailySalesTrend(ReportFilter filter) async {
-    final rows = await (_db.select(_db.sales)
-          ..where(
-            (s) =>
-                s.organizationId.equals(filter.organizationId) &
-                s.status.isIn(['completed', 'partially_returned', 'returned']) &
-                s.completedAt.isBiggerOrEqualValue(filter.from) &
-                s.completedAt.isSmallerThanValue(filter.to),
-          )
-          ..orderBy([(s) => OrderingTerm.asc(s.completedAt)]))
-        .get();
-
-    final map = <DateTime, _DailyAcc>{};
-    for (final row in rows) {
-      if (filter.branchId != null && row.branchId != filter.branchId) continue;
-      final day = DateTime(
-        row.completedAt!.year,
-        row.completedAt!.month,
-        row.completedAt!.day,
-      );
-      final acc = map.putIfAbsent(day, () => _DailyAcc());
-      acc.revenue += row.totalMinor;
-      acc.count++;
-    }
-    return [
-      for (final entry in map.entries)
-        DailySalesPoint(
-          date: entry.key,
-          revenueMinor: entry.value.revenue,
-          transactionCount: entry.value.count,
-        ),
+    final branchPredicate = filter.branchId == null ? '' : ' AND branch_id = ?';
+    final variables = [
+      Variable.withString(filter.organizationId),
+      Variable.withDateTime(filter.from),
+      Variable.withDateTime(filter.to),
+      if (filter.branchId != null) Variable.withString(filter.branchId!),
     ];
+    final rows = await _db.customSelect(
+      '''
+SELECT date(completed_at) AS sale_day,
+       SUM(total_minor - tax_minor) AS revenue_minor,
+       COUNT(*) AS transaction_count
+FROM sales
+WHERE organization_id = ?
+  AND status IN ('completed', 'partially_returned', 'returned')
+  AND completed_at >= ? AND completed_at < ?$branchPredicate
+GROUP BY date(completed_at)
+ORDER BY date(completed_at)
+''',
+      variables: variables,
+    ).get();
+
+    return rows
+        .map(
+          (row) => DailySalesPoint(
+            date: DateTime.parse(row.read<String>('sale_day')),
+            revenueMinor: row.read<int>('revenue_minor'),
+            transactionCount: row.read<int>('transaction_count'),
+          ),
+        )
+        .toList();
   }
 
   @override
@@ -174,46 +165,69 @@ class ReportRepositoryImpl implements ReportRepository {
     ReportFilter filter, {
     int limit = 10,
   }) async {
-    final rows = await (_db.select(_db.saleItems).join([
-      innerJoin(
-        _db.sales,
-        _db.sales.id.equalsExp(_db.saleItems.saleId),
-      ),
-    ])
-          ..where(
-            _db.sales.organizationId.equals(filter.organizationId) &
-                _db.sales.status
-                    .isIn(['completed', 'partially_returned', 'returned']) &
-                _db.sales.completedAt.isBiggerOrEqualValue(filter.from) &
-                _db.sales.completedAt.isSmallerThanValue(filter.to),
-          )
-          ..orderBy([OrderingTerm.asc(_db.sales.completedAt)]))
-        .get();
+    final branchPredicate =
+        filter.branchId == null ? '' : ' AND s.branch_id = ?';
+    final variables = [
+      Variable.withString(filter.organizationId),
+      Variable.withDateTime(filter.from),
+      Variable.withDateTime(filter.to),
+      if (filter.branchId != null) Variable.withString(filter.branchId!),
+      Variable.withInt(limit),
+    ];
+    final rows = await _db.customSelect(
+      '''
+WITH filtered_items AS (
+  SELECT si.*, s.completed_at
+  FROM sale_items si
+  JOIN sales s ON s.id = si.sale_id
+  WHERE s.organization_id = ?
+    AND s.status IN ('completed', 'partially_returned', 'returned')
+    AND s.completed_at >= ? AND s.completed_at < ?$branchPredicate
+), ranked_items AS (
+  SELECT *, ROW_NUMBER() OVER (
+    PARTITION BY product_variant_id ORDER BY completed_at, id
+  ) AS display_rank
+  FROM filtered_items
+), aggregates AS (
+  SELECT product_variant_id,
+         SUM(quantity) AS quantity_sold,
+         SUM(line_total_minor - line_discount_minor) AS revenue_minor,
+         SUM(line_total_minor - line_discount_minor -
+             unit_cost_minor * quantity) AS gross_profit_minor
+  FROM filtered_items
+  GROUP BY product_variant_id
+)
+SELECT aggregates.product_variant_id AS variant_id,
+       ranked_items.product_name,
+       ranked_items.variant_name,
+       ranked_items.sku,
+       aggregates.quantity_sold,
+       aggregates.revenue_minor,
+       aggregates.gross_profit_minor
+FROM aggregates
+JOIN ranked_items
+  ON ranked_items.product_variant_id = aggregates.product_variant_id
+ AND ranked_items.display_rank = 1
+ORDER BY aggregates.revenue_minor DESC
+LIMIT ?
+''',
+      variables: variables,
+    ).get();
 
-    // Aggregate in Dart — SQLite group-by with computed columns is awkward in Drift.
-    final map = <String, _ProductAcc>{};
-    for (final row in rows) {
-      final sale = row.readTable(_db.sales);
-      if (filter.branchId != null && sale.branchId != filter.branchId) continue;
-      final item = row.readTable(_db.saleItems);
-      final acc = map.putIfAbsent(
-        item.productVariantId,
-        () => _ProductAcc(
-          variantId: item.productVariantId,
-          displayName: item.variantName != null && item.variantName!.isNotEmpty
-              ? '${item.productName} · ${item.variantName}'
-              : item.productName,
-          sku: item.sku,
-        ),
+    return rows.map((row) {
+      final productName = row.read<String>('product_name');
+      final variantName = row.readNullable<String>('variant_name');
+      return TopProduct(
+        variantId: row.read<String>('variant_id'),
+        displayName: variantName != null && variantName.isNotEmpty
+            ? '$productName · $variantName'
+            : productName,
+        sku: row.read<String>('sku'),
+        quantitySold: row.read<int>('quantity_sold'),
+        revenueMinor: row.read<int>('revenue_minor'),
+        grossProfitMinor: row.read<int>('gross_profit_minor'),
       );
-      final netLineTotal = item.lineTotalMinor - item.lineDiscountMinor;
-      acc.qty += item.quantity;
-      acc.revenue += netLineTotal;
-      acc.profit += netLineTotal - item.unitCostMinor * item.quantity;
-    }
-    final sorted = map.values.toList()
-      ..sort((a, b) => b.revenue.compareTo(a.revenue));
-    return sorted.take(limit).map((acc) => acc.toEntity()).toList();
+    }).toList();
   }
 
   @override
@@ -554,32 +568,4 @@ String _escapeCsv(Object? value) {
     return text;
   }
   return '"${text.replaceAll('"', '""')}"';
-}
-
-class _DailyAcc {
-  int revenue = 0;
-  int count = 0;
-}
-
-class _ProductAcc {
-  _ProductAcc({
-    required this.variantId,
-    required this.displayName,
-    required this.sku,
-  });
-  final String variantId;
-  final String displayName;
-  final String sku;
-  int qty = 0;
-  int revenue = 0;
-  int profit = 0;
-
-  TopProduct toEntity() => TopProduct(
-        variantId: variantId,
-        displayName: displayName,
-        sku: sku,
-        quantitySold: qty,
-        revenueMinor: revenue,
-        grossProfitMinor: profit,
-      );
 }

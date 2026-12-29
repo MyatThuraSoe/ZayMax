@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -8,6 +10,8 @@ import '../../../../core/providers/core_providers.dart';
 import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../../settings/domain/entities/shop_info_entities.dart';
+import '../../../settings/presentation/providers/shop_info_providers.dart';
 import '../../data/sales_repository_impl.dart';
 import '../../domain/entities/sales_entities.dart';
 import '../../domain/repositories/sales_repository.dart';
@@ -29,6 +33,23 @@ class PosSearchController extends Notifier<String> {
   void clear() => state = '';
 }
 
+final debouncedPosSearchProvider = StreamProvider.autoDispose<String>((ref) {
+  final controller = StreamController<String>();
+  Timer? timer;
+  controller.add(ref.read(posSearchProvider));
+  ref.listen(posSearchProvider, (_, query) {
+    timer?.cancel();
+    timer = Timer(const Duration(milliseconds: 250), () {
+      if (!controller.isClosed) controller.add(query);
+    });
+  });
+  ref.onDispose(() {
+    timer?.cancel();
+    controller.close();
+  });
+  return controller.stream;
+});
+
 final posProductsProvider = StreamProvider<List<PosProduct>>((ref) {
   final session = ref.watch(sessionControllerProvider);
   final organizationId = session.business?.id;
@@ -39,7 +60,7 @@ final posProductsProvider = StreamProvider<List<PosProduct>>((ref) {
   return ref.watch(salesRepositoryProvider).watchPosProducts(
         organizationId: organizationId,
         branchId: branchId,
-        query: ref.watch(posSearchProvider),
+        query: ref.watch(debouncedPosSearchProvider).value ?? '',
       );
 });
 
@@ -95,6 +116,57 @@ class PosCartState {
 final posCartProvider = NotifierProvider<PosCartController, PosCartState>(
   PosCartController.new,
 );
+
+@immutable
+class PosCartPricing {
+  const PosCartPricing({
+    required this.discountMinor,
+    required this.taxMinor,
+    required this.totalMinor,
+  });
+
+  final int discountMinor;
+  final int taxMinor;
+  final int totalMinor;
+}
+
+final posCartPricingProvider = Provider<PosCartPricing>((ref) {
+  final cart = ref.watch(posCartProvider);
+  final shopInfo = ref.watch(shopInfoProvider).value;
+  SaleDiscountDraft? discount = cart.discount;
+  if (discount == null &&
+      shopInfo?.discountEnabled == true &&
+      (shopInfo!.discountType == ShopDiscountType.percentage ||
+          cart.subtotalMinor > 0)) {
+    final configuredFixedDiscount = shopInfo.discountValue.round();
+    discount = SaleDiscountDraft(
+      type: shopInfo.discountType == ShopDiscountType.percentage
+          ? SaleDiscountType.percentage
+          : SaleDiscountType.fixed,
+      value: shopInfo.discountType == ShopDiscountType.percentage
+          ? (shopInfo.discountValue * 10000).round()
+          : configuredFixedDiscount > cart.subtotalMinor
+              ? cart.subtotalMinor
+              : configuredFixedDiscount,
+      reason: 'Default shop discount',
+    );
+  }
+  final discountMinor = SaleRules.discountAmount(
+    subtotalMinor: cart.subtotalMinor,
+    discount: discount,
+  );
+  final taxableMinor = cart.subtotalMinor - discountMinor;
+  final taxBasisPoints = ((shopInfo?.taxPercentage ?? 0) * 10000).round();
+  final taxMinor = SaleRules.taxAmount(
+    taxableMinor: taxableMinor,
+    taxBasisPoints: taxBasisPoints,
+  );
+  return PosCartPricing(
+    discountMinor: discountMinor,
+    taxMinor: taxMinor,
+    totalMinor: taxableMinor + taxMinor,
+  );
+});
 
 class PosCartController extends Notifier<PosCartState> {
   final Uuid _uuid = const Uuid();
@@ -180,7 +252,8 @@ class PosCartController extends Notifier<PosCartState> {
   void clear() => state = PosCartState(checkoutKey: _uuid.v4());
 }
 
-final customerSearchProvider = NotifierProvider<CustomerSearchController, String>(
+final customerSearchProvider =
+    NotifierProvider<CustomerSearchController, String>(
   CustomerSearchController.new,
 );
 
@@ -191,8 +264,7 @@ class CustomerSearchController extends Notifier<String> {
 }
 
 final customersProvider = StreamProvider<List<CustomerSummary>>((ref) {
-  final organizationId =
-      ref.watch(sessionControllerProvider).business?.id;
+  final organizationId = ref.watch(sessionControllerProvider).business?.id;
   if (organizationId == null) return Stream.value(const []);
   return ref.watch(salesRepositoryProvider).watchCustomers(
         organizationId: organizationId,
@@ -200,13 +272,73 @@ final customersProvider = StreamProvider<List<CustomerSummary>>((ref) {
       );
 });
 
+@immutable
+class SalesHistoryFilter {
+  const SalesHistoryFilter({
+    this.query = '',
+    this.from,
+    this.through,
+    this.page = 0,
+  });
+
+  final String query;
+  final DateTime? from;
+  final DateTime? through;
+  final int page;
+
+  SalesHistoryFilter copyWith({
+    String? query,
+    DateTime? from,
+    DateTime? through,
+    bool clearDates = false,
+    int? page,
+  }) =>
+      SalesHistoryFilter(
+        query: query ?? this.query,
+        from: clearDates ? null : from ?? this.from,
+        through: clearDates ? null : through ?? this.through,
+        page: page ?? this.page,
+      );
+}
+
+final salesHistoryFilterProvider =
+    NotifierProvider<SalesHistoryFilterController, SalesHistoryFilter>(
+  SalesHistoryFilterController.new,
+);
+
+class SalesHistoryFilterController extends Notifier<SalesHistoryFilter> {
+  @override
+  SalesHistoryFilter build() => const SalesHistoryFilter();
+
+  void setQuery(String query) => state = state.copyWith(query: query, page: 0);
+
+  void setDates(DateTime? start, DateTime? end) => state = SalesHistoryFilter(
+        query: state.query,
+        from:
+            start == null ? null : DateTime(start.year, start.month, start.day),
+        through:
+            end == null ? null : DateTime(end.year, end.month, end.day + 1),
+      );
+
+  void setPage(int page) => state = state.copyWith(page: page);
+  void clear() => state = const SalesHistoryFilter();
+}
+
+const salesHistoryPageSize = 50;
+
 final salesHistoryProvider = StreamProvider<List<SaleSummary>>((ref) {
   final session = ref.watch(sessionControllerProvider);
   final organizationId = session.business?.id;
   if (organizationId == null) return Stream.value(const []);
+  final filter = ref.watch(salesHistoryFilterProvider);
   return ref.watch(salesRepositoryProvider).watchSales(
         organizationId: organizationId,
         branchId: session.branch?.id,
+        query: filter.query,
+        from: filter.from,
+        through: filter.through,
+        limit: salesHistoryPageSize + 1,
+        offset: filter.page * salesHistoryPageSize,
       );
 });
 
@@ -217,17 +349,33 @@ final dailySalesSummaryProvider = StreamProvider<DailySalesSummary>((ref) {
   if (organizationId == null || branchId == null) {
     return Stream.value(DailySalesSummary.empty);
   }
-  return ref.watch(salesRepositoryProvider).watchDailySummary(
-        organizationId: organizationId,
-        branchId: branchId,
-        day: DateTime.now(),
-      );
+  final repository = ref.watch(salesRepositoryProvider);
+  final controller = StreamController<DateTime>();
+  Timer? timer;
+  void emitToday() {
+    final now = DateTime.now();
+    controller.add(DateTime(now.year, now.month, now.day));
+    final nextDay = DateTime(now.year, now.month, now.day + 1);
+    timer = Timer(nextDay.difference(now), emitToday);
+  }
+
+  emitToday();
+  ref.onDispose(() {
+    timer?.cancel();
+    controller.close();
+  });
+  return controller.stream.asyncExpand(
+    (day) => repository.watchDailySummary(
+      organizationId: organizationId,
+      branchId: branchId,
+      day: day,
+    ),
+  );
 });
 
 final saleReceiptProvider = FutureProvider.family<SaleReceipt?, String>(
   (ref, saleId) {
-    final organizationId =
-        ref.watch(sessionControllerProvider).business?.id;
+    final organizationId = ref.watch(sessionControllerProvider).business?.id;
     if (organizationId == null) return Future.value();
     return ref.watch(salesRepositoryProvider).saleReceipt(
           organizationId: organizationId,
@@ -243,6 +391,7 @@ class SalesActions {
 
   Future<Result<CompletedSale>> checkoutCash({
     required int tenderedMinor,
+    List<SalePaymentDraft>? payments,
   }) async {
     final session = _ref.read(sessionControllerProvider);
     final organizationId = session.business?.id;
@@ -285,6 +434,7 @@ class SalesActions {
             customerId: cart.customer?.id,
             discount: cart.discount,
             note: cart.note,
+            payments: payments ?? const [],
           ),
         );
     result.fold((_) {}, (_) => _ref.read(posCartProvider.notifier).clear());

@@ -23,6 +23,7 @@ class SalesHistoryPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionControllerProvider);
     final sales = ref.watch(salesHistoryProvider);
+    final filter = ref.watch(salesHistoryFilterProvider);
     final today =
         ref.watch(dailySalesSummaryProvider).value ?? DailySalesSummary.empty;
 
@@ -58,7 +59,62 @@ class SalesHistoryPage extends ConsumerWidget {
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 320,
+              child: TextField(
+                onChanged:
+                    ref.read(salesHistoryFilterProvider.notifier).setQuery,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'Search receipt, customer or cashier',
+                  isDense: true,
+                ),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final range = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime.now(),
+                  initialDateRange: filter.from == null ||
+                          filter.through == null
+                      ? null
+                      : DateTimeRange(
+                          start: filter.from!,
+                          end:
+                              filter.through!.subtract(const Duration(days: 1)),
+                        ),
+                );
+                if (range != null) {
+                  ref.read(salesHistoryFilterProvider.notifier).setDates(
+                        range.start,
+                        range.end,
+                      );
+                }
+              },
+              icon: const Icon(Icons.calendar_month_outlined),
+              label: Text(
+                filter.from == null
+                    ? 'Date range'
+                    : '${_formatDate(filter.from!)} – '
+                        '${_formatDate(filter.through!.subtract(const Duration(days: 1)))}',
+              ),
+            ),
+            if (filter.query.isNotEmpty || filter.from != null)
+              TextButton(
+                onPressed: ref.read(salesHistoryFilterProvider.notifier).clear,
+                child: const Text('Clear filters'),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
         Expanded(
           child: sales.when(
             loading: () => const ZxLoading(),
@@ -67,57 +123,95 @@ class SalesHistoryPage extends ConsumerWidget {
               message: '$error',
               icon: Icons.error_outline,
             ),
-            data: (rows) => rows.isEmpty
-                ? ZxEmptyState(
-                    title: 'No sales yet',
-                    message:
-                        'Completed sales appear here with receipt numbers.',
-                    icon: Icons.receipt_long_outlined,
-                    action: session.can(ZxPermission.processSales.code)
-                        ? FilledButton(
-                            onPressed: () => context.go('/pos'),
-                            child: const Text('Start selling'),
-                          )
-                        : null,
-                  )
-                : ZxCard(
-                    padding: EdgeInsets.zero,
-                    child: SingleChildScrollView(
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: DataTable(
-                          showCheckboxColumn: false,
-                          columns: const [
-                            DataColumn(label: Text('Receipt')),
-                            DataColumn(label: Text('Completed')),
-                            DataColumn(label: Text('Customer')),
-                            DataColumn(label: Text('Cashier')),
-                            DataColumn(label: Text('Items'), numeric: true),
-                            DataColumn(label: Text('Total'), numeric: true),
-                          ],
-                          rows: [
-                            for (final sale in rows)
-                              DataRow(
-                                onSelectChanged: (_) =>
-                                    context.go('/sales/${sale.id}'),
-                                cells: [
-                                  DataCell(Text(sale.receiptNumber)),
-                                  DataCell(Text(_formatDate(sale.completedAt))),
-                                  DataCell(
-                                    Text(sale.customerName ?? 'Walk-in'),
-                                  ),
-                                  DataCell(Text(sale.cashierName)),
-                                  DataCell(Text('${sale.itemQuantity}')),
-                                  DataCell(
-                                    Text(Money(sale.totalMinor).format()),
-                                  ),
+            data: (rows) => Column(
+              children: [
+                Expanded(
+                  child: rows.isEmpty
+                      ? ZxEmptyState(
+                          title: filter.query.isEmpty && filter.from == null
+                              ? 'No sales yet'
+                              : 'No matching sales',
+                          message: filter.query.isEmpty && filter.from == null
+                              ? 'Completed sales appear here with receipt numbers.'
+                              : 'Try changing or clearing the selected filters.',
+                          icon: Icons.receipt_long_outlined,
+                          action: session.can(ZxPermission.processSales.code)
+                              ? FilledButton(
+                                  onPressed: () => context.go('/pos'),
+                                  child: const Text('Start selling'),
+                                )
+                              : null,
+                        )
+                      : ZxCard(
+                          padding: EdgeInsets.zero,
+                          child: SingleChildScrollView(
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: DataTable(
+                                showCheckboxColumn: false,
+                                columns: const [
+                                  DataColumn(label: Text('Receipt')),
+                                  DataColumn(label: Text('Completed')),
+                                  DataColumn(label: Text('Customer')),
+                                  DataColumn(label: Text('Cashier')),
+                                  DataColumn(
+                                      label: Text('Items'), numeric: true),
+                                  DataColumn(
+                                      label: Text('Total'), numeric: true),
+                                ],
+                                rows: [
+                                  for (final sale
+                                      in rows.take(salesHistoryPageSize))
+                                    DataRow(
+                                      onSelectChanged: (_) =>
+                                          context.go('/sales/${sale.id}'),
+                                      cells: [
+                                        DataCell(Text(sale.receiptNumber)),
+                                        DataCell(Text(
+                                            _formatDate(sale.completedAt))),
+                                        DataCell(Text(
+                                            sale.customerName ?? 'Walk-in')),
+                                        DataCell(Text(sale.cashierName)),
+                                        DataCell(Text('${sale.itemQuantity}')),
+                                        DataCell(Text(
+                                            Money(sale.totalMinor).format())),
+                                      ],
+                                    ),
                                 ],
                               ),
-                          ],
+                            ),
+                          ),
                         ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Text('Page ${filter.page + 1}'),
+                      const SizedBox(width: AppSpacing.sm),
+                      OutlinedButton(
+                        onPressed: filter.page == 0
+                            ? null
+                            : () => ref
+                                .read(salesHistoryFilterProvider.notifier)
+                                .setPage(filter.page - 1),
+                        child: const Text('Previous'),
                       ),
-                    ),
+                      const SizedBox(width: AppSpacing.sm),
+                      OutlinedButton(
+                        onPressed: rows.length <= salesHistoryPageSize
+                            ? null
+                            : () => ref
+                                .read(salesHistoryFilterProvider.notifier)
+                                .setPage(filter.page + 1),
+                        child: const Text('Next'),
+                      ),
+                    ],
                   ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -416,13 +510,15 @@ class _ReceiptBody extends StatelessWidget {
             label: 'Discount',
             value: '-${Money(sale.discountMinor).format()}',
           ),
+        if (sale.taxMinor > 0)
+          _ReceiptMeta(label: 'Tax', value: Money(sale.taxMinor).format()),
         _ReceiptMeta(
           label: 'Total',
           value: Money(sale.totalMinor).format(),
           prominent: true,
         ),
         _ReceiptMeta(
-          label: 'Cash',
+          label: 'Paid',
           value: Money(sale.amountPaidMinor).format(),
         ),
         _ReceiptMeta(

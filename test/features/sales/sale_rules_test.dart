@@ -139,6 +139,19 @@ void main() {
       );
     });
 
+    test('tax rounds half up using integer basis points', () {
+      expect(
+          SaleRules.taxAmount(taxableMinor: 10000, taxBasisPoints: 750), 750);
+      expect(SaleRules.taxAmount(taxableMinor: 333, taxBasisPoints: 750), 25);
+    });
+
+    test('invalid tax percentages are rejected', () {
+      expect(
+        () => SaleRules.taxAmount(taxableMinor: 1000, taxBasisPoints: 10001),
+        throwsArgumentError,
+      );
+    });
+
     test('change is tendered minus total', () {
       expect(
         SaleRules.changeDue(totalMinor: 7500, tenderedMinor: 10000),
