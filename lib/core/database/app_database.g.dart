@@ -25671,6 +25671,21 @@ class $MonthlyAccountingClosuresTable extends MonthlyAccountingClosures
       type: DriftSqlType.dateTime,
       requiredDuringInsert: false,
       clientDefault: DateTime.now);
+  static const VerificationMeta _reopenedByMeta =
+      const VerificationMeta('reopenedBy');
+  @override
+  late final GeneratedColumn<String> reopenedBy = GeneratedColumn<String>(
+      'reopened_by', aliasedName, true,
+      type: DriftSqlType.string,
+      requiredDuringInsert: false,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('REFERENCES users (id)'));
+  static const VerificationMeta _reopenedAtMeta =
+      const VerificationMeta('reopenedAt');
+  @override
+  late final GeneratedColumn<DateTime> reopenedAt = GeneratedColumn<DateTime>(
+      'reopened_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
   @override
   List<GeneratedColumn> get $columns => [
         id,
@@ -25681,7 +25696,9 @@ class $MonthlyAccountingClosuresTable extends MonthlyAccountingClosures
         creditMinor,
         status,
         closedBy,
-        closedAt
+        closedAt,
+        reopenedBy,
+        reopenedAt
       ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -25751,6 +25768,18 @@ class $MonthlyAccountingClosuresTable extends MonthlyAccountingClosures
       context.handle(_closedAtMeta,
           closedAt.isAcceptableOrUnknown(data['closed_at']!, _closedAtMeta));
     }
+    if (data.containsKey('reopened_by')) {
+      context.handle(
+          _reopenedByMeta,
+          reopenedBy.isAcceptableOrUnknown(
+              data['reopened_by']!, _reopenedByMeta));
+    }
+    if (data.containsKey('reopened_at')) {
+      context.handle(
+          _reopenedAtMeta,
+          reopenedAt.isAcceptableOrUnknown(
+              data['reopened_at']!, _reopenedAtMeta));
+    }
     return context;
   }
 
@@ -25783,6 +25812,10 @@ class $MonthlyAccountingClosuresTable extends MonthlyAccountingClosures
           .read(DriftSqlType.string, data['${effectivePrefix}closed_by'])!,
       closedAt: attachedDatabase.typeMapping
           .read(DriftSqlType.dateTime, data['${effectivePrefix}closed_at'])!,
+      reopenedBy: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}reopened_by']),
+      reopenedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}reopened_at']),
     );
   }
 
@@ -25803,6 +25836,8 @@ class MonthlyAccountingClosureRow extends DataClass
   final String status;
   final String closedBy;
   final DateTime closedAt;
+  final String? reopenedBy;
+  final DateTime? reopenedAt;
   const MonthlyAccountingClosureRow(
       {required this.id,
       required this.organizationId,
@@ -25812,7 +25847,9 @@ class MonthlyAccountingClosureRow extends DataClass
       required this.creditMinor,
       required this.status,
       required this.closedBy,
-      required this.closedAt});
+      required this.closedAt,
+      this.reopenedBy,
+      this.reopenedAt});
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
@@ -25825,6 +25862,12 @@ class MonthlyAccountingClosureRow extends DataClass
     map['status'] = Variable<String>(status);
     map['closed_by'] = Variable<String>(closedBy);
     map['closed_at'] = Variable<DateTime>(closedAt);
+    if (!nullToAbsent || reopenedBy != null) {
+      map['reopened_by'] = Variable<String>(reopenedBy);
+    }
+    if (!nullToAbsent || reopenedAt != null) {
+      map['reopened_at'] = Variable<DateTime>(reopenedAt);
+    }
     return map;
   }
 
@@ -25839,6 +25882,12 @@ class MonthlyAccountingClosureRow extends DataClass
       status: Value(status),
       closedBy: Value(closedBy),
       closedAt: Value(closedAt),
+      reopenedBy: reopenedBy == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reopenedBy),
+      reopenedAt: reopenedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reopenedAt),
     );
   }
 
@@ -25855,6 +25904,8 @@ class MonthlyAccountingClosureRow extends DataClass
       status: serializer.fromJson<String>(json['status']),
       closedBy: serializer.fromJson<String>(json['closedBy']),
       closedAt: serializer.fromJson<DateTime>(json['closedAt']),
+      reopenedBy: serializer.fromJson<String?>(json['reopenedBy']),
+      reopenedAt: serializer.fromJson<DateTime?>(json['reopenedAt']),
     );
   }
   @override
@@ -25870,6 +25921,8 @@ class MonthlyAccountingClosureRow extends DataClass
       'status': serializer.toJson<String>(status),
       'closedBy': serializer.toJson<String>(closedBy),
       'closedAt': serializer.toJson<DateTime>(closedAt),
+      'reopenedBy': serializer.toJson<String?>(reopenedBy),
+      'reopenedAt': serializer.toJson<DateTime?>(reopenedAt),
     };
   }
 
@@ -25882,7 +25935,9 @@ class MonthlyAccountingClosureRow extends DataClass
           int? creditMinor,
           String? status,
           String? closedBy,
-          DateTime? closedAt}) =>
+          DateTime? closedAt,
+          Value<String?> reopenedBy = const Value.absent(),
+          Value<DateTime?> reopenedAt = const Value.absent()}) =>
       MonthlyAccountingClosureRow(
         id: id ?? this.id,
         organizationId: organizationId ?? this.organizationId,
@@ -25893,6 +25948,8 @@ class MonthlyAccountingClosureRow extends DataClass
         status: status ?? this.status,
         closedBy: closedBy ?? this.closedBy,
         closedAt: closedAt ?? this.closedAt,
+        reopenedBy: reopenedBy.present ? reopenedBy.value : this.reopenedBy,
+        reopenedAt: reopenedAt.present ? reopenedAt.value : this.reopenedAt,
       );
   MonthlyAccountingClosureRow copyWithCompanion(
       MonthlyAccountingClosuresCompanion data) {
@@ -25911,6 +25968,10 @@ class MonthlyAccountingClosureRow extends DataClass
       status: data.status.present ? data.status.value : this.status,
       closedBy: data.closedBy.present ? data.closedBy.value : this.closedBy,
       closedAt: data.closedAt.present ? data.closedAt.value : this.closedAt,
+      reopenedBy:
+          data.reopenedBy.present ? data.reopenedBy.value : this.reopenedBy,
+      reopenedAt:
+          data.reopenedAt.present ? data.reopenedAt.value : this.reopenedAt,
     );
   }
 
@@ -25925,14 +25986,26 @@ class MonthlyAccountingClosureRow extends DataClass
           ..write('creditMinor: $creditMinor, ')
           ..write('status: $status, ')
           ..write('closedBy: $closedBy, ')
-          ..write('closedAt: $closedAt')
+          ..write('closedAt: $closedAt, ')
+          ..write('reopenedBy: $reopenedBy, ')
+          ..write('reopenedAt: $reopenedAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(id, organizationId, periodStart, periodEnd,
-      debitMinor, creditMinor, status, closedBy, closedAt);
+  int get hashCode => Object.hash(
+      id,
+      organizationId,
+      periodStart,
+      periodEnd,
+      debitMinor,
+      creditMinor,
+      status,
+      closedBy,
+      closedAt,
+      reopenedBy,
+      reopenedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -25945,7 +26018,9 @@ class MonthlyAccountingClosureRow extends DataClass
           other.creditMinor == this.creditMinor &&
           other.status == this.status &&
           other.closedBy == this.closedBy &&
-          other.closedAt == this.closedAt);
+          other.closedAt == this.closedAt &&
+          other.reopenedBy == this.reopenedBy &&
+          other.reopenedAt == this.reopenedAt);
 }
 
 class MonthlyAccountingClosuresCompanion
@@ -25959,6 +26034,8 @@ class MonthlyAccountingClosuresCompanion
   final Value<String> status;
   final Value<String> closedBy;
   final Value<DateTime> closedAt;
+  final Value<String?> reopenedBy;
+  final Value<DateTime?> reopenedAt;
   final Value<int> rowid;
   const MonthlyAccountingClosuresCompanion({
     this.id = const Value.absent(),
@@ -25970,6 +26047,8 @@ class MonthlyAccountingClosuresCompanion
     this.status = const Value.absent(),
     this.closedBy = const Value.absent(),
     this.closedAt = const Value.absent(),
+    this.reopenedBy = const Value.absent(),
+    this.reopenedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MonthlyAccountingClosuresCompanion.insert({
@@ -25982,6 +26061,8 @@ class MonthlyAccountingClosuresCompanion
     this.status = const Value.absent(),
     required String closedBy,
     this.closedAt = const Value.absent(),
+    this.reopenedBy = const Value.absent(),
+    this.reopenedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   })  : id = Value(id),
         organizationId = Value(organizationId),
@@ -26000,6 +26081,8 @@ class MonthlyAccountingClosuresCompanion
     Expression<String>? status,
     Expression<String>? closedBy,
     Expression<DateTime>? closedAt,
+    Expression<String>? reopenedBy,
+    Expression<DateTime>? reopenedAt,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -26012,6 +26095,8 @@ class MonthlyAccountingClosuresCompanion
       if (status != null) 'status': status,
       if (closedBy != null) 'closed_by': closedBy,
       if (closedAt != null) 'closed_at': closedAt,
+      if (reopenedBy != null) 'reopened_by': reopenedBy,
+      if (reopenedAt != null) 'reopened_at': reopenedAt,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -26026,6 +26111,8 @@ class MonthlyAccountingClosuresCompanion
       Value<String>? status,
       Value<String>? closedBy,
       Value<DateTime>? closedAt,
+      Value<String?>? reopenedBy,
+      Value<DateTime?>? reopenedAt,
       Value<int>? rowid}) {
     return MonthlyAccountingClosuresCompanion(
       id: id ?? this.id,
@@ -26037,6 +26124,8 @@ class MonthlyAccountingClosuresCompanion
       status: status ?? this.status,
       closedBy: closedBy ?? this.closedBy,
       closedAt: closedAt ?? this.closedAt,
+      reopenedBy: reopenedBy ?? this.reopenedBy,
+      reopenedAt: reopenedAt ?? this.reopenedAt,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -26071,6 +26160,12 @@ class MonthlyAccountingClosuresCompanion
     if (closedAt.present) {
       map['closed_at'] = Variable<DateTime>(closedAt.value);
     }
+    if (reopenedBy.present) {
+      map['reopened_by'] = Variable<String>(reopenedBy.value);
+    }
+    if (reopenedAt.present) {
+      map['reopened_at'] = Variable<DateTime>(reopenedAt.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -26089,6 +26184,8 @@ class MonthlyAccountingClosuresCompanion
           ..write('status: $status, ')
           ..write('closedBy: $closedBy, ')
           ..write('closedAt: $closedAt, ')
+          ..write('reopenedBy: $reopenedBy, ')
+          ..write('reopenedAt: $reopenedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -26690,24 +26787,6 @@ final class $$UsersTableReferences
     return ProcessedTableManager(
         manager.$state.copyWith(prefetchedData: cache));
   }
-
-  static MultiTypedResultKey<$MonthlyAccountingClosuresTable,
-      List<MonthlyAccountingClosureRow>> _monthlyAccountingClosuresRefsTable(
-          _$AppDatabase db) =>
-      MultiTypedResultKey.fromTable(db.monthlyAccountingClosures,
-          aliasName: 'users__id__monthly_accounting_closures__closed_by');
-
-  $$MonthlyAccountingClosuresTableProcessedTableManager
-      get monthlyAccountingClosuresRefs {
-    final manager = $$MonthlyAccountingClosuresTableTableManager(
-            $_db, $_db.monthlyAccountingClosures)
-        .filter((f) => f.closedBy.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult
-        .readTableOrNull(_monthlyAccountingClosuresRefsTable($_db));
-    return ProcessedTableManager(
-        manager.$state.copyWith(prefetchedData: cache));
-  }
 }
 
 class $$UsersTableFilterComposer extends Composer<_$AppDatabase, $UsersTable> {
@@ -27144,30 +27223,6 @@ class $$UsersTableFilterComposer extends Composer<_$AppDatabase, $UsersTable> {
                 $$AccountingJournalEntriesTableFilterComposer(
                   $db: $db,
                   $table: $db.accountingJournalEntries,
-                  $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                  joinBuilder: joinBuilder,
-                  $removeJoinBuilderFromRootComposer:
-                      $removeJoinBuilderFromRootComposer,
-                ));
-    return f(composer);
-  }
-
-  Expression<bool> monthlyAccountingClosuresRefs(
-      Expression<bool> Function(
-              $$MonthlyAccountingClosuresTableFilterComposer f)
-          f) {
-    final $$MonthlyAccountingClosuresTableFilterComposer composer =
-        $composerBuilder(
-            composer: this,
-            getCurrentColumn: (t) => t.id,
-            referencedTable: $db.monthlyAccountingClosures,
-            getReferencedColumn: (t) => t.closedBy,
-            builder: (joinBuilder,
-                    {$addJoinBuilderToRootComposer,
-                    $removeJoinBuilderFromRootComposer}) =>
-                $$MonthlyAccountingClosuresTableFilterComposer(
-                  $db: $db,
-                  $table: $db.monthlyAccountingClosures,
                   $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
                   joinBuilder: joinBuilder,
                   $removeJoinBuilderFromRootComposer:
@@ -27664,30 +27719,6 @@ class $$UsersTableAnnotationComposer
                 ));
     return f(composer);
   }
-
-  Expression<T> monthlyAccountingClosuresRefs<T extends Object>(
-      Expression<T> Function(
-              $$MonthlyAccountingClosuresTableAnnotationComposer a)
-          f) {
-    final $$MonthlyAccountingClosuresTableAnnotationComposer composer =
-        $composerBuilder(
-            composer: this,
-            getCurrentColumn: (t) => t.id,
-            referencedTable: $db.monthlyAccountingClosures,
-            getReferencedColumn: (t) => t.closedBy,
-            builder: (joinBuilder,
-                    {$addJoinBuilderToRootComposer,
-                    $removeJoinBuilderFromRootComposer}) =>
-                $$MonthlyAccountingClosuresTableAnnotationComposer(
-                  $db: $db,
-                  $table: $db.monthlyAccountingClosures,
-                  $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                  joinBuilder: joinBuilder,
-                  $removeJoinBuilderFromRootComposer:
-                      $removeJoinBuilderFromRootComposer,
-                ));
-    return f(composer);
-  }
 }
 
 class $$UsersTableTableManager extends RootTableManager<
@@ -27720,8 +27751,7 @@ class $$UsersTableTableManager extends RootTableManager<
         bool deliveriesRefs,
         bool expensesRefs,
         bool financialTransactionsRefs,
-        bool accountingJournalEntriesRefs,
-        bool monthlyAccountingClosuresRefs})> {
+        bool accountingJournalEntriesRefs})> {
   $$UsersTableTableManager(_$AppDatabase db, $UsersTable table)
       : super(TableManagerState(
           db: db,
@@ -27809,8 +27839,7 @@ class $$UsersTableTableManager extends RootTableManager<
               deliveriesRefs = false,
               expensesRefs = false,
               financialTransactionsRefs = false,
-              accountingJournalEntriesRefs = false,
-              monthlyAccountingClosuresRefs = false}) {
+              accountingJournalEntriesRefs = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [
@@ -27832,8 +27861,7 @@ class $$UsersTableTableManager extends RootTableManager<
                 if (deliveriesRefs) db.deliveries,
                 if (expensesRefs) db.expenses,
                 if (financialTransactionsRefs) db.financialTransactions,
-                if (accountingJournalEntriesRefs) db.accountingJournalEntries,
-                if (monthlyAccountingClosuresRefs) db.monthlyAccountingClosures
+                if (accountingJournalEntriesRefs) db.accountingJournalEntries
               ],
               addJoins: null,
               getPrefetchedDataCallback: (items) async {
@@ -28067,21 +28095,6 @@ class $$UsersTableTableManager extends RootTableManager<
                                 .accountingJournalEntriesRefs,
                         currentColumn: 'id',
                         referencedColumn: 'created_by',
-                        typedResults: items),
-                  if (monthlyAccountingClosuresRefs)
-                    await $_getPrefetchedDataByColumns<
-                            UserRow,
-                            $UsersTable,
-                            MonthlyAccountingClosureRow,
-                            $MonthlyAccountingClosuresTable>(
-                        currentTable: table,
-                        referencedTable: $$UsersTableReferences
-                            ._monthlyAccountingClosuresRefsTable(db),
-                        managerFromTypedResult: (p0) =>
-                            $$UsersTableReferences(db, table, p0)
-                                .monthlyAccountingClosuresRefs,
-                        currentColumn: 'id',
-                        referencedColumn: 'closed_by',
                         typedResults: items)
                 ];
               },
@@ -28120,8 +28133,7 @@ typedef $$UsersTableProcessedTableManager = ProcessedTableManager<
         bool deliveriesRefs,
         bool expensesRefs,
         bool financialTransactionsRefs,
-        bool accountingJournalEntriesRefs,
-        bool monthlyAccountingClosuresRefs})>;
+        bool accountingJournalEntriesRefs})>;
 typedef $$OrganizationsTableCreateCompanionBuilder = OrganizationsCompanion
     Function({
   required String id,
@@ -56311,6 +56323,8 @@ typedef $$MonthlyAccountingClosuresTableCreateCompanionBuilder
   Value<String> status,
   required String closedBy,
   Value<DateTime> closedAt,
+  Value<String?> reopenedBy,
+  Value<DateTime?> reopenedAt,
   Value<int> rowid,
 });
 typedef $$MonthlyAccountingClosuresTableUpdateCompanionBuilder
@@ -56324,6 +56338,8 @@ typedef $$MonthlyAccountingClosuresTableUpdateCompanionBuilder
   Value<String> status,
   Value<String> closedBy,
   Value<DateTime> closedAt,
+  Value<String?> reopenedBy,
+  Value<DateTime?> reopenedAt,
   Value<int> rowid,
 });
 
@@ -56362,6 +56378,20 @@ final class $$MonthlyAccountingClosuresTableReferences extends BaseReferences<
     return ProcessedTableManager(
         manager.$state.copyWith(prefetchedData: [item]));
   }
+
+  static $UsersTable _reopenedByTable(_$AppDatabase db) => db.users
+      .createAlias('monthly_accounting_closures__reopened_by__users__id');
+
+  $$UsersTableProcessedTableManager? get reopenedBy {
+    final $_column = $_itemColumn<String>('reopened_by');
+    if ($_column == null) return null;
+    final manager = $$UsersTableTableManager($_db, $_db.users)
+        .filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_reopenedByTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: [item]));
+  }
 }
 
 class $$MonthlyAccountingClosuresTableFilterComposer
@@ -56394,6 +56424,9 @@ class $$MonthlyAccountingClosuresTableFilterComposer
   ColumnFilters<DateTime> get closedAt => $composableBuilder(
       column: $table.closedAt, builder: (column) => ColumnFilters(column));
 
+  ColumnFilters<DateTime> get reopenedAt => $composableBuilder(
+      column: $table.reopenedAt, builder: (column) => ColumnFilters(column));
+
   $$OrganizationsTableFilterComposer get organizationId {
     final $$OrganizationsTableFilterComposer composer = $composerBuilder(
         composer: this,
@@ -56418,6 +56451,26 @@ class $$MonthlyAccountingClosuresTableFilterComposer
     final $$UsersTableFilterComposer composer = $composerBuilder(
         composer: this,
         getCurrentColumn: (t) => t.closedBy,
+        referencedTable: $db.users,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$UsersTableFilterComposer(
+              $db: $db,
+              $table: $db.users,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+
+  $$UsersTableFilterComposer get reopenedBy {
+    final $$UsersTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.reopenedBy,
         referencedTable: $db.users,
         getReferencedColumn: (t) => t.id,
         builder: (joinBuilder,
@@ -56465,6 +56518,9 @@ class $$MonthlyAccountingClosuresTableOrderingComposer
   ColumnOrderings<DateTime> get closedAt => $composableBuilder(
       column: $table.closedAt, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<DateTime> get reopenedAt => $composableBuilder(
+      column: $table.reopenedAt, builder: (column) => ColumnOrderings(column));
+
   $$OrganizationsTableOrderingComposer get organizationId {
     final $$OrganizationsTableOrderingComposer composer = $composerBuilder(
         composer: this,
@@ -56489,6 +56545,26 @@ class $$MonthlyAccountingClosuresTableOrderingComposer
     final $$UsersTableOrderingComposer composer = $composerBuilder(
         composer: this,
         getCurrentColumn: (t) => t.closedBy,
+        referencedTable: $db.users,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$UsersTableOrderingComposer(
+              $db: $db,
+              $table: $db.users,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+
+  $$UsersTableOrderingComposer get reopenedBy {
+    final $$UsersTableOrderingComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.reopenedBy,
         referencedTable: $db.users,
         getReferencedColumn: (t) => t.id,
         builder: (joinBuilder,
@@ -56536,6 +56612,9 @@ class $$MonthlyAccountingClosuresTableAnnotationComposer
   GeneratedColumn<DateTime> get closedAt =>
       $composableBuilder(column: $table.closedAt, builder: (column) => column);
 
+  GeneratedColumn<DateTime> get reopenedAt => $composableBuilder(
+      column: $table.reopenedAt, builder: (column) => column);
+
   $$OrganizationsTableAnnotationComposer get organizationId {
     final $$OrganizationsTableAnnotationComposer composer = $composerBuilder(
         composer: this,
@@ -56575,6 +56654,26 @@ class $$MonthlyAccountingClosuresTableAnnotationComposer
             ));
     return composer;
   }
+
+  $$UsersTableAnnotationComposer get reopenedBy {
+    final $$UsersTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.reopenedBy,
+        referencedTable: $db.users,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$UsersTableAnnotationComposer(
+              $db: $db,
+              $table: $db.users,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
 }
 
 class $$MonthlyAccountingClosuresTableTableManager extends RootTableManager<
@@ -56588,7 +56687,8 @@ class $$MonthlyAccountingClosuresTableTableManager extends RootTableManager<
     $$MonthlyAccountingClosuresTableUpdateCompanionBuilder,
     (MonthlyAccountingClosureRow, $$MonthlyAccountingClosuresTableReferences),
     MonthlyAccountingClosureRow,
-    PrefetchHooks Function({bool organizationId, bool closedBy})> {
+    PrefetchHooks Function(
+        {bool organizationId, bool closedBy, bool reopenedBy})> {
   $$MonthlyAccountingClosuresTableTableManager(
       _$AppDatabase db, $MonthlyAccountingClosuresTable table)
       : super(TableManagerState(
@@ -56613,6 +56713,8 @@ class $$MonthlyAccountingClosuresTableTableManager extends RootTableManager<
             Value<String> status = const Value.absent(),
             Value<String> closedBy = const Value.absent(),
             Value<DateTime> closedAt = const Value.absent(),
+            Value<String?> reopenedBy = const Value.absent(),
+            Value<DateTime?> reopenedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               MonthlyAccountingClosuresCompanion(
@@ -56625,6 +56727,8 @@ class $$MonthlyAccountingClosuresTableTableManager extends RootTableManager<
             status: status,
             closedBy: closedBy,
             closedAt: closedAt,
+            reopenedBy: reopenedBy,
+            reopenedAt: reopenedAt,
             rowid: rowid,
           ),
           createCompanionCallback: ({
@@ -56637,6 +56741,8 @@ class $$MonthlyAccountingClosuresTableTableManager extends RootTableManager<
             Value<String> status = const Value.absent(),
             required String closedBy,
             Value<DateTime> closedAt = const Value.absent(),
+            Value<String?> reopenedBy = const Value.absent(),
+            Value<DateTime?> reopenedAt = const Value.absent(),
             Value<int> rowid = const Value.absent(),
           }) =>
               MonthlyAccountingClosuresCompanion.insert(
@@ -56649,6 +56755,8 @@ class $$MonthlyAccountingClosuresTableTableManager extends RootTableManager<
             status: status,
             closedBy: closedBy,
             closedAt: closedAt,
+            reopenedBy: reopenedBy,
+            reopenedAt: reopenedAt,
             rowid: rowid,
           ),
           withReferenceMapper: (p0) => p0
@@ -56658,7 +56766,8 @@ class $$MonthlyAccountingClosuresTableTableManager extends RootTableManager<
                     $$MonthlyAccountingClosuresTableReferences(db, table, e)
                   ))
               .toList(),
-          prefetchHooksCallback: ({organizationId = false, closedBy = false}) {
+          prefetchHooksCallback: (
+              {organizationId = false, closedBy = false, reopenedBy = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [],
@@ -56697,6 +56806,17 @@ class $$MonthlyAccountingClosuresTableTableManager extends RootTableManager<
                         .id,
                   ) as T;
                 }
+                if (reopenedBy) {
+                  state = state.withJoin(
+                    currentTable: table,
+                    currentColumn: table.reopenedBy,
+                    referencedTable: $$MonthlyAccountingClosuresTableReferences
+                        ._reopenedByTable(db),
+                    referencedColumn: $$MonthlyAccountingClosuresTableReferences
+                        ._reopenedByTable(db)
+                        .id,
+                  ) as T;
+                }
 
                 return state;
               },
@@ -56723,7 +56843,8 @@ typedef $$MonthlyAccountingClosuresTableProcessedTableManager
           $$MonthlyAccountingClosuresTableReferences
         ),
         MonthlyAccountingClosureRow,
-        PrefetchHooks Function({bool organizationId, bool closedBy})>;
+        PrefetchHooks Function(
+            {bool organizationId, bool closedBy, bool reopenedBy})>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;

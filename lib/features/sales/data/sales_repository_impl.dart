@@ -151,7 +151,8 @@ class SalesRepositoryImpl implements SalesRepository {
           );
       return Success(id);
     } catch (error, stack) {
-      AppLogger.error('Customer creation failed', error: error, stackTrace: stack);
+      AppLogger.error('Customer creation failed',
+          error: error, stackTrace: stack);
       return const FailureResult(
         DatabaseFailure('Could not create the customer.'),
       );
@@ -218,6 +219,16 @@ class SalesRepositoryImpl implements SalesRepository {
       );
       final total = SaleRules.total(
         subtotalMinor: subtotal,
+        discountMinor: discount,
+      );
+      final lineDiscounts = SaleRules.allocateDiscountToLines(
+        lineTotalsMinor: [
+          for (final line in lineData)
+            SaleRules.lineTotal(
+              unitPriceMinor: line.unitPriceMinor,
+              quantity: line.quantity,
+            ),
+        ],
         discountMinor: discount,
       );
       final change = SaleRules.changeDue(
@@ -310,6 +321,7 @@ class SalesRepositoryImpl implements SalesRepository {
                   quantity: line.quantity,
                   unitPriceMinor: line.unitPriceMinor,
                   unitCostMinor: line.variant.costPriceMinor,
+                  lineDiscountMinor: Value(lineDiscounts[index]),
                   lineTotalMinor: lineTotal,
                 ),
               );
@@ -482,8 +494,7 @@ class SalesRepositoryImpl implements SalesRepository {
               itemQuantity: result.read(itemCount) ?? 0,
               completedAt: sale.completedAt,
               cashierName: result.readTable(_database.users).displayName,
-              customerName:
-                  result.readTableOrNull(_database.customers)?.name,
+              customerName: result.readTableOrNull(_database.customers)?.name,
             );
           }).toList(),
         );

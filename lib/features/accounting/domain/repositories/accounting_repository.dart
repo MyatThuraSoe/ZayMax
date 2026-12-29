@@ -16,7 +16,20 @@ abstract interface class AccountingRepository {
     required DateTime to,
   });
 
+  Future<bool> isMonthClosed({
+    required String organizationId,
+    required DateTime from,
+    required DateTime to,
+  });
+
   Future<Result<void>> closeMonth({
+    required String organizationId,
+    required String userId,
+    required DateTime from,
+    required DateTime to,
+  });
+
+  Future<Result<void>> reopenMonth({
     required String organizationId,
     required String userId,
     required DateTime from,

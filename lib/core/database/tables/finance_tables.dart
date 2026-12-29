@@ -123,6 +123,8 @@ class MonthlyAccountingClosures extends Table {
   TextColumn get status => text().withDefault(const Constant('closed'))();
   TextColumn get closedBy => text().references(Users, #id)();
   DateTimeColumn get closedAt => dateTime().clientDefault(DateTime.now)();
+  TextColumn get reopenedBy => text().nullable().references(Users, #id)();
+  DateTimeColumn get reopenedAt => dateTime().nullable()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

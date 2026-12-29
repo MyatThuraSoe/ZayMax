@@ -16,6 +16,7 @@ class AccountingPage extends ConsumerWidget {
     final period = ref.watch(accountingPeriodProvider);
     final summary = ref.watch(accountingSummaryProvider);
     final journal = ref.watch(accountingJournalProvider);
+    final monthClosed = ref.watch(accountingMonthClosedProvider);
     final session = ref.watch(sessionControllerProvider);
 
     return ListView(
@@ -69,14 +70,44 @@ class AccountingPage extends ConsumerWidget {
                       ),
               ),
               const SizedBox(height: AppSpacing.md),
-              FilledButton.icon(
-                onPressed: session.business == null ||
-                        session.user == null ||
-                        !session.can(ZxPermission.manageAccounting.code)
-                    ? null
-                    : () => _closeMonth(context, ref, period),
-                icon: const Icon(Icons.lock_outline),
-                label: const Text('Close this month'),
+              monthClosed.when(
+                loading: () => FilledButton.icon(
+                  onPressed: null,
+                  icon: const Icon(Icons.lock_outline),
+                  label: const Text('Checking month status…'),
+                ),
+                error: (error, _) =>
+                    Text('Could not check month status: $error'),
+                data: (isClosed) => isClosed
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text('This month is closed.'),
+                          const SizedBox(height: AppSpacing.sm),
+                          OutlinedButton.icon(
+                            onPressed: session.business == null ||
+                                    session.user == null ||
+                                    !session.can(
+                                      ZxPermission.manageAccounting.code,
+                                    )
+                                ? null
+                                : () => _reopenMonth(context, ref, period),
+                            icon: const Icon(Icons.lock_open_outlined),
+                            label: const Text('Reopen this month'),
+                          ),
+                        ],
+                      )
+                    : FilledButton.icon(
+                        onPressed: session.business == null ||
+                                session.user == null ||
+                                !session.can(
+                                  ZxPermission.manageAccounting.code,
+                                )
+                            ? null
+                            : () => _closeMonth(context, ref, period),
+                        icon: const Icon(Icons.lock_outline),
+                        label: const Text('Close this month'),
+                      ),
               ),
             ],
           ),
@@ -144,6 +175,45 @@ class AccountingPage extends ConsumerWidget {
     WidgetRef ref,
     DateTimeRange period,
   ) async {
+    final confirmation = _month(period.start);
+    final controller = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Close accounting month?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                  'Type $confirmation to confirm. The current month cannot be closed.'),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: controller,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Month'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: controller.text.trim() == confirmation
+                  ? () => Navigator.pop(dialogContext, true)
+                  : null,
+              child: const Text('Close month'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (confirmed != true || !context.mounted) return;
+
     final session = ref.read(sessionControllerProvider);
     final organizationId = session.business?.id;
     final userId = session.user?.id;
@@ -162,8 +232,58 @@ class AccountingPage extends ConsumerWidget {
       (_) {
         ref.invalidate(accountingSummaryProvider);
         ref.invalidate(accountingJournalProvider);
+        ref.invalidate(accountingMonthClosedProvider);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Month closed successfully.')),
+        );
+      },
+    );
+  }
+
+  Future<void> _reopenMonth(
+    BuildContext context,
+    WidgetRef ref,
+    DateTimeRange period,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Reopen accounting month?'),
+        content: Text(
+          'Reopen ${_month(period.start)} to allow transactions to be recorded in this period?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Reopen month'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final session = ref.read(sessionControllerProvider);
+    final organizationId = session.business?.id;
+    final userId = session.user?.id;
+    if (organizationId == null || userId == null) return;
+    final result = await ref.read(accountingRepositoryProvider).reopenMonth(
+          organizationId: organizationId,
+          userId: userId,
+          from: period.start,
+          to: period.end,
+        );
+    if (!context.mounted) return;
+    result.fold(
+      (failure) => ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(failure.message)),
+      ),
+      (_) {
+        ref.invalidate(accountingMonthClosedProvider);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Month reopened successfully.')),
         );
       },
     );

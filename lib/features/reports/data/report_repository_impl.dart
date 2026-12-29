@@ -206,9 +206,10 @@ class ReportRepositoryImpl implements ReportRepository {
           sku: item.sku,
         ),
       );
+      final netLineTotal = item.lineTotalMinor - item.lineDiscountMinor;
       acc.qty += item.quantity;
-      acc.revenue += item.lineTotalMinor;
-      acc.profit += (item.unitPriceMinor - item.unitCostMinor) * item.quantity;
+      acc.revenue += netLineTotal;
+      acc.profit += netLineTotal - item.unitCostMinor * item.quantity;
     }
     final sorted = map.values.toList()
       ..sort((a, b) => b.revenue.compareTo(a.revenue));
