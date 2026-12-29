@@ -10,6 +10,7 @@ import '../../../core/permissions/permissions.dart';
 import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
+import '../../sales/domain/services/sale_rules.dart';
 import '../domain/entities/order_entities.dart';
 import '../domain/repositories/order_repository.dart';
 import '../domain/services/order_rules.dart';
@@ -36,11 +37,11 @@ class _OrderPermissionException implements Exception {
 /// create a second sale.
 ///
 /// Customer ledger (customer_transactions, positive = customer owes):
-/// * confirm             -> `order_charge`    +total
-/// * cancel after confirm -> `order_cancelled` -total
-/// * payment             -> `order_payment`   -amount
-/// The balance is always the sum of entries, so a cancelled order that was
-/// partly paid correctly leaves a credit the shop owes back to the customer.
+/// * confirm             -> `order_charge`             +total
+/// * cancel after confirm -> `order_cancelled`          -total
+/// * payment             -> `order_payment`             -amount
+/// * cash refund         -> `order_cancelled_refund`    +amount
+/// Cancellation and its cash refund leave the customer ledger balanced.
 ///
 /// Every balance and ledger change happens in the same transaction as the
 /// status change.
@@ -99,9 +100,10 @@ class OrderRepositoryImpl implements OrderRepository {
             name: name,
             sku: variant.sku,
             priceMinor: variant.sellingPriceMinor,
-            quantityOnHand:
-                row.readTableOrNull(_database.inventoryLevels)?.quantityOnHand ??
-                    0,
+            quantityOnHand: row
+                    .readTableOrNull(_database.inventoryLevels)
+                    ?.quantityOnHand ??
+                0,
           ),
         );
       }
@@ -334,7 +336,8 @@ class OrderRepositoryImpl implements OrderRepository {
       return FailureResult(ValidationFailure('${error.message}'));
     } catch (error, stack) {
       AppLogger.error('Order creation failed', error: error, stackTrace: stack);
-      return const FailureResult(DatabaseFailure('Could not create the order.'));
+      return const FailureResult(
+          DatabaseFailure('Could not create the order.'));
     }
   }
 
@@ -396,32 +399,71 @@ class OrderRepositoryImpl implements OrderRepository {
           }
         }
         final wasAllocated = current != OrderStatus.draft;
-        if (status == OrderStatus.cancelled && wasAllocated) {
-          for (final item in items) {
-            await _applyMovement(
-              organizationId: organizationId,
-              branchId: order.branchId,
-              variantId: item.productVariantId,
-              delta: item.quantity,
-              type: StockMovementType.orderReleased,
-              orderId: orderId,
-              userId: userId,
-              deviceId: deviceId,
-              displayName: item.productName,
-              idempotencyKey: 'order:$orderId:release:${item.id}',
-            );
+        if (status == OrderStatus.cancelled) {
+          if (wasAllocated) {
+            for (final item in items) {
+              await _applyMovement(
+                organizationId: organizationId,
+                branchId: order.branchId,
+                variantId: item.productVariantId,
+                delta: item.quantity,
+                type: StockMovementType.orderReleased,
+                orderId: orderId,
+                userId: userId,
+                deviceId: deviceId,
+                displayName: item.productName,
+                idempotencyKey: 'order:$orderId:release:${item.id}',
+              );
+            }
           }
           if (order.customerId != null) {
-            await _appendCustomerEntry(
+            if (wasAllocated) {
+              await _appendCustomerEntry(
+                organizationId: organizationId,
+                customerId: order.customerId!,
+                type: 'order_cancelled',
+                orderId: orderId,
+                amountMinor: -order.totalMinor,
+                note: 'Order ${order.orderNumber} cancelled',
+                userId: userId,
+                now: now,
+              );
+            }
+            if (order.amountPaidMinor > 0) {
+              await _appendCustomerEntry(
+                organizationId: organizationId,
+                customerId: order.customerId!,
+                type: 'order_cancelled_refund',
+                orderId: orderId,
+                amountMinor: order.amountPaidMinor,
+                note: 'Refund for cancelled order ${order.orderNumber}',
+                userId: userId,
+                now: now,
+              );
+            }
+          }
+          if (order.amountPaidMinor > 0) {
+            await _database.requireAccountingPeriodOpen(
               organizationId: organizationId,
-              customerId: order.customerId!,
-              type: 'order_cancelled',
-              orderId: orderId,
-              amountMinor: -order.totalMinor,
-              note: 'Order ${order.orderNumber} cancelled',
-              userId: userId,
-              now: now,
+              occurredAt: now,
             );
+            await _database.into(_database.financialTransactions).insert(
+                  FinancialTransactionsCompanion.insert(
+                    id: _uuid.v4(),
+                    organizationId: organizationId,
+                    branchId: Value(order.branchId),
+                    transactionType: 'order_cancelled_refund',
+                    referenceType: const Value('order'),
+                    referenceId: Value(orderId),
+                    amountMinor: -order.amountPaidMinor,
+                    paymentMethod: const Value('cash'),
+                    note: Value(
+                        'Refund for cancelled order ${order.orderNumber}'),
+                    idempotencyKey: 'order:$orderId:cancelled-refund',
+                    createdBy: Value(userId),
+                    occurredAt: now,
+                  ),
+                );
           }
         }
         if (status == OrderStatus.completed) {
@@ -462,8 +504,10 @@ class OrderRepositoryImpl implements OrderRepository {
     } on StateError catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Order transition failed', error: error, stackTrace: stack);
-      return const FailureResult(DatabaseFailure('Could not update the order.'));
+      AppLogger.error('Order transition failed',
+          error: error, stackTrace: stack);
+      return const FailureResult(
+          DatabaseFailure('Could not update the order.'));
     }
   }
 
@@ -493,13 +537,14 @@ class OrderRepositoryImpl implements OrderRepository {
           branchId: order.branchId,
           action: 'manage orders in this branch',
         );
-        final existing = await (_database.select(_database.financialTransactions)
-              ..where(
-                (row) =>
-                    row.organizationId.equals(organizationId) &
-                    row.idempotencyKey.equals(idempotencyKey),
-              ))
-            .getSingleOrNull();
+        final existing =
+            await (_database.select(_database.financialTransactions)
+                  ..where(
+                    (row) =>
+                        row.organizationId.equals(organizationId) &
+                        row.idempotencyKey.equals(idempotencyKey),
+                  ))
+                .getSingleOrNull();
         if (existing != null) return;
         await _database.requireAccountingPeriodOpen(
           organizationId: organizationId,
@@ -563,7 +608,8 @@ class OrderRepositoryImpl implements OrderRepository {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
       AppLogger.error('Order payment failed', error: error, stackTrace: stack);
-      return const FailureResult(DatabaseFailure('Could not record the payment.'));
+      return const FailureResult(
+          DatabaseFailure('Could not record the payment.'));
     }
   }
 
@@ -590,6 +636,10 @@ class OrderRepositoryImpl implements OrderRepository {
     final saleId = _uuid.v4();
     final receiptNumber = _documentNumber('RCP', now, saleId);
     final subtotal = order.subtotalMinor + order.deliveryFeeMinor;
+    final lineDiscounts = SaleRules.allocateDiscountToLines(
+      lineTotalsMinor: [for (final item in items) item.lineTotalMinor],
+      discountMinor: order.discountMinor,
+    );
 
     await _database.into(_database.sales).insert(
           SalesCompanion.insert(
@@ -615,7 +665,8 @@ class OrderRepositoryImpl implements OrderRepository {
           ),
         );
 
-    for (final item in items) {
+    for (var index = 0; index < items.length; index++) {
+      final item = items[index];
       final variant = await (_database.select(_database.productVariants)
             ..where((row) => row.id.equals(item.productVariantId)))
           .getSingleOrNull();
@@ -630,6 +681,7 @@ class OrderRepositoryImpl implements OrderRepository {
               quantity: item.quantity,
               unitPriceMinor: item.unitPriceMinor,
               unitCostMinor: variant?.costPriceMinor ?? 0,
+              lineDiscountMinor: Value(lineDiscounts[index]),
               lineTotalMinor: item.lineTotalMinor,
             ),
           );

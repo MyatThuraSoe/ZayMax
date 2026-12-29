@@ -8,6 +8,11 @@ import '../../../core/utils/result.dart';
 import '../domain/entities/catalog_entities.dart';
 import '../domain/repositories/product_repository.dart';
 
+class _BarcodeConflictException implements Exception {
+  const _BarcodeConflictException(this.sku);
+  final String sku;
+}
+
 class ProductRepositoryImpl implements ProductRepository {
   ProductRepositoryImpl(this._database);
 
@@ -203,10 +208,12 @@ class ProductRepositoryImpl implements ProductRepository {
   }) async {
     final name = draft.name.trim();
     if (name.isEmpty) {
-      return const FailureResult(ValidationFailure('Product name is required.'));
+      return const FailureResult(
+          ValidationFailure('Product name is required.'));
     }
     if (draft.unitId.isEmpty) {
-      return const FailureResult(ValidationFailure('Select a unit of measure.'));
+      return const FailureResult(
+          ValidationFailure('Select a unit of measure.'));
     }
     if (draft.variants.isEmpty) {
       return const FailureResult(
@@ -215,7 +222,8 @@ class ProductRepositoryImpl implements ProductRepository {
     }
     for (final variant in draft.variants) {
       if (variant.sku.trim().isEmpty) {
-        return const FailureResult(ValidationFailure('Every variant needs a SKU.'));
+        return const FailureResult(
+            ValidationFailure('Every variant needs a SKU.'));
       }
       if (variant.sellingPriceMinor < 0 || variant.costPriceMinor < 0) {
         return const FailureResult(
@@ -228,6 +236,28 @@ class ProductRepositoryImpl implements ProductRepository {
       return const FailureResult(
         ValidationFailure('Variant SKUs must be unique within the product.'),
       );
+    }
+    final seenBarcodes = <String>{};
+    for (final variant in draft.variants) {
+      final code = variant.barcode?.trim() ?? '';
+      if (code.isEmpty) continue;
+      if (!seenBarcodes.add(code)) {
+        return FailureResult(
+          ValidationFailure(
+              'Barcode $code is already used by another variant.'),
+        );
+      }
+      final barcodeConflict = await _findBarcodeConflict(
+        organizationId,
+        code,
+        variant.id,
+      );
+      if (barcodeConflict != null) {
+        return FailureResult(
+          ValidationFailure(
+              'Barcode $code is already used by SKU $barcodeConflict.'),
+        );
+      }
     }
 
     final conflict = await _findSkuConflict(organizationId, skus, draft.id);
@@ -300,13 +330,11 @@ class ProductRepositoryImpl implements ProductRepository {
                     productVariantId: variantId,
                     oldCostMinor: existingVariant.costPriceMinor,
                     newCostMinor: variant.costPriceMinor,
-                    oldSellingPriceMinor:
-                        existingVariant.sellingPriceMinor,
+                    oldSellingPriceMinor: existingVariant.sellingPriceMinor,
                     newSellingPriceMinor: variant.sellingPriceMinor,
                     oldWholesalePriceMinor:
                         Value(existingVariant.wholesalePriceMinor),
-                    newWholesalePriceMinor:
-                        Value(variant.wholesalePriceMinor),
+                    newWholesalePriceMinor: Value(variant.wholesalePriceMinor),
                     reason: 'Price updated',
                     changedBy: userId,
                   ),
@@ -330,19 +358,26 @@ class ProductRepositoryImpl implements ProductRepository {
         }
 
         final existing = await (_database.select(_database.productVariants)
-              ..where((t) => t.productId.equals(productId) & t.deletedAt.isNull()))
+              ..where(
+                  (t) => t.productId.equals(productId) & t.deletedAt.isNull()))
             .get();
         for (final row in existing) {
           if (keptIds.contains(row.id)) continue;
           await (_database.update(_database.productVariants)
                 ..where((t) => t.id.equals(row.id)))
-              .write(ProductVariantsCompanion(deletedAt: Value(DateTime.now())));
+              .write(
+                  ProductVariantsCompanion(deletedAt: Value(DateTime.now())));
         }
       });
       return Success(productId);
+    } on _BarcodeConflictException catch (error) {
+      return FailureResult(
+        ValidationFailure('Barcode is already used by SKU ${error.sku}.'),
+      );
     } catch (error, stack) {
       AppLogger.error('Saving product failed', error: error, stackTrace: stack);
-      return const FailureResult(DatabaseFailure('Could not save the product.'));
+      return const FailureResult(
+          DatabaseFailure('Could not save the product.'));
     }
   }
 
@@ -388,10 +423,8 @@ class ProductRepositoryImpl implements ProductRepository {
                 newSellingPriceMinor: row
                     .readTable(_database.productPriceChanges)
                     .newSellingPriceMinor,
-                reason:
-                    row.readTable(_database.productPriceChanges).reason,
-                changedByName:
-                    row.readTable(_database.users).displayName,
+                reason: row.readTable(_database.productPriceChanges).reason,
+                changedByName: row.readTable(_database.users).displayName,
                 changedAt:
                     row.readTable(_database.productPriceChanges).changedAt,
               ),
@@ -418,12 +451,41 @@ class ProductRepositoryImpl implements ProductRepository {
     return null;
   }
 
+  Future<String?> _findBarcodeConflict(
+    String organizationId,
+    String code,
+    String? variantId,
+  ) async {
+    final query = _database.select(_database.barcodes).join([
+      innerJoin(
+        _database.productVariants,
+        _database.productVariants.id
+            .equalsExp(_database.barcodes.productVariantId),
+      ),
+    ])
+      ..where(
+        _database.barcodes.organizationId.equals(organizationId) &
+            _database.barcodes.code.equals(code) &
+            _database.barcodes.deletedAt.isNull(),
+      )
+      ..limit(1);
+    final row = await query.getSingleOrNull();
+    if (row == null) return null;
+    final variant = row.readTable(_database.productVariants);
+    return variant.id == variantId ? null : variant.sku;
+  }
+
   Future<void> _syncBarcode(
     String organizationId,
     String variantId,
     String? barcode,
   ) async {
     final code = barcode?.trim() ?? '';
+    if (code.isNotEmpty) {
+      final conflict =
+          await _findBarcodeConflict(organizationId, code, variantId);
+      if (conflict != null) throw _BarcodeConflictException(conflict);
+    }
     final existing = await (_database.select(_database.barcodes)
           ..where(
             (t) => t.productVariantId.equals(variantId) & t.deletedAt.isNull(),
@@ -467,68 +529,66 @@ class ProductRepositoryImpl implements ProductRepository {
                     t.id.equals(productId) &
                     t.organizationId.equals(organizationId),
               ))
-            .write(ProductsCompanion(deletedAt: Value(now), isActive: const Value(false)));
+            .write(ProductsCompanion(
+                deletedAt: Value(now), isActive: const Value(false)));
         await (_database.update(_database.productVariants)
               ..where((t) => t.productId.equals(productId)))
             .write(ProductVariantsCompanion(deletedAt: Value(now)));
       });
       return const Success(null);
     } catch (error, stack) {
-      AppLogger.error('Archiving product failed', error: error, stackTrace: stack);
-      return const FailureResult(DatabaseFailure('Could not archive the product.'));
+      AppLogger.error('Archiving product failed',
+          error: error, stackTrace: stack);
+      return const FailureResult(
+          DatabaseFailure('Could not archive the product.'));
     }
   }
 
   @override
-  Stream<List<LookupItem>> watchCategories(String organizationId) =>
-      (_database.select(_database.categories)
-            ..where(
-              (t) =>
-                  t.organizationId.equals(organizationId) & t.deletedAt.isNull(),
-            )
-            ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-          .watch()
-          .map(
-            (rows) => rows
-                .map((row) => LookupItem(id: row.id, name: row.name))
-                .toList(),
-          );
+  Stream<List<LookupItem>> watchCategories(String organizationId) => (_database
+          .select(_database.categories)
+        ..where(
+          (t) => t.organizationId.equals(organizationId) & t.deletedAt.isNull(),
+        )
+        ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+      .watch()
+      .map(
+        (rows) =>
+            rows.map((row) => LookupItem(id: row.id, name: row.name)).toList(),
+      );
 
   @override
-  Stream<List<LookupItem>> watchBrands(String organizationId) =>
-      (_database.select(_database.brands)
-            ..where(
-              (t) =>
-                  t.organizationId.equals(organizationId) & t.deletedAt.isNull(),
-            )
-            ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-          .watch()
-          .map(
-            (rows) => rows
-                .map((row) => LookupItem(id: row.id, name: row.name))
-                .toList(),
-          );
+  Stream<List<LookupItem>> watchBrands(String organizationId) => (_database
+          .select(_database.brands)
+        ..where(
+          (t) => t.organizationId.equals(organizationId) & t.deletedAt.isNull(),
+        )
+        ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+      .watch()
+      .map(
+        (rows) =>
+            rows.map((row) => LookupItem(id: row.id, name: row.name)).toList(),
+      );
 
   @override
-  Stream<List<LookupItem>> watchUnits(String organizationId) =>
-      (_database.select(_database.units)
-            ..where(
-              (t) =>
-                  t.organizationId.equals(organizationId) & t.deletedAt.isNull(),
+  Stream<List<LookupItem>> watchUnits(String organizationId) => (_database
+          .select(_database.units)
+        ..where(
+          (t) => t.organizationId.equals(organizationId) & t.deletedAt.isNull(),
+        )
+        ..orderBy([(t) => OrderingTerm.asc(t.name)]))
+      .watch()
+      .map(
+        (rows) => rows
+            .map(
+              (row) => LookupItem(
+                id: row.id,
+                name: row.name,
+                symbol: row.symbol,
+              ),
             )
-            ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-          .watch()
-          .map(
-            (rows) => rows
-                .map(
-                  (row) => LookupItem(
-                    id: row.id,
-                    name: row.name,
-                    symbol: row.symbol,
-                  ),
-                )
-                .toList(),
-          );
+            .toList(),
+      );
 
   @override
   Future<Result<String>> saveCategory(
@@ -538,7 +598,8 @@ class ProductRepositoryImpl implements ProductRepository {
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
-      return const FailureResult(ValidationFailure('Category name is required.'));
+      return const FailureResult(
+          ValidationFailure('Category name is required.'));
     }
     final categoryId = id ?? _uuid.v4();
     await _database.into(_database.categories).insertOnConflictUpdate(

@@ -9,6 +9,7 @@ import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../../inventory/presentation/providers/inventory_providers.dart';
+import '../../../maintenance/presentation/providers/maintenance_providers.dart';
 import '../../../products/presentation/providers/product_providers.dart';
 import '../../../sales/domain/entities/sales_entities.dart';
 import '../../../sales/presentation/providers/sales_providers.dart';
@@ -88,6 +89,13 @@ class DashboardPage extends ConsumerWidget {
             ),
           ],
         ),
+        if (session.can(ZxPermission.manageSettings.code)) ...[
+          const SizedBox(height: AppSpacing.xl),
+          _BackupStatusCard(
+            backup: ref.watch(lastAutomaticBackupProvider),
+            onTap: () => context.go('/settings/maintenance'),
+          ),
+        ],
         const SizedBox(height: AppSpacing.xl),
         ZxCard(
           child: Column(
@@ -105,6 +113,37 @@ class DashboardPage extends ConsumerWidget {
       ],
     );
   }
+}
+
+class _BackupStatusCard extends StatelessWidget {
+  const _BackupStatusCard({required this.backup, required this.onTap});
+
+  final AsyncValue<DateTime?> backup;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => ZxCard(
+        child: ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.backup_outlined),
+          title: const Text('Automatic database backup'),
+          subtitle: backup.when(
+            loading: () => const Text('Checking backup status...'),
+            error: (error, _) => Text('Backup status unavailable: $error'),
+            data: (date) {
+              if (date == null ||
+                  DateTime.now().difference(date) >= const Duration(days: 1)) {
+                return const Text(
+                  'Warning: no recent automatic backup is available.',
+                );
+              }
+              return Text('Last backup: ${date.toLocal()}');
+            },
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: onTap,
+        ),
+      );
 }
 
 class _MetricCard extends StatelessWidget {

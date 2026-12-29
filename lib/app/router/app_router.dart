@@ -79,7 +79,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               !session.can(ZxPermission.processSales.code)) {
             return '/dashboard';
           }
-          if (location.contains('/return') &&
+          if (location.startsWith('/sales/') &&
+              location.endsWith('/return') &&
               !session.can(ZxPermission.refundTransactions.code)) {
             return '/dashboard';
           }
@@ -118,9 +119,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               !session.can(ZxPermission.manageExpenses.code)) {
             return '/dashboard';
           }
-          if ((location.startsWith('/settings/branches') ||
-                  location.startsWith('/settings/maintenance')) &&
+          if (location.startsWith('/settings/branches') &&
               !session.can(ZxPermission.manageBranches.code)) {
+            return '/dashboard';
+          }
+          if (location.startsWith('/settings/maintenance') &&
+              !session.can(ZxPermission.manageSettings.code)) {
             return '/dashboard';
           }
           if (location.startsWith('/settings/shop-info') &&

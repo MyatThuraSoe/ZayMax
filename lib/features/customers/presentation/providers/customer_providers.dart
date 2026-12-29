@@ -78,6 +78,30 @@ class CustomerActions {
         );
   }
 
+  Future<Result<void>> recordPayment(
+    String customerId,
+    CustomerPaymentDraft payment,
+  ) {
+    final session = _ref.read(sessionControllerProvider);
+    final organizationId = session.business?.id;
+    final userId = session.user?.id;
+    if (organizationId == null ||
+        userId == null ||
+        !session.can(ZxPermission.processSales.code)) {
+      return Future.value(
+        const FailureResult(
+          PermissionFailure('You are not allowed to record customer payments.'),
+        ),
+      );
+    }
+    return _ref.read(customerRepositoryProvider).recordPayment(
+          organizationId: organizationId,
+          userId: userId,
+          customerId: customerId,
+          payment: payment,
+        );
+  }
+
   Future<Result<void>> setActive(String customerId, bool active) {
     final session = _ref.read(sessionControllerProvider);
     final organizationId = session.business?.id;

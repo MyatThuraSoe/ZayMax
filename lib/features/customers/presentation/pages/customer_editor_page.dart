@@ -20,6 +20,7 @@ class _CustomerEditorPageState extends ConsumerState<CustomerEditorPage> {
   final _phone = TextEditingController();
   final _email = TextEditingController();
   final _address = TextEditingController();
+  final _creditLimit = TextEditingController(text: '0');
   var _loaded = false;
   var _saving = false;
 
@@ -29,6 +30,7 @@ class _CustomerEditorPageState extends ConsumerState<CustomerEditorPage> {
     _phone.dispose();
     _email.dispose();
     _address.dispose();
+    _creditLimit.dispose();
     super.dispose();
   }
 
@@ -39,9 +41,18 @@ class _CustomerEditorPageState extends ConsumerState<CustomerEditorPage> {
     _phone.text = detail.phone ?? '';
     _email.text = detail.email ?? '';
     _address.text = detail.address ?? '';
+    _creditLimit.text = detail.creditLimitMinor.toString();
   }
 
   Future<void> _save() async {
+    final creditLimitMinor = int.tryParse(_creditLimit.text.trim());
+    if (creditLimitMinor == null || creditLimitMinor < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Enter a non-negative whole-number credit limit.')),
+      );
+      return;
+    }
     setState(() => _saving = true);
     final result = await ref.read(customerActionsProvider).save(
           CustomerDraft(
@@ -49,6 +60,7 @@ class _CustomerEditorPageState extends ConsumerState<CustomerEditorPage> {
             phone: _phone.text,
             email: _email.text,
             address: _address.text,
+            creditLimitMinor: creditLimitMinor,
           ),
           customerId: widget.customerId,
         );
@@ -92,6 +104,16 @@ class _CustomerEditorPageState extends ConsumerState<CustomerEditorPage> {
                   ZxTextField(controller: _email, label: 'Email'),
                   const SizedBox(height: AppSpacing.md),
                   ZxTextField(controller: _address, label: 'Address'),
+                  const SizedBox(height: AppSpacing.md),
+                  TextField(
+                    controller: _creditLimit,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Credit limit',
+                      helperText:
+                          '0 disables account credit. Amounts use the shop currency.',
+                    ),
+                  ),
                 ],
               ),
             ),

@@ -32,6 +32,25 @@ abstract final class PurchaseRules {
             ),
       );
 
+  static void validateShortClose({
+    required String reason,
+    required int quantityReceived,
+    required int quantityOrdered,
+  }) {
+    if (reason.trim().isEmpty) {
+      throw ArgumentError.value(
+        reason,
+        'reason',
+        'A close reason is required.',
+      );
+    }
+    if (quantityReceived <= 0 || quantityReceived >= quantityOrdered) {
+      throw StateError(
+        'A purchase can be closed short only after a partial receipt.',
+      );
+    }
+  }
+
   static void validatePayment({
     required int totalMinor,
     required int alreadyPaidMinor,

@@ -4,6 +4,7 @@ import '../../app/config/app_config.dart';
 import '../logging/app_logger.dart';
 import '../permissions/permissions.dart';
 import 'connection/open_connection.dart';
+import 'tables/audit_tables.dart';
 import 'tables/finance_tables.dart';
 import 'tables/identity_tables.dart';
 import 'tables/inventory_tables.dart';
@@ -17,6 +18,7 @@ part 'app_database.g.dart';
 
 @DriftDatabase(
   tables: [
+    AuditEvents,
     AppSettings,
     Users,
     Organizations,
@@ -80,6 +82,9 @@ class AppDatabase extends _$AppDatabase {
         onCreate: (migrator) async {
           await migrator.createAll();
           await _createSyncOutbox();
+          await _createAuditEventGuards();
+          await _createActiveBarcodeIndex();
+          await _createPerformanceIndexes();
         },
         onUpgrade: (migrator, from, to) async {
           AppLogger.info('Migrating database from v$from to v$to');
@@ -228,6 +233,66 @@ WHERE p.received_at IS NOT NULL
               'ALTER TABLE organizations ADD COLUMN logo_path TEXT',
             );
           }
+          if (from < 15) {
+            await applySaleItemDiscountBackfill();
+            await customStatement('''
+UPDATE barcodes
+SET deleted_at = COALESCE(deleted_at, created_at)
+WHERE id IN (
+  SELECT id FROM (
+    SELECT id,
+           ROW_NUMBER() OVER (
+             PARTITION BY organization_id, code
+             ORDER BY created_at, id
+           ) AS duplicate_rank
+    FROM barcodes
+    WHERE deleted_at IS NULL
+  )
+  WHERE duplicate_rank > 1
+)
+''');
+            await _createActiveBarcodeIndex();
+            await customStatement(
+              'ALTER TABLE monthly_accounting_closures '
+              'ADD COLUMN reopened_by TEXT REFERENCES users(id)',
+            );
+            await customStatement(
+              'ALTER TABLE monthly_accounting_closures ADD COLUMN reopened_at TEXT',
+            );
+          }
+          if (from < 16) {
+            await customStatement(
+              'ALTER TABLE users ADD COLUMN recovery_hash TEXT',
+            );
+          }
+          if (from < 17) {
+            await customStatement(
+              'ALTER TABLE users ADD COLUMN quick_pin_hash TEXT',
+            );
+          }
+          if (from < 18) await _createPerformanceIndexes();
+          if (from < 19) {
+            await customStatement(
+              'ALTER TABLE sales ADD COLUMN tax_minor '
+              'INTEGER NOT NULL DEFAULT 0',
+            );
+          }
+          if (from < 20) {
+            await customStatement(
+              'ALTER TABLE sale_returns ADD COLUMN tax_refund_minor '
+              'INTEGER NOT NULL DEFAULT 0',
+            );
+          }
+          if (from >= 5 && from < 21) {
+            await customStatement(
+              'ALTER TABLE customers ADD COLUMN credit_limit_minor '
+              'INTEGER NOT NULL DEFAULT 0',
+            );
+          }
+          if (from < 22) {
+            await migrator.createTable(auditEvents);
+            await _createAuditEventGuards();
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -294,6 +359,7 @@ WHERE p.received_at IS NOT NULL
           ..where(
             (row) =>
                 row.organizationId.equals(organizationId) &
+                row.status.equals('closed') &
                 row.periodStart.isSmallerOrEqualValue(occurredAt) &
                 row.periodEnd.isBiggerThanValue(occurredAt),
           )
@@ -301,6 +367,100 @@ WHERE p.received_at IS NOT NULL
         .getSingleOrNull();
     if (closure != null) {
       throw StateError('The accounting period is closed.');
+    }
+  }
+
+  Future<void> applySaleItemDiscountBackfill() => customStatement('''
+WITH discount_totals AS (
+  SELECT sale_id, SUM(amount_minor) AS discount_minor
+  FROM sale_discounts
+  GROUP BY sale_id
+), line_totals AS (
+  SELECT item.id,
+         item.sale_id,
+         item.line_total_minor,
+         discount.discount_minor,
+         SUM(item.line_total_minor) OVER (PARTITION BY item.sale_id)
+           AS subtotal_minor
+  FROM sale_items item
+  JOIN discount_totals discount ON discount.sale_id = item.sale_id
+), shares AS (
+  SELECT id,
+         sale_id,
+         discount_minor,
+         (discount_minor * line_total_minor) / subtotal_minor AS base_discount,
+         (discount_minor * line_total_minor) % subtotal_minor AS remainder
+  FROM line_totals
+  WHERE subtotal_minor > 0 AND discount_minor <= subtotal_minor
+), ranked_shares AS (
+  SELECT id,
+         base_discount,
+         discount_minor - SUM(base_discount) OVER (PARTITION BY sale_id)
+           AS remaining_minor,
+         ROW_NUMBER() OVER (
+           PARTITION BY sale_id
+           ORDER BY remainder DESC, id
+         ) AS allocation_rank
+  FROM shares
+)
+UPDATE sale_items
+SET line_discount_minor = (
+  SELECT base_discount +
+         CASE WHEN allocation_rank <= remaining_minor THEN 1 ELSE 0 END
+  FROM ranked_shares
+  WHERE ranked_shares.id = sale_items.id
+)
+WHERE id IN (SELECT id FROM ranked_shares)
+''');
+
+  Future<void> _createAuditEventGuards() async {
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_audit_events_org_time '
+      'ON audit_events(organization_id, occurred_at)',
+    );
+    await customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_audit_events_entity_time '
+      'ON audit_events(entity_type, entity_id, occurred_at)',
+    );
+    await customStatement('''
+CREATE TRIGGER IF NOT EXISTS audit_events_no_update
+BEFORE UPDATE ON audit_events
+BEGIN
+  SELECT RAISE(ABORT, 'audit events are append-only');
+END
+''');
+    await customStatement('''
+CREATE TRIGGER IF NOT EXISTS audit_events_no_delete
+BEFORE DELETE ON audit_events
+BEGIN
+  SELECT RAISE(ABORT, 'audit events are append-only');
+END
+''');
+  }
+
+  Future<void> _createActiveBarcodeIndex() => customStatement(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_barcodes_active_org_code '
+        'ON barcodes(organization_id, code) WHERE deleted_at IS NULL',
+      );
+
+  Future<void> _createPerformanceIndexes() async {
+    for (final statement in [
+      'CREATE INDEX IF NOT EXISTS idx_sales_org_completed_at '
+          'ON sales(organization_id, completed_at)',
+      'CREATE INDEX IF NOT EXISTS idx_sale_items_sale_id '
+          'ON sale_items(sale_id)',
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_branch_variant_created '
+          'ON stock_movements(branch_id, product_variant_id, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_barcodes_code ON barcodes(code)',
+      'CREATE INDEX IF NOT EXISTS idx_customer_transactions_customer '
+          'ON customer_transactions(customer_id)',
+      'CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id)',
+      'CREATE INDEX IF NOT EXISTS idx_purchase_items_purchase '
+          'ON purchase_items(purchase_id)',
+      'CREATE INDEX IF NOT EXISTS idx_financial_transactions_org_occurred '
+          'ON financial_transactions(organization_id, occurred_at)',
+    ]) {
+      await customStatement(statement);
     }
   }
 

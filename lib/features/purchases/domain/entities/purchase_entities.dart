@@ -22,8 +22,7 @@ class SupplierSummary {
   final int amountPaidMinor;
   final int returnedMinor;
 
-  int get balanceMinor =>
-      totalPurchasedMinor - amountPaidMinor - returnedMinor;
+  int get balanceMinor => totalPurchasedMinor - amountPaidMinor - returnedMinor;
 }
 
 @immutable
@@ -118,6 +117,7 @@ class PurchaseDetailLine {
     required this.quantityReceived,
     required this.quantityReturned,
     required this.unitCostMinor,
+    this.lineTotalOverrideMinor,
   });
 
   final String variantId;
@@ -127,11 +127,13 @@ class PurchaseDetailLine {
   final int quantityReceived;
   final int quantityReturned;
   final int unitCostMinor;
+  final int? lineTotalOverrideMinor;
 
   /// Units still eligible to be returned to the supplier.
   int get returnableQuantity => quantityReceived - quantityReturned;
 
-  int get lineTotalMinor => unitCostMinor * quantityOrdered;
+  int get lineTotalMinor =>
+      lineTotalOverrideMinor ?? unitCostMinor * quantityOrdered;
 }
 
 @immutable
@@ -144,6 +146,7 @@ class PurchaseDetail {
     required this.supplierName,
     required this.status,
     required this.lines,
+    this.closeReason,
   });
 
   final String id;
@@ -153,6 +156,7 @@ class PurchaseDetail {
   final String supplierName;
   final String status;
   final List<PurchaseDetailLine> lines;
+  final String? closeReason;
 }
 
 @immutable
@@ -195,6 +199,21 @@ class PurchaseReceiveDraft {
   final List<PurchaseReceiveLineDraft> lines;
   final String idempotencyKey;
 }
+
+@immutable
+class PurchaseCloseDraft {
+  const PurchaseCloseDraft({
+    required this.purchaseId,
+    required this.reason,
+    required this.idempotencyKey,
+  });
+
+  final String purchaseId;
+  final String reason;
+  final String idempotencyKey;
+}
+
+typedef PurchaseShortCloseDraft = PurchaseCloseDraft;
 
 @immutable
 class SupplierReturnLineDraft {

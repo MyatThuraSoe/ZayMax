@@ -36,6 +36,9 @@ class BranchMember {
     required this.displayName,
     required this.username,
     required this.isOwner,
+    required this.isActive,
+    required this.roleId,
+    required this.roleName,
     required this.branchIds,
   });
 
@@ -44,6 +47,9 @@ class BranchMember {
   final String displayName;
   final String username;
   final bool isOwner;
+  final bool isActive;
+  final String? roleId;
+  final String? roleName;
 
   /// Branches this member is explicitly linked to. Owners are unrestricted
   /// regardless of what this contains.

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/barcode_generator.dart';
@@ -16,14 +18,26 @@ class PrintingActions {
   final BarcodeGenerator _barcodeGenerator;
   final PrintingService _printingService;
 
-  String generateBarcode(String seed) =>
-      _barcodeGenerator.generateCode(seed);
+  String generateBarcode(String seed) => _barcodeGenerator.generateCode(seed);
 
-  Future<bool> printLabel(LabelData data) =>
-      _printingService.printLabel(data);
+  Future<bool> printLabel(LabelData data) => _printingService.printLabel(data);
 
-  Future<bool> printReceipt(SaleReceipt receipt) =>
-      _printingService.printReceipt(receipt);
+  bool requiresMyanmarRaster(
+    SaleReceipt receipt,
+    PrinterConfiguration configuration,
+  ) =>
+      _printingService.requiresMyanmarRaster(receipt, configuration);
+
+  Future<bool> printReceipt(
+    SaleReceipt receipt, {
+    Uint8List? rasterImage,
+    double? imageAspectRatio,
+  }) =>
+      _printingService.printReceipt(
+        receipt,
+        rasterImage: rasterImage,
+        imageAspectRatio: imageAspectRatio,
+      );
 }
 
 final printingActionsProvider = Provider<PrintingActions>((ref) {

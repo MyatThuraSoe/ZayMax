@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audit/audit_event_writer.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
@@ -25,61 +26,67 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     required String organizationId,
     String query = '',
   }) {
-    final select = _database.select(_database.suppliers)
-      ..where(
-        (row) =>
-            row.organizationId.equals(organizationId) &
-            row.isActive.equals(true) &
-            row.deletedAt.isNull(),
-      )
-      ..orderBy([(row) => OrderingTerm.asc(row.name)]);
     final normalized = query.trim().toLowerCase();
-    return select.watch().asyncMap((rows) async {
-      final result = <SupplierSummary>[];
-      for (final row in rows) {
-        if (normalized.isNotEmpty &&
-            !row.name.toLowerCase().contains(normalized) &&
-            !(row.phone ?? '').toLowerCase().contains(normalized)) {
-          continue;
-        }
-        final purchases = await (_database.select(_database.purchases)
-              ..where(
-                (purchase) =>
-                    purchase.organizationId.equals(organizationId) &
-                    purchase.supplierId.equals(row.id),
-              ))
-            .get();
-        final returns = await (_database.select(_database.supplierReturns)
-              ..where(
-                (supplierReturn) =>
-                    supplierReturn.organizationId.equals(organizationId) &
-                    supplierReturn.supplierId.equals(row.id),
-              ))
-            .get();
-        result.add(
-          SupplierSummary(
-            id: row.id,
-            name: row.name,
-            contactName: row.contactName,
-            phone: row.phone,
-            purchaseCount: purchases.length,
-            totalPurchasedMinor: purchases.fold(
-              0,
-              (sum, purchase) => sum + purchase.totalMinor,
-            ),
-            amountPaidMinor: purchases.fold(
-              0,
-              (sum, purchase) => sum + purchase.amountPaidMinor,
-            ),
-            returnedMinor: returns.fold(
-              0,
-              (sum, supplierReturn) => sum + supplierReturn.totalMinor,
-            ),
-          ),
+    return _database
+        .customSelect(
+          '''
+SELECT s.id, s.name, s.contact_name, s.phone,
+       COALESCE(p.purchase_count, 0) AS purchase_count,
+       COALESCE(p.total_purchased_minor, 0) AS total_purchased_minor,
+       COALESCE(p.amount_paid_minor, 0) AS amount_paid_minor,
+       COALESCE(r.returned_minor, 0) AS returned_minor
+FROM suppliers s
+LEFT JOIN (
+  SELECT supplier_id, COUNT(*) AS purchase_count,
+         SUM(total_minor) AS total_purchased_minor,
+         SUM(amount_paid_minor) AS amount_paid_minor
+  FROM purchases
+  WHERE organization_id = ?
+  GROUP BY supplier_id
+) p ON p.supplier_id = s.id
+LEFT JOIN (
+  SELECT supplier_id, SUM(total_minor) AS returned_minor
+  FROM supplier_returns
+  WHERE organization_id = ?
+  GROUP BY supplier_id
+) r ON r.supplier_id = s.id
+WHERE s.organization_id = ? AND s.is_active = 1 AND s.deleted_at IS NULL
+ORDER BY s.name
+''',
+          variables: [
+            Variable.withString(organizationId),
+            Variable.withString(organizationId),
+            Variable.withString(organizationId),
+          ],
+          readsFrom: {
+            _database.suppliers,
+            _database.purchases,
+            _database.supplierReturns,
+          },
+        )
+        .watch()
+        .map(
+          (rows) => rows
+              .map(
+                (row) => SupplierSummary(
+                  id: row.read<String>('id'),
+                  name: row.read<String>('name'),
+                  contactName: row.readNullable<String>('contact_name'),
+                  phone: row.readNullable<String>('phone'),
+                  purchaseCount: row.read<int>('purchase_count'),
+                  totalPurchasedMinor: row.read<int>('total_purchased_minor'),
+                  amountPaidMinor: row.read<int>('amount_paid_minor'),
+                  returnedMinor: row.read<int>('returned_minor'),
+                ),
+              )
+              .where(
+                (row) =>
+                    normalized.isEmpty ||
+                    row.name.toLowerCase().contains(normalized) ||
+                    (row.phone ?? '').toLowerCase().contains(normalized),
+              )
+              .toList(),
         );
-      }
-      return result;
-    });
   }
 
   @override
@@ -357,6 +364,17 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
         );
         for (var index = 0; index < items.length; index++) {
           final item = items[index];
+          final remainingQuantity =
+              item.quantityOrdered - item.quantityReceived;
+          if (remainingQuantity <= 0) continue;
+          await _updateVariantCostAfterReceipt(
+            organizationId: organizationId,
+            userId: userId,
+            variantId: item.productVariantId,
+            receivedQuantity: remainingQuantity,
+            receivedUnitCostMinor: item.unitCostMinor,
+            changedAt: now,
+          );
           final level = await (_database.select(_database.inventoryLevels)
                 ..where(
                   (row) =>
@@ -367,7 +385,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
           final current = level?.quantityOnHand ?? 0;
           final next = StockRules.quantityAfter(
             currentQuantity: current,
-            quantityDelta: item.quantityOrdered,
+            quantityDelta: remainingQuantity,
           );
           if (level == null) {
             await _database.into(_database.inventoryLevels).insert(
@@ -397,7 +415,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                   branchId: purchase.branchId,
                   productVariantId: item.productVariantId,
                   movementType: StockMovementType.purchaseReceived.code,
-                  quantityDelta: item.quantityOrdered,
+                  quantityDelta: remainingQuantity,
                   quantityAfter: next,
                   referenceType: const Value('purchase'),
                   referenceId: Value(purchaseId),
@@ -415,8 +433,8 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
                   branchId: purchase.branchId,
                   purchaseId: purchase.id,
                   purchaseItemId: item.id,
-                  quantity: item.quantityOrdered,
-                  amountMinor: item.quantityOrdered * item.unitCostMinor,
+                  quantity: remainingQuantity,
+                  amountMinor: remainingQuantity * item.unitCostMinor,
                   idempotencyKey: 'purchase:$purchaseId:receipt:${item.id}',
                   occurredAt: now,
                 ),
@@ -559,6 +577,14 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
               'Cannot receive more than $remaining units of ${item.sku}.',
             );
           }
+          await _updateVariantCostAfterReceipt(
+            organizationId: organizationId,
+            userId: userId,
+            variantId: line.variantId,
+            receivedQuantity: line.quantity,
+            receivedUnitCostMinor: item.unitCostMinor,
+            changedAt: now,
+          );
           final level = await (_database.select(_database.inventoryLevels)
                 ..where(
                   (row) =>
@@ -671,6 +697,180 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       );
       return const FailureResult(
         DatabaseFailure('Could not receive selected items.'),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> closePurchaseShort({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required PurchaseCloseDraft draft,
+  }) async {
+    final reason = draft.reason.trim();
+    if (reason.isEmpty) {
+      return const FailureResult(
+        ValidationFailure('A close reason is required.'),
+      );
+    }
+    if (draft.idempotencyKey.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Close operation identifier is missing.'),
+      );
+    }
+    try {
+      final purchase = await (_database.select(_database.purchases)
+            ..where(
+              (row) =>
+                  row.id.equals(draft.purchaseId) &
+                  row.organizationId.equals(organizationId),
+            ))
+          .getSingleOrNull();
+      if (purchase == null) {
+        throw const _PurchaseRuleException('Purchase was not found.');
+      }
+
+      await _branchAccess.require(
+        userId: userId,
+        organizationId: organizationId,
+        branchId: purchase.branchId,
+        action: 'close purchases for this branch',
+      );
+
+      if (purchase.status == 'closed_short') {
+        final marker = '[Short-close idempotency:${draft.idempotencyKey}]';
+        final note = purchase.note ?? '';
+        if (note.contains(marker) ||
+            !note.contains('[Short-close idempotency:')) {
+          return const Success(null);
+        }
+        throw const _PurchaseRuleException(
+          'This purchase is already closed short.',
+        );
+      }
+      if (purchase.status != 'draft') {
+        throw const _PurchaseRuleException(
+          'Only draft purchases can be closed short.',
+        );
+      }
+
+      final items = await (_database.select(_database.purchaseItems)
+            ..where((row) => row.purchaseId.equals(draft.purchaseId)))
+          .get();
+      if (items.isEmpty) {
+        throw const _PurchaseRuleException('Purchase has no items.');
+      }
+
+      var receivedQuantity = 0;
+      var orderedQuantity = 0;
+      var finalTotalMinor = 0;
+      for (final item in items) {
+        receivedQuantity += item.quantityReceived;
+        orderedQuantity += item.quantityOrdered;
+        finalTotalMinor += item.quantityReceived * item.unitCostMinor;
+      }
+      PurchaseRules.validateShortClose(
+        reason: reason,
+        quantityReceived: receivedQuantity,
+        quantityOrdered: orderedQuantity,
+      );
+
+      final now = DateTime.now();
+      await _database.transaction(() async {
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: purchase.branchId,
+          action: 'close purchases for this branch',
+        );
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
+
+        final current = await (_database.select(_database.purchases)
+              ..where((row) => row.id.equals(purchase.id)))
+            .getSingle();
+        if (current.status == 'closed_short') {
+          return;
+        }
+        if (current.status != 'draft') {
+          throw const _PurchaseRuleException(
+            'Only draft purchases can be closed short.',
+          );
+        }
+        if (current.amountPaidMinor > finalTotalMinor) {
+          throw const _PurchaseRuleException(
+            'Payments exceed the final payable amount for this short close.',
+          );
+        }
+
+        for (final item in items) {
+          await (_database.update(_database.purchaseItems)
+                ..where((row) => row.id.equals(item.id)))
+              .write(
+            PurchaseItemsCompanion(
+              lineTotalMinor: Value(item.quantityReceived * item.unitCostMinor),
+            ),
+          );
+        }
+
+        final originalNote = current.note?.trim();
+        final closeMarker = '[Short-close idempotency:${draft.idempotencyKey}]';
+        final updatedNote = originalNote == null || originalNote.isEmpty
+            ? '$closeMarker\nShort-close reason: $reason'
+            : '$originalNote\n$closeMarker\nShort-close reason: $reason';
+
+        await (_database.update(_database.purchases)
+              ..where((row) => row.id.equals(purchase.id)))
+            .write(
+          PurchasesCompanion(
+            status: const Value('closed_short'),
+            subtotalMinor: Value(finalTotalMinor),
+            totalMinor: Value(finalTotalMinor),
+            note: Value(updatedNote),
+            receivedBy: Value(userId),
+            receivedAt: Value(purchase.receivedAt ?? now),
+            deviceId: Value(deviceId),
+            updatedAt: Value(now),
+            version: Value(purchase.version + 1),
+          ),
+        );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: purchase.branchId,
+          actorUserId: userId,
+          action: 'purchase.closed_short',
+          entityType: 'purchase',
+          entityId: purchase.id,
+          referenceType: 'purchase',
+          referenceId: purchase.id,
+          occurredAt: now,
+          details: {
+            'received_quantity': receivedQuantity,
+            'ordered_quantity': orderedQuantity,
+            'payable_minor': finalTotalMinor,
+          },
+        );
+      });
+      return const Success(null);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
+    } on _PurchaseRuleException catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } on ArgumentError catch (error) {
+      return FailureResult(ValidationFailure(error.message.toString()));
+    } on StateError catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } catch (error, stack) {
+      AppLogger.error(
+        'Short purchase close failed',
+        error: error,
+        stackTrace: stack,
+      );
+      return const FailureResult(
+        DatabaseFailure('Could not close purchase short.'),
       );
     }
   }
@@ -1053,8 +1253,17 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
           quantityReceived: item.quantityReceived,
           quantityReturned: returned,
           unitCostMinor: item.unitCostMinor,
+          lineTotalOverrideMinor: item.lineTotalMinor,
         ),
       );
+    }
+    String? closeReason;
+    if (purchase.status == 'closed_short') {
+      const marker = 'Short-close reason: ';
+      final index = purchase.note?.indexOf(marker) ?? -1;
+      if (index >= 0) {
+        closeReason = purchase.note!.substring(index + marker.length).trim();
+      }
     }
     return PurchaseDetail(
       id: purchase.id,
@@ -1064,6 +1273,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       supplierName: result.readTable(_database.suppliers).name,
       status: purchase.status,
       lines: lines,
+      closeReason: closeReason,
     );
   }
 
@@ -1071,6 +1281,73 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       (_database.select(_database.purchases)
             ..where((row) => row.idempotencyKey.equals(key)))
           .getSingleOrNull();
+
+  Future<void> _updateVariantCostAfterReceipt({
+    required String organizationId,
+    required String userId,
+    required String variantId,
+    required int receivedQuantity,
+    required int receivedUnitCostMinor,
+    required DateTime changedAt,
+  }) async {
+    final variant = await (_database.select(_database.productVariants)
+          ..where(
+            (row) =>
+                row.id.equals(variantId) &
+                row.organizationId.equals(organizationId),
+          ))
+        .getSingleOrNull();
+    if (variant == null) {
+      throw const _PurchaseRuleException('A received product was not found.');
+    }
+
+    // Variant cost is shared across branches, so include all organization stock.
+    final stockLevels = await (_database.select(_database.inventoryLevels)
+          ..where(
+            (row) =>
+                row.organizationId.equals(organizationId) &
+                row.productVariantId.equals(variantId),
+          ))
+        .get();
+    final currentQuantity = stockLevels.fold<int>(
+      0,
+      (quantity, level) => quantity + level.quantityOnHand,
+    );
+    final totalQuantity = currentQuantity + receivedQuantity;
+    final nextCostMinor = currentQuantity <= 0
+        ? receivedUnitCostMinor
+        : (variant.costPriceMinor * currentQuantity +
+                receivedUnitCostMinor * receivedQuantity +
+                totalQuantity ~/ 2) ~/
+            totalQuantity;
+    if (nextCostMinor == variant.costPriceMinor) return;
+
+    await (_database.update(_database.productVariants)
+          ..where((row) => row.id.equals(variantId)))
+        .write(
+      ProductVariantsCompanion(
+        costPriceMinor: Value(nextCostMinor),
+        updatedAt: Value(changedAt),
+        version: Value(variant.version + 1),
+      ),
+    );
+    await _database.into(_database.productPriceChanges).insert(
+          ProductPriceChangesCompanion.insert(
+            id: _uuid.v4(),
+            organizationId: organizationId,
+            productVariantId: variantId,
+            oldCostMinor: variant.costPriceMinor,
+            newCostMinor: nextCostMinor,
+            oldSellingPriceMinor: variant.sellingPriceMinor,
+            newSellingPriceMinor: variant.sellingPriceMinor,
+            oldWholesalePriceMinor: Value(variant.wholesalePriceMinor),
+            newWholesalePriceMinor: Value(variant.wholesalePriceMinor),
+            reason: 'Purchase received (weighted-average cost)',
+            changedBy: userId,
+            changedAt: Value(changedAt),
+          ),
+        );
+  }
 
   Future<_CheckedPurchaseLine> _loadLine(
     String organizationId,

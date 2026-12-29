@@ -1,7 +1,7 @@
 @Tags(['database'])
 library;
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zaymax/core/database/app_database.dart';
@@ -98,7 +98,12 @@ void main() {
 
   tearDown(() => database.close());
 
-  Future<String> createPurchase(String key, {String user = userId}) async {
+  Future<String> createPurchase(
+    String key, {
+    String user = userId,
+    int quantity = 4,
+    int unitCostMinor = 3000,
+  }) async {
     final result = await purchases.createPurchase(
       organizationId: organizationId,
       userId: user,
@@ -106,11 +111,11 @@ void main() {
       draft: PurchaseDraft(
         branchId: branchId,
         supplierId: supplierId,
-        lines: const [
+        lines: [
           PurchaseLineDraft(
             variantId: variantId,
-            quantity: 4,
-            unitCostMinor: 3000,
+            quantity: quantity,
+            unitCostMinor: unitCostMinor,
           ),
         ],
         idempotencyKey: key,
@@ -126,6 +131,22 @@ void main() {
       userId: userId,
       deviceId: 'device-1',
       purchaseId: purchaseId,
+    );
+    expect(result, isA<Success<void>>());
+  }
+
+  Future<void> receiveItems(String purchaseId, int quantity) async {
+    final result = await purchases.receivePurchaseItems(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: PurchaseReceiveDraft(
+        purchaseId: purchaseId,
+        lines: [
+          PurchaseReceiveLineDraft(variantId: variantId, quantity: quantity),
+        ],
+        idempotencyKey: 'receive-$purchaseId-$quantity',
+      ),
     );
     expect(result, isA<Success<void>>());
   }
@@ -146,6 +167,89 @@ void main() {
     expect(row.status, 'received');
   });
 
+  test('full receipt applies weighted-average cost and records the change',
+      () async {
+    final firstPurchase = await createPurchase(
+      'po-cost-base',
+      quantity: 4,
+      unitCostMinor: 3000,
+    );
+    await receive(firstPurchase);
+    final secondPurchase = await createPurchase(
+      'po-cost-update',
+      quantity: 2,
+      unitCostMinor: 6000,
+    );
+    await receive(secondPurchase);
+
+    final variant = await (database.select(database.productVariants)
+          ..where((row) => row.id.equals(variantId)))
+        .getSingle();
+    expect(variant.costPriceMinor, 4000);
+    final changes = await database.select(database.productPriceChanges).get();
+    expect(changes, hasLength(1));
+    expect(changes.single.oldCostMinor, 3000);
+    expect(changes.single.newCostMinor, 4000);
+    expect(changes.single.oldSellingPriceMinor, 5000);
+    expect(changes.single.newSellingPriceMinor, 5000);
+    expect(changes.single.changedBy, userId);
+    expect(changes.single.reason, contains('weighted-average'));
+  });
+
+  test('partial receipt updates weighted-average cost and records the change',
+      () async {
+    final firstPurchase = await createPurchase(
+      'po-partial-cost-base',
+      quantity: 4,
+      unitCostMinor: 3000,
+    );
+    await receive(firstPurchase);
+    final secondPurchase = await createPurchase(
+      'po-partial-cost-update',
+      quantity: 4,
+      unitCostMinor: 6000,
+    );
+    await receiveItems(secondPurchase, 2);
+
+    final variant = await (database.select(database.productVariants)
+          ..where((row) => row.id.equals(variantId)))
+        .getSingle();
+    expect(variant.costPriceMinor, 4000);
+    expect(
+      (await database.select(database.inventoryLevels).getSingle())
+          .quantityOnHand,
+      6,
+    );
+    final purchaseItem = await (database.select(database.purchaseItems)
+          ..where((row) => row.purchaseId.equals(secondPurchase)))
+        .getSingle();
+    expect(purchaseItem.quantityReceived, 2);
+    final changes = await database.select(database.productPriceChanges).get();
+    expect(changes, hasLength(1));
+    expect(changes.single.oldCostMinor, 3000);
+    expect(changes.single.newCostMinor, 4000);
+
+    await receive(secondPurchase);
+    final fullyReceivedVariant =
+        await (database.select(database.productVariants)
+              ..where((row) => row.id.equals(variantId)))
+            .getSingle();
+    expect(fullyReceivedVariant.costPriceMinor, 4500);
+    expect(
+      (await database.select(database.inventoryLevels).getSingle())
+          .quantityOnHand,
+      8,
+    );
+    final fullyReceivedItem = await (database.select(database.purchaseItems)
+          ..where((row) => row.purchaseId.equals(secondPurchase)))
+        .getSingle();
+    expect(fullyReceivedItem.quantityReceived, 4);
+    final receiptEvents = await (database.select(database.purchaseReceiptEvents)
+          ..where((row) => row.purchaseId.equals(secondPurchase)))
+        .get();
+    expect(receiptEvents.fold<int>(0, (sum, event) => sum + event.quantity), 4);
+  });
+
   test('repeating a purchase key returns one purchase', () async {
     final first = await createPurchase('po-idempotent');
     final second = await createPurchase('po-idempotent');
@@ -161,6 +265,7 @@ void main() {
       draft: PurchasePaymentDraft(
         purchaseId: purchaseId,
         amountMinor: 12001,
+        idempotencyKey: 'payment-too-large',
       ),
     );
     expect(result, isA<FailureResult<String>>());
@@ -244,6 +349,192 @@ void main() {
     );
   });
 
+  test('supplier watch aggregates purchase and return totals', () async {
+    final firstPurchase = await createPurchase('supplier-summary-1');
+    await createPurchase('supplier-summary-2');
+    final payment = await purchases.addPayment(
+      organizationId: organizationId,
+      userId: userId,
+      draft: PurchasePaymentDraft(
+        purchaseId: firstPurchase,
+        amountMinor: 2500,
+        idempotencyKey: 'supplier-summary-payment',
+      ),
+    );
+    expect(payment, isA<Success<void>>());
+    await database.into(database.supplierReturns).insert(
+          SupplierReturnsCompanion.insert(
+            id: 'supplier-summary-return',
+            organizationId: organizationId,
+            branchId: branchId,
+            supplierId: supplierId,
+            returnNumber: 'RET-SUMMARY',
+            totalMinor: 500,
+            reason: 'Damaged',
+            idempotencyKey: 'supplier-summary-return-key',
+            createdBy: userId,
+          ),
+        );
+
+    final summaries = await purchases
+        .watchSuppliers(organizationId: organizationId, query: ' acme ')
+        .first;
+
+    expect(summaries, hasLength(1));
+    expect(summaries.single.purchaseCount, 2);
+    expect(summaries.single.totalPurchasedMinor, 24000);
+    expect(summaries.single.amountPaidMinor, 2500);
+    expect(summaries.single.returnedMinor, 500);
+  });
+
+  test('draft purchase can be closed short after partial receipt', () async {
+    final purchaseId = await createPurchase('po-short-close');
+    await receiveItems(purchaseId, 2);
+
+    final closeDraft = PurchaseCloseDraft(
+      purchaseId: purchaseId,
+      reason: 'Supplier cancelled remaining units',
+      idempotencyKey: 'close-po-short-close-real-$purchaseId',
+    );
+    final close = await purchases.closePurchaseShort(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: closeDraft,
+    );
+    expect(close, isA<Success<void>>());
+
+    final row = await (database.select(database.purchases)
+          ..where((table) => table.id.equals(purchaseId)))
+        .getSingle();
+    expect(row.status, 'closed_short');
+    expect(row.subtotalMinor, 6000);
+    expect(row.totalMinor, 6000);
+    expect(row.note, contains('Supplier cancelled remaining units'));
+
+    final item = await (database.select(database.purchaseItems)
+          ..where((table) => table.purchaseId.equals(purchaseId)))
+        .getSingle();
+    expect(item.quantityReceived, 2);
+    expect(
+      (await database.select(database.inventoryLevels).getSingle())
+          .quantityOnHand,
+      2,
+    );
+
+    final repeat = await purchases.closePurchaseShort(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: closeDraft,
+    );
+    expect(repeat, isA<Success<void>>());
+    expect(await database.select(database.stockMovements).get(), hasLength(1));
+    expect(
+      await database.select(database.purchaseReceiptEvents).get(),
+      hasLength(1),
+    );
+    final auditEvents = await (database.select(database.auditEvents)
+          ..where((row) => row.action.equals('purchase.closed_short')))
+        .get();
+    expect(auditEvents, hasLength(1));
+    expect(auditEvents.single.entityId, purchaseId);
+
+    final detail = await purchases.purchaseDetail(
+      organizationId: organizationId,
+      purchaseId: purchaseId,
+    );
+    expect(detail!.status, 'closed_short');
+    expect(detail.closeReason, 'Supplier cancelled remaining units');
+  });
+
+  test('short close requires a reason and blocks future receipts', () async {
+    final purchaseId = await createPurchase('po-no-close-reason');
+    await receiveItems(purchaseId, 1);
+
+    final blank = await purchases.closePurchaseShort(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: PurchaseCloseDraft(
+        purchaseId: purchaseId,
+        reason: '   ',
+        idempotencyKey: 'blank-close',
+      ),
+    );
+    expect(blank, isA<FailureResult<void>>());
+
+    final close = await purchases.closePurchaseShort(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: PurchaseCloseDraft(
+        purchaseId: purchaseId,
+        reason: 'No remaining stock',
+        idempotencyKey: 'close-no-remainder',
+      ),
+    );
+    expect(close, isA<Success<void>>());
+
+    final result = await purchases.receivePurchaseItems(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: PurchaseReceiveDraft(
+        purchaseId: purchaseId,
+        lines: const [
+          PurchaseReceiveLineDraft(variantId: variantId, quantity: 1),
+        ],
+        idempotencyKey: 'receive-after-close',
+      ),
+    );
+    expect(result, isA<FailureResult<void>>());
+    expect(
+      (await database.select(database.inventoryLevels).getSingle())
+          .quantityOnHand,
+      1,
+    );
+  });
+
+  test('employee cannot close a purchase in an unassigned branch', () async {
+    const employee = 'employee-close';
+    await database.into(database.users).insert(
+          UsersCompanion.insert(
+            id: employee,
+            username: 'employee-close',
+            displayName: 'Employee Close',
+            passwordHash: 'x',
+          ),
+        );
+    await database.into(database.memberships).insert(
+          MembershipsCompanion.insert(
+            id: 'membership-employee-close',
+            userId: employee,
+            organizationId: organizationId,
+          ),
+        );
+    await database.into(database.memberBranches).insert(
+          const MemberBranchRow(
+            membershipId: 'membership-employee-close',
+            branchId: secondBranchId,
+          ),
+        );
+
+    final purchaseId = await createPurchase('po-close-permission');
+    await receiveItems(purchaseId, 1);
+    final result = await purchases.closePurchaseShort(
+      organizationId: organizationId,
+      userId: employee,
+      deviceId: 'device-1',
+      draft: PurchaseCloseDraft(
+        purchaseId: purchaseId,
+        reason: 'Cancelled',
+        idempotencyKey: 'employee-close-idempotent',
+      ),
+    );
+    expect(result, isA<FailureResult<void>>());
+  });
+
   test('employee cannot create a purchase in an unassigned branch', () async {
     const employee = 'employee-1';
     await database.into(database.users).insert(
@@ -262,7 +553,7 @@ void main() {
           ),
         );
     await database.into(database.memberBranches).insert(
-          MemberBranchRow(
+          const MemberBranchRow(
             membershipId: 'membership-employee',
             branchId: secondBranchId,
           ),

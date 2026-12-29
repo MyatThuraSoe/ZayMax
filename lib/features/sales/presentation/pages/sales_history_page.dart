@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -6,8 +9,11 @@ import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../../printing/domain/entities/printing_entities.dart';
 import '../../../printing/presentation/providers/printing_actions.dart';
+import '../../../printing/presentation/providers/printing_providers.dart';
 import '../../domain/entities/sales_entities.dart';
 import '../providers/sales_providers.dart';
 
@@ -16,8 +22,10 @@ class SalesHistoryPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final session = ref.watch(sessionControllerProvider);
     final sales = ref.watch(salesHistoryProvider);
+    final filter = ref.watch(salesHistoryFilterProvider);
     final today =
         ref.watch(dailySalesSummaryProvider).value ?? DailySalesSummary.empty;
 
@@ -25,14 +33,15 @@ class SalesHistoryPage extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Sales',
-          subtitle:
-              'Completed transactions for ${session.branch?.name ?? 'this branch'}.',
+          title: l10n.navSales,
+          subtitle: l10n.salesPageSubtitle(
+            session.branch?.name ?? l10n.thisBranch,
+          ),
           action: session.can(ZxPermission.processSales.code)
               ? FilledButton.icon(
                   onPressed: () => context.go('/pos'),
                   icon: const Icon(Icons.point_of_sale_outlined),
-                  label: const Text('Open POS'),
+                  label: Text(l10n.openPos),
                 )
               : null,
         ),
@@ -42,77 +51,170 @@ class SalesHistoryPage extends ConsumerWidget {
           runSpacing: AppSpacing.md,
           children: [
             _Metric(
-              label: "Today's transactions",
+              label: l10n.salesTodayTransactions,
               value: '${today.transactionCount}',
               icon: Icons.receipt_long_outlined,
             ),
             _Metric(
-              label: "Today's revenue",
+              label: l10n.salesTodayRevenue,
               value: Money(today.revenueMinor).format(),
               icon: Icons.payments_outlined,
             ),
           ],
         ),
-        const SizedBox(height: AppSpacing.lg),
+        const SizedBox(height: AppSpacing.md),
+        Wrap(
+          spacing: AppSpacing.sm,
+          runSpacing: AppSpacing.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 320,
+              child: TextField(
+                onChanged:
+                    ref.read(salesHistoryFilterProvider.notifier).setQuery,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: l10n.salesSearchHint,
+                  isDense: true,
+                ),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: () async {
+                final range = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime.now(),
+                  initialDateRange: filter.from == null ||
+                          filter.through == null
+                      ? null
+                      : DateTimeRange(
+                          start: filter.from!,
+                          end:
+                              filter.through!.subtract(const Duration(days: 1)),
+                        ),
+                );
+                if (range != null) {
+                  ref.read(salesHistoryFilterProvider.notifier).setDates(
+                        range.start,
+                        range.end,
+                      );
+                }
+              },
+              icon: const Icon(Icons.calendar_month_outlined),
+              label: Text(
+                filter.from == null
+                    ? l10n.dateRange
+                    : '${_formatDate(filter.from!)} – '
+                        '${_formatDate(filter.through!.subtract(const Duration(days: 1)))}',
+              ),
+            ),
+            if (filter.query.isNotEmpty || filter.from != null)
+              TextButton(
+                onPressed: ref.read(salesHistoryFilterProvider.notifier).clear,
+                child: Text(l10n.clearFilters),
+              ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
         Expanded(
           child: sales.when(
             loading: () => const ZxLoading(),
             error: (error, _) => ZxEmptyState(
-              title: 'Could not load sales',
+              title: l10n.salesLoadError,
               message: '$error',
               icon: Icons.error_outline,
             ),
-            data: (rows) => rows.isEmpty
-                ? ZxEmptyState(
-                    title: 'No sales yet',
-                    message:
-                        'Completed sales appear here with receipt numbers.',
-                    icon: Icons.receipt_long_outlined,
-                    action: session.can(ZxPermission.processSales.code)
-                        ? FilledButton(
-                            onPressed: () => context.go('/pos'),
-                            child: const Text('Start selling'),
-                          )
-                        : null,
-                  )
-                : ZxCard(
-                    padding: EdgeInsets.zero,
-                    child: SingleChildScrollView(
-                      child: SizedBox(
-                        width: double.infinity,
-                        child: DataTable(
-                          showCheckboxColumn: false,
-                          columns: const [
-                            DataColumn(label: Text('Receipt')),
-                            DataColumn(label: Text('Completed')),
-                            DataColumn(label: Text('Customer')),
-                            DataColumn(label: Text('Cashier')),
-                            DataColumn(label: Text('Items'), numeric: true),
-                            DataColumn(label: Text('Total'), numeric: true),
-                          ],
-                          rows: [
-                            for (final sale in rows)
-                              DataRow(
-                                onSelectChanged: (_) =>
-                                    context.go('/sales/${sale.id}'),
-                                cells: [
-                                  DataCell(Text(sale.receiptNumber)),
-                                  DataCell(Text(_formatDate(sale.completedAt))),
-                                  DataCell(
-                                    Text(sale.customerName ?? 'Walk-in'),
-                                  ),
-                                  DataCell(Text(sale.cashierName)),
-                                  DataCell(Text('${sale.itemQuantity}')),
-                                  DataCell(
-                                    Text(Money(sale.totalMinor).format()),
-                                  ),
+            data: (rows) => Column(
+              children: [
+                Expanded(
+                  child: rows.isEmpty
+                      ? ZxEmptyState(
+                          title: filter.query.isEmpty && filter.from == null
+                              ? l10n.noSalesYet
+                              : l10n.noMatchingSales,
+                          message: filter.query.isEmpty && filter.from == null
+                              ? l10n.salesEmptyHint
+                              : l10n.filtersEmptyHint,
+                          icon: Icons.receipt_long_outlined,
+                          action: session.can(ZxPermission.processSales.code)
+                              ? FilledButton(
+                                  onPressed: () => context.go('/pos'),
+                                  child: Text(l10n.startSelling),
+                                )
+                              : null,
+                        )
+                      : ZxCard(
+                          padding: EdgeInsets.zero,
+                          child: SingleChildScrollView(
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: DataTable(
+                                showCheckboxColumn: false,
+                                columns: [
+                                  DataColumn(label: Text(l10n.receipt)),
+                                  DataColumn(label: Text(l10n.completed)),
+                                  DataColumn(label: Text(l10n.customer)),
+                                  DataColumn(label: Text(l10n.cashier)),
+                                  DataColumn(
+                                      label: Text(l10n.items), numeric: true),
+                                  DataColumn(
+                                      label: Text(l10n.total), numeric: true),
+                                ],
+                                rows: [
+                                  for (final sale
+                                      in rows.take(salesHistoryPageSize))
+                                    DataRow(
+                                      onSelectChanged: (_) =>
+                                          context.go('/sales/${sale.id}'),
+                                      cells: [
+                                        DataCell(Text(sale.receiptNumber)),
+                                        DataCell(Text(
+                                            _formatDate(sale.completedAt))),
+                                        DataCell(Text(
+                                            sale.customerName ?? 'Walk-in')),
+                                        DataCell(Text(sale.cashierName)),
+                                        DataCell(Text('${sale.itemQuantity}')),
+                                        DataCell(Text(
+                                            Money(sale.totalMinor).format())),
+                                      ],
+                                    ),
                                 ],
                               ),
-                          ],
+                            ),
+                          ),
                         ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Text(l10n.pageNumber('${filter.page + 1}')),
+                      const SizedBox(width: AppSpacing.sm),
+                      OutlinedButton(
+                        onPressed: filter.page == 0
+                            ? null
+                            : () => ref
+                                .read(salesHistoryFilterProvider.notifier)
+                                .setPage(filter.page - 1),
+                        child: Text(l10n.previousPage),
                       ),
-                    ),
+                      const SizedBox(width: AppSpacing.sm),
+                      OutlinedButton(
+                        onPressed: rows.length <= salesHistoryPageSize
+                            ? null
+                            : () => ref
+                                .read(salesHistoryFilterProvider.notifier)
+                                .setPage(filter.page + 1),
+                        child: Text(l10n.nextPage),
+                      ),
+                    ],
                   ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -126,6 +228,7 @@ class SaleReceiptPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final session = ref.watch(sessionControllerProvider);
     final receipt = ref.watch(saleReceiptProvider(saleId));
     final canRefund = session.can(ZxPermission.refundTransactions.code);
@@ -134,27 +237,27 @@ class SaleReceiptPage extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Receipt',
-          subtitle: 'Stored sale record.',
+          title: l10n.receiptTitle,
+          subtitle: l10n.storedSaleRecord,
           action: Wrap(
             spacing: AppSpacing.sm,
             children: [
               OutlinedButton.icon(
                 onPressed: () => context.go('/sales'),
                 icon: const Icon(Icons.arrow_back),
-                label: const Text('All sales'),
+                label: Text(l10n.allSales),
               ),
               if (receiptData != null)
                 OutlinedButton.icon(
                   onPressed: () => _printReceipt(context, ref, receiptData),
                   icon: const Icon(Icons.print_outlined),
-                  label: const Text('Print receipt'),
+                  label: Text(l10n.printReceipt),
                 ),
               if (canRefund)
                 FilledButton.icon(
                   onPressed: () => context.go('/sales/$saleId/return'),
                   icon: const Icon(Icons.assignment_return_outlined),
-                  label: const Text('Return items'),
+                  label: Text(l10n.returnItems),
                 ),
             ],
           ),
@@ -164,15 +267,14 @@ class SaleReceiptPage extends ConsumerWidget {
           child: receipt.when(
             loading: () => const ZxLoading(),
             error: (error, _) => ZxEmptyState(
-              title: 'Could not load the receipt',
+              title: l10n.receiptLoadError,
               message: '$error',
               icon: Icons.error_outline,
             ),
             data: (data) => data == null
-                ? const ZxEmptyState(
-                    title: 'Sale not found',
-                    message:
-                        'This sale does not belong to the active business.',
+                ? ZxEmptyState(
+                    title: l10n.saleNotFound,
+                    message: l10n.receiptNotInBusiness,
                     icon: Icons.receipt_long_outlined,
                   )
                 : Align(
@@ -197,49 +299,191 @@ class SaleReceiptPage extends ConsumerWidget {
     WidgetRef ref,
     SaleReceipt receipt,
   ) async {
+    final l10n = AppLocalizations.of(context)!;
     try {
-      final printed =
-          await ref.read(printingActionsProvider).printReceipt(receipt);
+      final configuration = await ref.read(printerConfigurationProvider.future);
       if (!context.mounted) return;
+      final printingActions = ref.read(printingActionsProvider);
+      if (!printingActions.requiresMyanmarRaster(receipt, configuration)) {
+        final printed = await printingActions.printReceipt(receipt);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              printed ? l10n.receiptSentToPrinter : l10n.printingCancelled,
+            ),
+          ),
+        );
+        return;
+      }
+      final imageKey = GlobalKey();
+      var busy = false;
+      String? errorMessage;
+      final printed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(l10n.printReceipt),
+            content: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 520,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+              ),
+              child: SingleChildScrollView(
+                child: RepaintBoundary(
+                  key: imageKey,
+                  child: SizedBox(
+                    width: configuration.receiptWidthMm * 96 / 25.4,
+                    child: Theme(
+                      data: ThemeData.light(),
+                      child: Material(
+                        color: Colors.white,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: _ReceiptBody(
+                            receipt: receipt,
+                            configuration: configuration,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            actions: [
+              if (errorMessage != null)
+                SizedBox(
+                  width: 320,
+                  child: Text(
+                    errorMessage!,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(dialogContext),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton.icon(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          busy = true;
+                          errorMessage = null;
+                        });
+                        ui.Image? image;
+                        try {
+                          final renderObject =
+                              imageKey.currentContext?.findRenderObject();
+                          if (renderObject is! RenderRepaintBoundary ||
+                              !renderObject.hasSize) {
+                            throw StateError(
+                              l10n.receiptPreviewNotReady,
+                            );
+                          }
+                          image = await renderObject.toImage(pixelRatio: 3);
+                          final imageBytes = await image.toByteData(
+                            format: ui.ImageByteFormat.png,
+                          );
+                          if (imageBytes == null) {
+                            throw StateError(
+                              l10n.couldNotEncodeReceiptPreview,
+                            );
+                          }
+                          final result = await ref
+                              .read(printingActionsProvider)
+                              .printReceipt(
+                                receipt,
+                                rasterImage: imageBytes.buffer.asUint8List(),
+                                imageAspectRatio: renderObject.size.height /
+                                    renderObject.size.width,
+                              );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext, result);
+                          }
+                        } catch (error) {
+                          if (dialogContext.mounted) {
+                            setDialogState(() {
+                              busy = false;
+                              errorMessage =
+                                  l10n.couldNotPrintReceipt('$error');
+                            });
+                          }
+                        } finally {
+                          image?.dispose();
+                        }
+                      },
+                icon: busy
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.print_outlined),
+                label: Text(busy ? l10n.printing : l10n.print),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!context.mounted || printed == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            printed ? 'Receipt sent to printer.' : 'Printing cancelled.',
+            printed ? l10n.receiptSentToPrinter : l10n.printingCancelled,
           ),
         ),
       );
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not print receipt: $error')),
+        SnackBar(content: Text(l10n.couldNotPrintReceipt('$error'))),
       );
     }
   }
 }
 
 class _ReceiptBody extends StatelessWidget {
-  const _ReceiptBody({required this.receipt});
+  const _ReceiptBody({required this.receipt, this.configuration});
   final SaleReceipt receipt;
+  final PrinterConfiguration? configuration;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final sale = receipt.sale;
     final textTheme = Theme.of(context).textTheme;
+    final config = configuration;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: Text(receipt.organizationName, style: textTheme.headlineSmall),
-        ),
+        if (config?.showShopName ?? true)
+          Center(
+            child:
+                Text(receipt.organizationName, style: textTheme.headlineSmall),
+          ),
+        if (config?.receiptHeader?.trim().isNotEmpty == true)
+          Center(child: Text(config!.receiptHeader!.trim())),
+        if ((config?.showAddress ?? true) &&
+            config?.receiptAddress?.trim().isNotEmpty == true)
+          Center(child: Text(config!.receiptAddress!.trim())),
+        if ((config?.showPhone ?? true) &&
+            config?.receiptPhone?.trim().isNotEmpty == true)
+          Center(child: Text(config!.receiptPhone!.trim())),
         Center(child: Text(receipt.branchName, style: textTheme.bodySmall)),
+        if (config?.receiptMainMessage?.trim().isNotEmpty == true)
+          Center(child: Text(config!.receiptMainMessage!.trim())),
         const SizedBox(height: AppSpacing.md),
-        _ReceiptMeta(label: 'Receipt', value: sale.receiptNumber),
-        _ReceiptMeta(label: 'Date', value: _formatDate(sale.completedAt)),
-        _ReceiptMeta(label: 'Cashier', value: receipt.cashierName),
-        _ReceiptMeta(
-          label: 'Customer',
-          value: receipt.customerName ?? 'Walk-in',
-        ),
+        _ReceiptMeta(label: l10n.receipt, value: sale.receiptNumber),
+        _ReceiptMeta(label: l10n.date, value: _formatDate(sale.completedAt)),
+        if (config?.showCashier ?? true)
+          _ReceiptMeta(label: l10n.cashier, value: receipt.cashierName),
+        if (config?.showCustomer ?? true)
+          _ReceiptMeta(
+            label: l10n.customer,
+            value: receipt.customerName ?? l10n.walkIn,
+          ),
         const Divider(height: AppSpacing.xl),
         for (final line in receipt.lines)
           Padding(
@@ -264,36 +508,49 @@ class _ReceiptBody extends StatelessWidget {
           ),
         const Divider(height: AppSpacing.xl),
         _ReceiptMeta(
-          label: 'Subtotal',
+          label: l10n.subtotal,
           value: Money(sale.subtotalMinor).format(),
         ),
-        if (sale.discountMinor > 0)
+        if ((config?.showDiscount ?? true) && sale.discountMinor > 0)
           _ReceiptMeta(
-            label: 'Discount',
+            label: l10n.discount,
             value: '-${Money(sale.discountMinor).format()}',
           ),
+        if (sale.taxMinor > 0)
+          _ReceiptMeta(label: l10n.tax, value: Money(sale.taxMinor).format()),
         _ReceiptMeta(
-          label: 'Total',
+          label: l10n.total,
           value: Money(sale.totalMinor).format(),
           prominent: true,
         ),
         _ReceiptMeta(
-          label: 'Cash',
+          label: l10n.paid,
           value: Money(sale.amountPaidMinor).format(),
         ),
+        if (sale.totalMinor > sale.amountPaidMinor)
+          _ReceiptMeta(
+            label: l10n.onAccount,
+            value: Money(sale.totalMinor - sale.amountPaidMinor).format(),
+          ),
         _ReceiptMeta(
-          label: 'Change',
+          label: l10n.change,
           value: Money(sale.changeMinor).format(),
         ),
         if (receipt.note != null) ...[
           const SizedBox(height: AppSpacing.md),
-          Text('Note: ${receipt.note}', style: textTheme.bodySmall),
+          Text(l10n.notePrefix(receipt.note!), style: textTheme.bodySmall),
         ],
         const SizedBox(height: AppSpacing.lg),
         Center(
-          child:
-              Text('Thank you for your purchase', style: textTheme.bodySmall),
+          child: Text(
+            config?.receiptFooter?.trim().isNotEmpty == true
+                ? config!.receiptFooter!.trim()
+                : l10n.thankYouForPurchase,
+            style: textTheme.bodySmall,
+          ),
         ),
+        if (config?.showQr ?? false) const SizedBox(height: 72),
+        if (config?.showQr ?? false) const SizedBox(height: 72),
       ],
     );
   }

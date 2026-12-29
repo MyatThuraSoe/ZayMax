@@ -12,6 +12,7 @@ class SaleReturns extends Table {
   TextColumn get returnNumber => text()();
   TextColumn get status => text().withDefault(const Constant('completed'))();
   IntColumn get refundMinor => integer()();
+  IntColumn get taxRefundMinor => integer().withDefault(const Constant(0))();
   TextColumn get reason => text()();
   TextColumn get note => text().nullable()();
   TextColumn get idempotencyKey => text().unique()();

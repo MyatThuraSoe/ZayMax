@@ -78,6 +78,7 @@ void main() {
       userId: owner,
       orderId: id,
       amountMinor: order.totalMinor - order.amountPaidMinor,
+      idempotencyKey: 'order-payment:$id',
     );
   }
 
@@ -249,6 +250,8 @@ void main() {
     // 10,000 - 1,500 + 2,000 delivery = 10,500
     expect(sale.totalMinor, 10500);
     expect(sale.discountMinor, 1500);
+    final saleItem = await database.select(database.saleItems).getSingle();
+    expect(saleItem.lineDiscountMinor, 1500);
   });
 
   test('completion does not write a second stock movement', () async {
@@ -256,7 +259,8 @@ void main() {
     await advanceToReady(id);
     await payInFull(id);
 
-    final before = (await database.select(database.stockMovements).get()).length;
+    final before =
+        (await database.select(database.stockMovements).get()).length;
     await move(id, OrderStatus.completed);
     final after = (await database.select(database.stockMovements).get()).length;
 

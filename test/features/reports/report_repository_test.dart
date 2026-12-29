@@ -53,7 +53,8 @@ void main() {
 
   tearDown(() => db.close());
 
-  test('revenue subtracts refunds and profit subtracts COGS and expenses', () async {
+  test('revenue subtracts refunds and profit subtracts COGS and expenses',
+      () async {
     final now = DateTime(2026, 12, 10, 10);
     await db.into(db.sales).insert(
           SalesCompanion.insert(
@@ -63,6 +64,7 @@ void main() {
             receiptNumber: 'ZM-1',
             subtotalMinor: 10000,
             totalMinor: 10000,
+            amountPaidMinor: 10000,
             idempotencyKey: 'sale-key',
             createdBy: user,
             completedAt: Value(now),
@@ -151,6 +153,141 @@ void main() {
     expect(profit.grossProfitMinor, 3000);
     expect(profit.expensesMinor, 500);
     expect(profit.netProfitMinor, 2500);
+  });
+
+  test('daily trend and top products aggregate sales in SQL', () async {
+    await db.into(db.units).insert(
+          UnitsCompanion.insert(
+            id: 'aggregate-unit',
+            organizationId: org,
+            name: 'Piece',
+            symbol: 'pcs',
+          ),
+        );
+    await db.into(db.products).insert(
+          ProductsCompanion.insert(
+            id: 'aggregate-product',
+            organizationId: org,
+            name: 'Notebook',
+            unitId: 'aggregate-unit',
+          ),
+        );
+    await db.into(db.productVariants).insert(
+          ProductVariantsCompanion.insert(
+            id: 'aggregate-variant',
+            organizationId: org,
+            productId: 'aggregate-product',
+            sku: 'NOTE-A5',
+            sellingPriceMinor: 5000,
+            costPriceMinor: 3000,
+          ),
+        );
+    final saleTimes = [
+      DateTime(2026, 12, 10, 9),
+      DateTime(2026, 12, 10, 17),
+    ];
+    for (var index = 0; index < saleTimes.length; index++) {
+      await db.into(db.sales).insert(
+            SalesCompanion.insert(
+              id: 'aggregate-sale-$index',
+              organizationId: org,
+              branchId: branch,
+              receiptNumber: 'AGG-$index',
+              subtotalMinor: index == 0 ? 10000 : 15000,
+              discountMinor: index == 0 ? const Value(1000) : const Value(0),
+              totalMinor: index == 0 ? 9000 : 15000,
+              amountPaidMinor: index == 0 ? 9000 : 15000,
+              idempotencyKey: 'aggregate-key-$index',
+              createdBy: user,
+              completedAt: Value(saleTimes[index]),
+            ),
+          );
+      await db.into(db.saleItems).insert(
+            SaleItemsCompanion.insert(
+              id: 'aggregate-item-$index',
+              saleId: 'aggregate-sale-$index',
+              productVariantId: 'aggregate-variant',
+              productName: 'Notebook',
+              variantName: const Value('A5'),
+              sku: 'NOTE-A5',
+              quantity: index == 0 ? 2 : 3,
+              unitPriceMinor: 5000,
+              unitCostMinor: 3000,
+              lineDiscountMinor:
+                  index == 0 ? const Value(1000) : const Value(0),
+              lineTotalMinor: index == 0 ? 10000 : 15000,
+            ),
+          );
+    }
+
+    final filter = ReportFilter(
+      organizationId: org,
+      branchId: branch,
+      from: DateTime(2026, 12, 10),
+      to: DateTime(2026, 12, 11),
+    );
+    final trend = await reports.dailySalesTrend(filter);
+    final products = await reports.topProducts(filter);
+
+    expect(trend, hasLength(1));
+    expect(trend.single.date, DateTime(2026, 12, 10));
+    expect(trend.single.revenueMinor, 24000);
+    expect(trend.single.transactionCount, 2);
+    expect(products, hasLength(1));
+    expect(products.single.displayName, 'Notebook · A5');
+    expect(products.single.quantitySold, 5);
+    expect(products.single.revenueMinor, 24000);
+    expect(products.single.grossProfitMinor, 9000);
+  });
+
+  test('reported revenue excludes tax and groups epoch dates correctly',
+      () async {
+    final completedAt = DateTime(2026, 12, 10, 12);
+    await db.into(db.sales).insert(
+          SalesCompanion.insert(
+            id: 'taxed-sale',
+            organizationId: org,
+            branchId: branch,
+            receiptNumber: 'TAX-1',
+            subtotalMinor: 10000,
+            taxMinor: const Value(1000),
+            totalMinor: 11000,
+            amountPaidMinor: 11000,
+            idempotencyKey: 'taxed-sale-key',
+            createdBy: user,
+            completedAt: Value(completedAt),
+          ),
+        );
+    await db.into(db.saleReturns).insert(
+          SaleReturnsCompanion.insert(
+            id: 'taxed-return',
+            organizationId: org,
+            branchId: branch,
+            saleId: 'taxed-sale',
+            returnNumber: 'TAX-RETURN-1',
+            refundMinor: 5500,
+            taxRefundMinor: const Value(500),
+            reason: 'Partial return',
+            idempotencyKey: 'taxed-return-key',
+            createdBy: user,
+            completedAt: Value(completedAt.add(const Duration(hours: 1))),
+          ),
+        );
+    final filter = ReportFilter(
+      organizationId: org,
+      branchId: branch,
+      from: DateTime(2026, 12, 10),
+      to: DateTime(2026, 12, 11),
+    );
+
+    final summary = await reports.revenueSummary(filter);
+    final trend = await reports.dailySalesTrend(filter);
+    expect(summary.grossRevenueMinor, 10000);
+    expect(summary.returnedMinor, 5000);
+    expect(summary.netRevenueMinor, 5000);
+    expect(trend, hasLength(1));
+    expect(trend.single.date, DateTime(2026, 12, 10));
+    expect(trend.single.revenueMinor, 10000);
   });
 
   test('cash flow respects signed ledger entries', () async {

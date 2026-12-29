@@ -29,6 +29,11 @@ abstract interface class SalesRepository {
   Stream<List<SaleSummary>> watchSales({
     required String organizationId,
     String? branchId,
+    String query = '',
+    DateTime? from,
+    DateTime? through,
+    int limit = 50,
+    int offset = 0,
   });
 
   Stream<DailySalesSummary> watchDailySummary({

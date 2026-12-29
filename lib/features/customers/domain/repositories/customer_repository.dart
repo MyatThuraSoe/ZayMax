@@ -30,4 +30,11 @@ abstract interface class CustomerRepository {
     required String customerId,
     required bool isActive,
   });
+
+  Future<Result<void>> recordPayment({
+    required String organizationId,
+    required String userId,
+    required String customerId,
+    required CustomerPaymentDraft payment,
+  });
 }

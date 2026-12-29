@@ -1,9 +1,11 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audit/audit_event_writer.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/permissions/branch_access.dart';
 import '../../../core/permissions/permission_check.dart';
 import '../../../core/permissions/permissions.dart';
 import '../../../core/utils/result.dart';
@@ -17,6 +19,7 @@ class CustomerRepositoryImpl implements CustomerRepository {
   final Uuid _uuid = const Uuid();
 
   PermissionCheck get _permissions => PermissionCheck(_database);
+  BranchAccess get _branchAccess => BranchAccess(_database);
 
   /// One query for the whole list. `readsFrom` includes orders and the
   /// ledger, so the list refreshes when an order or payment changes.
@@ -48,31 +51,31 @@ class CustomerRepositoryImpl implements CustomerRepository {
         )
         .watch()
         .map((rows) {
-      final result = <CustomerListItem>[];
-      for (final row in rows) {
-        final name = row.read<String>('name');
-        final phone = row.read<String?>('phone');
-        final email = row.read<String?>('email');
-        if (needle.isNotEmpty &&
-            !name.toLowerCase().contains(needle) &&
-            !(phone ?? '').toLowerCase().contains(needle) &&
-            !(email ?? '').toLowerCase().contains(needle)) {
-          continue;
-        }
-        result.add(
-          CustomerListItem(
-            id: row.read<String>('id'),
-            name: name,
-            phone: phone,
-            email: email,
-            isActive: row.read<bool>('is_active'),
-            orderCount: row.read<int>('order_count'),
-            balanceMinor: row.read<int>('balance_minor'),
-          ),
-        );
-      }
-      return result;
-    });
+          final result = <CustomerListItem>[];
+          for (final row in rows) {
+            final name = row.read<String>('name');
+            final phone = row.read<String?>('phone');
+            final email = row.read<String?>('email');
+            if (needle.isNotEmpty &&
+                !name.toLowerCase().contains(needle) &&
+                !(phone ?? '').toLowerCase().contains(needle) &&
+                !(email ?? '').toLowerCase().contains(needle)) {
+              continue;
+            }
+            result.add(
+              CustomerListItem(
+                id: row.read<String>('id'),
+                name: name,
+                phone: phone,
+                email: email,
+                isActive: row.read<bool>('is_active'),
+                orderCount: row.read<int>('order_count'),
+                balanceMinor: row.read<int>('balance_minor'),
+              ),
+            );
+          }
+          return result;
+        });
   }
 
   @override
@@ -88,17 +91,29 @@ class CustomerRepositoryImpl implements CustomerRepository {
                 customer.deletedAt.isNull(),
           ))
         .getSingleOrNull();
-    return row == null
-        ? null
-        : CustomerDetail(
-            id: row.id,
-            name: row.name,
-            phone: row.phone,
-            email: row.email,
-            address: row.address,
-            isActive: row.isActive,
-            createdAt: row.createdAt,
-          );
+    if (row == null) return null;
+    final balanceExpression = _database.customerTransactions.amountMinor.sum();
+    final balanceRow =
+        await (_database.selectOnly(_database.customerTransactions)
+              ..addColumns([balanceExpression])
+              ..where(
+                _database.customerTransactions.organizationId
+                        .equals(organizationId) &
+                    _database.customerTransactions.customerId
+                        .equals(customerId),
+              ))
+            .getSingle();
+    return CustomerDetail(
+      id: row.id,
+      name: row.name,
+      phone: row.phone,
+      email: row.email,
+      address: row.address,
+      isActive: row.isActive,
+      createdAt: row.createdAt,
+      balanceMinor: balanceRow.read(balanceExpression) ?? 0,
+      creditLimitMinor: row.creditLimitMinor,
+    );
   }
 
   @override
@@ -161,6 +176,11 @@ class CustomerRepositoryImpl implements CustomerRepository {
           ValidationFailure('Customer name is required.'),
         );
       }
+      if (draft.creditLimitMinor < 0) {
+        return const FailureResult(
+          ValidationFailure('Credit limit cannot be negative.'),
+        );
+      }
       final allowed = await _permissions.has(
         userId: userId,
         organizationId: organizationId,
@@ -181,37 +201,217 @@ class CustomerRepositoryImpl implements CustomerRepository {
                 phone: Value(_clean(draft.phone)),
                 email: Value(_clean(draft.email)),
                 address: Value(_clean(draft.address)),
+                creditLimitMinor: Value(draft.creditLimitMinor),
               ),
             );
       } else {
-        final current = await (_database.select(_database.customers)
+        final current = await _database.transaction(() async {
+          final existing = await (_database.select(_database.customers)
+                ..where(
+                  (row) =>
+                      row.id.equals(customerId) &
+                      row.organizationId.equals(organizationId) &
+                      row.deletedAt.isNull(),
+                ))
+              .getSingleOrNull();
+          if (existing == null) return null;
+          final now = DateTime.now();
+          await (_database.update(_database.customers)
+                ..where((row) => row.id.equals(customerId)))
+              .write(
+            CustomersCompanion(
+              name: Value(name),
+              phone: Value(_clean(draft.phone)),
+              email: Value(_clean(draft.email)),
+              address: Value(_clean(draft.address)),
+              creditLimitMinor: Value(draft.creditLimitMinor),
+              updatedAt: Value(now),
+              version: Value(existing.version + 1),
+            ),
+          );
+          if (existing.creditLimitMinor != draft.creditLimitMinor) {
+            await AuditEventWriter(_database).record(
+              organizationId: organizationId,
+              branchId: null,
+              actorUserId: userId,
+              action: 'customer.credit_limit.updated',
+              entityType: 'customer',
+              entityId: customerId,
+              occurredAt: now,
+              details: {
+                'old_limit_minor': existing.creditLimitMinor,
+                'new_limit_minor': draft.creditLimitMinor,
+              },
+            );
+          }
+          return existing;
+        });
+        if (current == null) {
+          return const FailureResult(NotFoundFailure('Customer not found.'));
+        }
+      }
+      return Success(id);
+    } catch (error, stack) {
+      AppLogger.error('Could not save customer.',
+          error: error, stackTrace: stack);
+      return const FailureResult(DatabaseFailure('Could not save customer.'));
+    }
+  }
+
+  @override
+  Future<Result<void>> recordPayment({
+    required String organizationId,
+    required String userId,
+    required String customerId,
+    required CustomerPaymentDraft payment,
+  }) async {
+    try {
+      if (payment.amountMinor <= 0) {
+        return const FailureResult(
+          ValidationFailure('Payment must be greater than zero.'),
+        );
+      }
+      if (payment.idempotencyKey.trim().isEmpty) {
+        return const FailureResult(
+          ValidationFailure('Payment operation identifier is missing.'),
+        );
+      }
+      const methods = {
+        'cash',
+        'card',
+        'kbzpay',
+        'wavepay',
+        'ayapay',
+        'mobile_wallet',
+        'bank_transfer',
+      };
+      if (!methods.contains(payment.paymentMethod)) {
+        return const FailureResult(
+          ValidationFailure('Choose a supported payment method.'),
+        );
+      }
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.processSales.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure('You do not have permission to record payments.'),
+        );
+      }
+      await _database.transaction(() async {
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: payment.branchId,
+          action: 'record a payment in this branch',
+        );
+        final duplicate = await (_database
+                .select(_database.financialTransactions)
+              ..where(
+                  (row) => row.idempotencyKey.equals(payment.idempotencyKey)))
+            .getSingleOrNull();
+        if (duplicate != null) return;
+        final customer = await (_database.select(_database.customers)
               ..where(
                 (row) =>
                     row.id.equals(customerId) &
                     row.organizationId.equals(organizationId) &
+                    row.isActive.equals(true) &
                     row.deletedAt.isNull(),
               ))
             .getSingleOrNull();
-        if (current == null) {
-          return const FailureResult(NotFoundFailure('Customer not found.'));
+        if (customer == null) {
+          throw const _CustomerRuleException('Customer not found or inactive.');
         }
-        await (_database.update(_database.customers)
-              ..where((row) => row.id.equals(customerId)))
-            .write(
-          CustomersCompanion(
-            name: Value(name),
-            phone: Value(_clean(draft.phone)),
-            email: Value(_clean(draft.email)),
-            address: Value(_clean(draft.address)),
-            updatedAt: Value(DateTime.now()),
-            version: Value(current.version + 1),
-          ),
+        final balanceExpression =
+            _database.customerTransactions.amountMinor.sum();
+        final balanceRow =
+            await (_database.selectOnly(_database.customerTransactions)
+                  ..addColumns([balanceExpression])
+                  ..where(
+                    _database.customerTransactions.organizationId
+                            .equals(organizationId) &
+                        _database.customerTransactions.customerId
+                            .equals(customerId),
+                  ))
+                .getSingle();
+        final balance = balanceRow.read(balanceExpression) ?? 0;
+        if (balance <= 0) {
+          throw const _CustomerRuleException(
+              'This customer has no outstanding balance.');
+        }
+        if (payment.amountMinor > balance) {
+          throw const _CustomerRuleException(
+              'Payment exceeds the outstanding balance.');
+        }
+        final now = DateTime.now();
+        final balanceAfter = balance - payment.amountMinor;
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
         );
-      }
-      return Success(id);
+        await _database.into(_database.customerTransactions).insert(
+              CustomerTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                organizationId: organizationId,
+                customerId: customerId,
+                transactionType: 'customer_payment',
+                referenceType: const Value('customer'),
+                referenceId: Value(customerId),
+                amountMinor: -payment.amountMinor,
+                balanceAfterMinor: balanceAfter,
+                note: Value(_clean(payment.reference) == null
+                    ? 'Customer balance payment'
+                    : 'Customer balance payment · ${_clean(payment.reference)}'),
+                createdBy: Value(userId),
+                createdAt: Value(now),
+              ),
+            );
+        await _database.into(_database.financialTransactions).insert(
+              FinancialTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                organizationId: organizationId,
+                branchId: Value(payment.branchId),
+                transactionType: 'customer_payment',
+                referenceType: const Value('customer'),
+                referenceId: Value(customerId),
+                amountMinor: payment.amountMinor,
+                paymentMethod: Value(payment.paymentMethod),
+                note: Value(_clean(payment.reference)),
+                idempotencyKey: payment.idempotencyKey,
+                createdBy: Value(userId),
+                occurredAt: now,
+              ),
+            );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: payment.branchId,
+          actorUserId: userId,
+          action: 'customer.settlement.recorded',
+          entityType: 'customer',
+          entityId: customerId,
+          referenceType: 'customer',
+          referenceId: customerId,
+          occurredAt: now,
+          details: {
+            'amount_minor': payment.amountMinor,
+            'balance_after_minor': balanceAfter,
+          },
+        );
+      });
+      return const Success(null);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
+    } on _CustomerRuleException catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } on StateError catch (error) {
+      return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Could not save customer.', error: error, stackTrace: stack);
-      return const FailureResult(DatabaseFailure('Could not save customer.'));
+      AppLogger.error('Could not record customer payment.',
+          error: error, stackTrace: stack);
+      return const FailureResult(DatabaseFailure('Could not record payment.'));
     }
   }
 
@@ -250,7 +450,8 @@ class CustomerRepositoryImpl implements CustomerRepository {
       );
       return const Success(null);
     } catch (error, stack) {
-      AppLogger.error('Could not update customer.', error: error, stackTrace: stack);
+      AppLogger.error('Could not update customer.',
+          error: error, stackTrace: stack);
       return const FailureResult(DatabaseFailure('Could not update customer.'));
     }
   }
@@ -259,4 +460,9 @@ class CustomerRepositoryImpl implements CustomerRepository {
     final trimmed = value?.trim();
     return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
+}
+
+class _CustomerRuleException implements Exception {
+  const _CustomerRuleException(this.message);
+  final String message;
 }

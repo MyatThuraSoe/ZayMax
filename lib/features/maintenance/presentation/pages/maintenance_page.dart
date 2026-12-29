@@ -8,6 +8,7 @@ import '../../../../app/theme/app_theme.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../../printing/domain/entities/printing_entities.dart';
 import '../../../printing/presentation/providers/printing_providers.dart';
@@ -18,17 +19,19 @@ class MaintenancePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final session = ref.watch(sessionControllerProvider);
     final deviceId = ref.watch(deviceIdProvider);
     final pending = ref.watch(
       pendingSyncCountProvider(session.business?.id),
     );
+    final lastAutomaticBackup = ref.watch(lastAutomaticBackupProvider);
 
     return ListView(
       children: [
-        const PageHeader(
-          title: 'Maintenance',
-          subtitle: 'Printer setup, database backup and cloud readiness.',
+        PageHeader(
+          title: l10n.navMaintenance,
+          subtitle: l10n.maintenanceSubtitle,
         ),
         const SizedBox(height: AppSpacing.lg),
         const _PrinterConfigurationCard(),
@@ -38,13 +41,24 @@ class MaintenancePage extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Database backup and restore',
+                l10n.backupRestore,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.sm),
-              const Text(
-                'A backup is a consistent SQLite snapshot. Restoring closes '
-                'the current database and reloads the application.',
+              Text(l10n.backupDescription),
+              const SizedBox(height: AppSpacing.sm),
+              lastAutomaticBackup.when(
+                loading: () => Text(l10n.checkingBackup),
+                error: (error, _) =>
+                    Text(l10n.backupStatusUnavailable('$error')),
+                data: (date) {
+                  if (date == null ||
+                      DateTime.now().difference(date) >=
+                          const Duration(days: 1)) {
+                    return Text(l10n.noRecentBackup);
+                  }
+                  return Text(l10n.lastAutomaticBackup('${date.toLocal()}'));
+                },
               ),
               const SizedBox(height: AppSpacing.lg),
               Wrap(
@@ -54,12 +68,12 @@ class MaintenancePage extends ConsumerWidget {
                   FilledButton.icon(
                     onPressed: () => _backup(context, ref),
                     icon: const Icon(Icons.backup_outlined),
-                    label: const Text('Create backup'),
+                    label: Text(l10n.createBackup),
                   ),
                   OutlinedButton.icon(
                     onPressed: () => _restore(context, ref),
                     icon: const Icon(Icons.restore_outlined),
-                    label: const Text('Restore backup'),
+                    label: Text(l10n.restoreBackup),
                   ),
                 ],
               ),
@@ -72,20 +86,20 @@ class MaintenancePage extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Cloud readiness',
+                l10n.cloudReadiness,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: AppSpacing.sm),
               deviceId.when(
-                loading: () => const Text('Loading device identity...'),
-                error: (error, _) => Text('Device identity error: $error'),
-                data: (id) => Text('Device ID: $id'),
+                loading: () => Text(l10n.loadingDeviceIdentity),
+                error: (error, _) => Text(l10n.deviceIdentityError('$error')),
+                data: (id) => Text(l10n.deviceId(id)),
               ),
               const SizedBox(height: AppSpacing.sm),
               pending.when(
-                loading: () => const Text('Loading sync queue...'),
-                error: (error, _) => Text('Sync queue error: $error'),
-                data: (count) => Text('Pending sync changes: $count'),
+                loading: () => Text(l10n.loadingSyncQueue),
+                error: (error, _) => Text(l10n.syncQueueError('$error')),
+                data: (count) => Text(l10n.pendingSyncChanges('$count')),
               ),
               const SizedBox(height: AppSpacing.sm),
               const Text(
@@ -101,6 +115,7 @@ class MaintenancePage extends ConsumerWidget {
   }
 
   Future<void> _backup(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context)!;
     final location = await getSaveLocation(
       acceptedTypeGroups: const [
         XTypeGroup(label: 'SQLite database', extensions: ['sqlite']),
@@ -115,60 +130,91 @@ class MaintenancePage extends ConsumerWidget {
           .backup(ref.read(appDatabaseProvider), location.path);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Backup created at $path')),
+        SnackBar(content: Text(l10n.backupCreatedAt(path))),
       );
     } catch (error) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not create backup: $error')),
+        SnackBar(content: Text(l10n.backupCreateError('$error'))),
       );
     }
   }
 
   Future<void> _restore(BuildContext context, WidgetRef ref) async {
+    final l10n = AppLocalizations.of(context)!;
     final file = await openFile(
       acceptedTypeGroups: const [
         XTypeGroup(label: 'SQLite database', extensions: ['sqlite']),
       ],
     );
     if (file == null || !context.mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Restore database?'),
-        content: const Text(
-          'This replaces the current local database. Create a backup first '
-          'if you need to keep the current data.',
+    final restorePhrase = TextEditingController();
+    bool? confirmed;
+    try {
+      confirmed = await showDialog<bool>(
+        context: context,
+        builder: (_) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: Text(l10n.restoreDatabasePrompt),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(l10n.restoreDatabaseWarning),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: restorePhrase,
+                  autofocus: true,
+                  decoration: InputDecoration(
+                    labelText: l10n.typeRestoreToContinue,
+                  ),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton(
+                onPressed: restorePhrase.text.trim() == 'RESTORE'
+                    ? () => Navigator.pop(dialogContext, true)
+                    : null,
+                child: Text(l10n.restoreBackup),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Restore'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      restorePhrase.dispose();
+    }
     if (confirmed != true || !context.mounted) return;
     try {
-      await ref
+      final safetyBackupPath = await ref
           .read(databaseMaintenanceServiceProvider)
           .restore(ref.read(appDatabaseProvider), file.path);
       ref.invalidate(appDatabaseProvider);
       ref.invalidate(sessionControllerProvider);
       ref.invalidate(printerConfigurationProvider);
+      ref.invalidate(lastAutomaticBackupProvider);
       if (!context.mounted) return;
       context.go('/dashboard');
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Database restored.')),
+        SnackBar(
+          content: Text(
+              '${l10n.restoreDone} ${l10n.backupCreatedAt(safetyBackupPath)}'),
+        ),
       );
     } catch (error) {
+      ref.invalidate(appDatabaseProvider);
+      ref.invalidate(sessionControllerProvider);
+      ref.invalidate(printerConfigurationProvider);
+      ref.invalidate(lastAutomaticBackupProvider);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not restore database: $error')),
+        SnackBar(content: Text(l10n.restoreDatabaseError('$error'))),
       );
     }
   }
@@ -179,19 +225,20 @@ class _PrinterConfigurationCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final configuration = ref.watch(printerConfigurationProvider);
     return ZxCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            'Printer configuration',
+            l10n.printerConfiguration,
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: AppSpacing.sm),
           configuration.when(
             loading: () => const ZxLoading(),
-            error: (error, _) => Text('Could not load printer: $error'),
+            error: (error, _) => Text('${l10n.printerConfiguration}: $error'),
             data: (config) => _PrinterConfigurationForm(config: config),
           ),
         ],

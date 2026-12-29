@@ -30,19 +30,104 @@ class PrintingService {
     );
   }
 
-  Future<bool> printReceipt(SaleReceipt receipt) async {
+  Future<bool> printReceipt(
+    SaleReceipt receipt, {
+    Uint8List? rasterImage,
+    double? imageAspectRatio,
+  }) async {
     final configuration = await _configurationRepository.load();
-    final format = PdfPageFormat(
-      configuration.receiptWidthMm * PdfPageFormat.mm,
-      297 * PdfPageFormat.mm,
-      marginAll: 6 * PdfPageFormat.mm,
-    );
+    final receiptName = 'ZayMax receipt ${receipt.sale.receiptNumber}';
+    if (!requiresMyanmarRaster(receipt, configuration)) {
+      final format = PdfPageFormat(
+        configuration.receiptWidthMm * PdfPageFormat.mm,
+        297 * PdfPageFormat.mm,
+        marginAll: 6 * PdfPageFormat.mm,
+      );
+      return _print(
+        name: receiptName,
+        format: format,
+        configuration: configuration,
+        onLayout: (pageFormat) =>
+            _receiptPdf(receipt, pageFormat, configuration),
+      );
+    }
+    if (rasterImage == null ||
+        rasterImage.isEmpty ||
+        imageAspectRatio == null ||
+        !imageAspectRatio.isFinite ||
+        imageAspectRatio <= 0) {
+      throw StateError('Myanmar receipts must be rendered before printing.');
+    }
+
+    final width = configuration.receiptWidthMm * PdfPageFormat.mm;
+    final format = PdfPageFormat(width, width * imageAspectRatio, marginAll: 0);
     return _print(
-      name: 'ZayMax receipt ${receipt.sale.receiptNumber}',
+      name: receiptName,
       format: format,
       configuration: configuration,
-      onLayout: (pageFormat) => _receiptPdf(receipt, pageFormat, configuration),
+      onLayout: (pageFormat) => _rasterReceiptPdf(
+        rasterImage,
+        pageFormat,
+        qrData: configuration.showQr ? receipt.sale.receiptNumber : null,
+      ),
     );
+  }
+
+  bool requiresMyanmarRaster(
+    SaleReceipt receipt,
+    PrinterConfiguration configuration,
+  ) {
+    final text = [
+      receipt.organizationName,
+      receipt.branchName,
+      receipt.cashierName,
+      receipt.customerName,
+      receipt.note,
+      configuration.receiptHeader,
+      configuration.receiptMainMessage,
+      configuration.receiptFooter,
+      configuration.receiptAddress,
+      configuration.receiptPhone,
+      ...receipt.lines.map((line) => line.displayName),
+    ].whereType<String>().join(' ');
+    return RegExp(r'[\u1000-\u109F\uA9E0-\uA9FF\uAA60-\uAA7F]').hasMatch(text);
+  }
+
+  Future<Uint8List> _rasterReceiptPdf(
+    Uint8List rasterImage,
+    PdfPageFormat format, {
+    String? qrData,
+  }) async {
+    final document = pw.Document();
+    document.addPage(
+      pw.Page(
+        pageFormat: format,
+        margin: pw.EdgeInsets.zero,
+        build: (_) => pw.Stack(
+          children: [
+            pw.Positioned.fill(
+              child: pw.Image(
+                pw.MemoryImage(rasterImage),
+                fit: pw.BoxFit.fill,
+              ),
+            ),
+            if (qrData != null)
+              pw.Positioned(
+                bottom: 0,
+                left: (format.availableWidth - 70) / 2,
+                child: pw.BarcodeWidget(
+                  data: qrData,
+                  barcode: pw.Barcode.qrCode(),
+                  width: 70,
+                  height: 70,
+                  drawText: false,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    return document.save();
   }
 
   Future<bool> _print({

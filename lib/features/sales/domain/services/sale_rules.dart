@@ -70,6 +70,72 @@ abstract final class SaleRules {
     return subtotalMinor - discountMinor;
   }
 
+  static int taxAmount({
+    required int taxableMinor,
+    required int taxBasisPoints,
+  }) {
+    if (taxableMinor < 0 || taxBasisPoints < 0 || taxBasisPoints > 10000) {
+      throw ArgumentError('Invalid taxable amount or tax percentage.');
+    }
+    return (taxableMinor * taxBasisPoints + 5000) ~/ 10000;
+  }
+
+  static List<int> allocateDiscountToLines({
+    required List<int> lineTotalsMinor,
+    required int discountMinor,
+  }) =>
+      allocateAmountToLines(
+        lineTotalsMinor: lineTotalsMinor,
+        amountMinor: discountMinor,
+      );
+
+  static List<int> allocateAmountToLines({
+    required List<int> lineTotalsMinor,
+    required int amountMinor,
+  }) {
+    if (lineTotalsMinor.any((amount) => amount < 0)) {
+      throw ArgumentError('Line totals cannot be negative.');
+    }
+    final subtotal = lineTotalsMinor.fold<int>(0, (sum, value) => sum + value);
+    if (amountMinor < 0 || amountMinor > subtotal) {
+      throw ArgumentError('Invalid proportional amount allocation.');
+    }
+    if (subtotal == 0) return List.filled(lineTotalsMinor.length, 0);
+
+    final allocations = [
+      for (final amount in lineTotalsMinor) amountMinor * amount ~/ subtotal,
+    ];
+    var remainder =
+        amountMinor - allocations.fold<int>(0, (sum, amount) => sum + amount);
+    final order = List.generate(lineTotalsMinor.length, (index) => index)
+      ..sort((left, right) {
+        final leftRemainder = amountMinor * lineTotalsMinor[left] % subtotal;
+        final rightRemainder = amountMinor * lineTotalsMinor[right] % subtotal;
+        final byRemainder = rightRemainder.compareTo(leftRemainder);
+        return byRemainder != 0 ? byRemainder : left.compareTo(right);
+      });
+    for (final index in order) {
+      if (remainder == 0) break;
+      allocations[index]++;
+      remainder--;
+    }
+    return allocations;
+  }
+
+  static int amountForQuantity({
+    required int totalMinor,
+    required int totalQuantity,
+    required int quantity,
+  }) {
+    if (totalMinor < 0 ||
+        totalQuantity <= 0 ||
+        quantity < 0 ||
+        quantity > totalQuantity) {
+      throw ArgumentError('Invalid proportional amount.');
+    }
+    return (totalMinor * quantity + totalQuantity ~/ 2) ~/ totalQuantity;
+  }
+
   static int changeDue({
     required int totalMinor,
     required int tenderedMinor,

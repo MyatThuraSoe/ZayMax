@@ -4,33 +4,34 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../providers/delivery_providers.dart';
 
 class DeliveriesPage extends ConsumerWidget {
   const DeliveriesPage({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context)!;
     final deliveries = ref.watch(deliveriesProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const PageHeader(
-          title: 'Deliveries',
-          subtitle: 'Shipments created from recorded orders.',
+        PageHeader(
+          title: l10n.navDeliveries,
+          subtitle: l10n.deliveriesSubtitle,
         ),
         const SizedBox(height: AppSpacing.lg),
         Expanded(
           child: deliveries.when(
             loading: () => const ZxLoading(),
             error: (error, _) => ZxEmptyState(
-              title: 'Could not load deliveries',
+              title: l10n.deliveriesLoadError,
               message: '$error',
             ),
             data: (rows) => rows.isEmpty
-                ? const ZxEmptyState(
-                    title: 'No deliveries yet',
-                    message:
-                        'Open an order with a delivery address to create one.',
+                ? ZxEmptyState(
+                    title: l10n.noDeliveriesYet,
+                    message: l10n.deliveriesEmptyHint,
                     icon: Icons.local_shipping_outlined,
                   )
                 : ZxCard(
@@ -40,12 +41,12 @@ class DeliveriesPage extends ConsumerWidget {
                         width: double.infinity,
                         child: DataTable(
                           showCheckboxColumn: false,
-                          columns: const [
-                            DataColumn(label: Text('Delivery')),
-                            DataColumn(label: Text('Order')),
-                            DataColumn(label: Text('Recipient')),
-                            DataColumn(label: Text('Courier')),
-                            DataColumn(label: Text('Status')),
+                          columns: [
+                            DataColumn(label: Text(l10n.delivery)),
+                            DataColumn(label: Text(l10n.order)),
+                            DataColumn(label: Text(l10n.recipient)),
+                            DataColumn(label: Text(l10n.courier)),
+                            DataColumn(label: Text(l10n.status)),
                           ],
                           rows: [
                             for (final delivery in rows)

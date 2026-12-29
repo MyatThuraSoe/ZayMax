@@ -101,22 +101,29 @@ void main() {
 
   tearDown(() => database.close());
 
-  Future<String> createSale() async {
+  Future<String> createSale({
+    int quantity = 3,
+    int unitPriceMinor = 5000,
+    SaleDiscountDraft? discount,
+    int? tenderedMinor,
+    String idempotencyKey = 'sale-1',
+  }) async {
     final result = await sales.completeCashSale(
       organizationId: organizationId,
       userId: userId,
       deviceId: 'device-1',
-      draft: const SaleDraft(
+      draft: SaleDraft(
         branchId: branchId,
         lines: [
           SaleLineDraft(
             variantId: variantId,
-            quantity: 3,
-            unitPriceMinor: 5000,
+            quantity: quantity,
+            unitPriceMinor: unitPriceMinor,
           ),
         ],
-        tenderedMinor: 15000,
-        idempotencyKey: 'sale-1',
+        tenderedMinor: tenderedMinor ?? quantity * unitPriceMinor,
+        idempotencyKey: idempotencyKey,
+        discount: discount,
       ),
     );
     return (result as Success<CompletedSale>).value.id;
@@ -127,7 +134,8 @@ void main() {
     return row.quantityOnHand;
   }
 
-  test('restockable return writes refund and restores stock atomically', () async {
+  test('restockable return writes refund and restores stock atomically',
+      () async {
     final saleId = await createSale();
     expect(await onHand(), 7);
     final available = await returns.returnableSale(
@@ -161,6 +169,161 @@ void main() {
         (row) => row.movementType == StockMovementType.customerReturn.code,
       ),
       hasLength(1),
+    );
+  });
+
+  test(
+      'partial return keeps sale returnable until remaining units are returned',
+      () async {
+    final saleId = await createSale(quantity: 5);
+    final initial = await returns.returnableSale(
+      organizationId: organizationId,
+      saleId: saleId,
+    );
+    final firstReturn = await returns.completeCashReturn(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: SaleReturnDraft(
+        saleId: saleId,
+        lines: [
+          SaleReturnLineDraft(
+            saleItemId: initial!.lines.single.saleItemId,
+            quantity: 3,
+            restockable: true,
+          ),
+        ],
+        reason: 'Partial return',
+        idempotencyKey: 'return-partial-1',
+      ),
+    );
+    expect(firstReturn, isA<Success<CompletedSaleReturn>>());
+    expect((await database.select(database.sales).getSingle()).status,
+        'partially_returned');
+
+    final remaining = await returns.returnableSale(
+      organizationId: organizationId,
+      saleId: saleId,
+    );
+    expect(remaining!.lines.single.returnedQuantity, 3);
+    final secondReturn = await returns.completeCashReturn(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: SaleReturnDraft(
+        saleId: saleId,
+        lines: [
+          SaleReturnLineDraft(
+            saleItemId: remaining.lines.single.saleItemId,
+            quantity: 2,
+            restockable: true,
+          ),
+        ],
+        reason: 'Remaining items',
+        idempotencyKey: 'return-partial-2',
+      ),
+    );
+    expect(secondReturn, isA<Success<CompletedSaleReturn>>());
+    expect(
+        (await database.select(database.sales).getSingle()).status, 'returned');
+  });
+
+  test('discount is allocated to line and split refunds reconcile exactly',
+      () async {
+    final saleId = await createSale(
+      quantity: 2,
+      discount: const SaleDiscountDraft(
+        type: SaleDiscountType.fixed,
+        value: 500,
+      ),
+      idempotencyKey: 'sale-discounted',
+    );
+    var item = await database.select(database.saleItems).getSingle();
+    expect(item.lineDiscountMinor, 500);
+    await (database.update(database.saleItems)
+          ..where((row) => row.id.equals(item.id)))
+        .write(const SaleItemsCompanion(lineDiscountMinor: Value(0)));
+    await database.applySaleItemDiscountBackfill();
+    item = await database.select(database.saleItems).getSingle();
+    expect(item.lineDiscountMinor, 500);
+
+    final refunds = <int>[];
+    for (var index = 0; index < 2; index++) {
+      final available = await returns.returnableSale(
+        organizationId: organizationId,
+        saleId: saleId,
+      );
+      final result = await returns.completeCashReturn(
+        organizationId: organizationId,
+        userId: userId,
+        deviceId: 'device-1',
+        draft: SaleReturnDraft(
+          saleId: saleId,
+          lines: [
+            SaleReturnLineDraft(
+              saleItemId: available!.lines.single.saleItemId,
+              quantity: 1,
+              restockable: true,
+            ),
+          ],
+          reason: 'Discounted item return',
+          idempotencyKey: 'return-discounted-$index',
+        ),
+      );
+      expect(result, isA<Success<CompletedSaleReturn>>());
+      refunds.add((result as Success<CompletedSaleReturn>).value.refundMinor);
+    }
+    expect(refunds, [4750, 4750]);
+    expect(refunds.reduce((sum, value) => sum + value), 9500);
+  });
+
+  test('partial refunds include allocated sale tax and reconcile', () async {
+    await (database.update(database.organizations)
+          ..where((row) => row.id.equals(organizationId)))
+        .write(
+      const OrganizationsCompanion(
+        taxPercentageBasisPoints: Value(1000),
+      ),
+    );
+    final saleId = await createSale(
+      quantity: 3,
+      tenderedMinor: 16500,
+      idempotencyKey: 'sale-taxed-return',
+    );
+    final refunds = <int>[];
+    for (var index = 0; index < 2; index++) {
+      final available = await returns.returnableSale(
+        organizationId: organizationId,
+        saleId: saleId,
+      );
+      final result = await returns.completeCashReturn(
+        organizationId: organizationId,
+        userId: userId,
+        deviceId: 'device-1',
+        draft: SaleReturnDraft(
+          saleId: saleId,
+          lines: [
+            SaleReturnLineDraft(
+              saleItemId: available!.lines.single.saleItemId,
+              quantity: index == 0 ? 2 : 1,
+              restockable: true,
+            ),
+          ],
+          reason: 'Taxed sale return',
+          idempotencyKey: 'return-taxed-$index',
+        ),
+      );
+      expect(result, isA<Success<CompletedSaleReturn>>());
+      refunds.add((result as Success<CompletedSaleReturn>).value.refundMinor);
+    }
+    expect(refunds, [11000, 5500]);
+    expect(refunds.reduce((sum, amount) => sum + amount), 16500);
+    final storedReturns = await (database.select(database.saleReturns)
+          ..where((row) => row.saleId.equals(saleId)))
+        .get();
+    expect(
+      storedReturns.map((row) => row.taxRefundMinor),
+      [1000, 500],
     );
   });
 

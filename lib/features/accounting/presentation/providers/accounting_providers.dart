@@ -37,6 +37,17 @@ class AccountingPeriodController extends Notifier<DateTimeRange> {
       state = DateTimeRange(start: start, end: end);
 }
 
+final accountingMonthClosedProvider = FutureProvider<bool>((ref) {
+  final organizationId = ref.watch(sessionControllerProvider).business?.id;
+  if (organizationId == null) return Future.value(false);
+  final period = ref.watch(accountingPeriodProvider);
+  return ref.watch(accountingRepositoryProvider).isMonthClosed(
+        organizationId: organizationId,
+        from: period.start,
+        to: period.end,
+      );
+});
+
 final accountingSummaryProvider =
     FutureProvider<AccountingMonthlySummary?>((ref) {
   final session = ref.watch(sessionControllerProvider);

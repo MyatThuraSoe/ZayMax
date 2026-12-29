@@ -8,6 +8,7 @@ import '../../../core/permissions/branch_access.dart';
 import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
+import '../../sales/domain/services/sale_rules.dart';
 import '../domain/entities/sale_return_entities.dart';
 import '../domain/repositories/sale_return_repository.dart';
 
@@ -42,9 +43,10 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
         ReturnableSaleLine(
           saleItemId: item.id,
           variantId: item.productVariantId,
-          displayName: item.variantName == null || item.variantName!.trim().isEmpty
-              ? item.productName
-              : '${item.productName} · ${item.variantName}',
+          displayName:
+              item.variantName == null || item.variantName!.trim().isEmpty
+                  ? item.productName
+                  : '${item.productName} · ${item.variantName}',
           sku: item.sku,
           soldQuantity: item.quantity,
           returnedQuantity: returned,
@@ -70,10 +72,12 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
     required SaleReturnDraft draft,
   }) async {
     if (draft.lines.isEmpty) {
-      return const FailureResult(ValidationFailure('Select at least one item.'));
+      return const FailureResult(
+          ValidationFailure('Select at least one item.'));
     }
     if (draft.reason.trim().isEmpty) {
-      return const FailureResult(ValidationFailure('A return reason is required.'));
+      return const FailureResult(
+          ValidationFailure('A return reason is required.'));
     }
     if (draft.idempotencyKey.trim().isEmpty) {
       return const FailureResult(
@@ -114,23 +118,34 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
         throw const _ReturnRuleException('This sale cannot be returned.');
       }
 
+      final saleItems = await (_database.select(_database.saleItems)
+            ..where((row) => row.saleId.equals(draft.saleId)))
+          .get();
+      final saleItemsById = {for (final item in saleItems) item.id: item};
+      final taxShares = SaleRules.allocateAmountToLines(
+        lineTotalsMinor: [
+          for (final item in saleItems)
+            item.lineTotalMinor - item.lineDiscountMinor,
+        ],
+        amountMinor: sale.taxMinor,
+      );
+      final taxByItemId = <String, int>{
+        for (var index = 0; index < saleItems.length; index++)
+          saleItems[index].id: taxShares[index],
+      };
       final checked = <_CheckedReturnLine>[];
       var refundMinor = 0;
+      var taxRefundMinor = 0;
       for (final line in draft.lines) {
         if (line.quantity <= 0) {
           throw const _ReturnRuleException(
             'Return quantities must be greater than zero.',
           );
         }
-        final item = await (_database.select(_database.saleItems)
-              ..where(
-                (row) =>
-                    row.id.equals(line.saleItemId) &
-                    row.saleId.equals(draft.saleId),
-              ))
-            .getSingleOrNull();
+        final item = saleItemsById[line.saleItemId];
         if (item == null) {
-          throw const _ReturnRuleException('A selected sale item was not found.');
+          throw const _ReturnRuleException(
+              'A selected sale item was not found.');
         }
         final alreadyReturned = await _returnedQuantity(item.id);
         if (alreadyReturned + line.quantity > item.quantity) {
@@ -138,13 +153,40 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
             'Return quantity exceeds the remaining quantity for ${item.productName}.',
           );
         }
-        final lineRefund = item.unitPriceMinor * line.quantity;
+        final netLineTotal = item.lineTotalMinor -
+            item.lineDiscountMinor +
+            taxByItemId[item.id]!;
+        final previouslyReturnedRefund = SaleRules.amountForQuantity(
+          totalMinor: netLineTotal,
+          totalQuantity: item.quantity,
+          quantity: alreadyReturned,
+        );
+        final totalReturnedRefund = SaleRules.amountForQuantity(
+          totalMinor: netLineTotal,
+          totalQuantity: item.quantity,
+          quantity: alreadyReturned + line.quantity,
+        );
+        final lineRefund = totalReturnedRefund - previouslyReturnedRefund;
+        final previouslyReturnedNet = SaleRules.amountForQuantity(
+          totalMinor: item.lineTotalMinor - item.lineDiscountMinor,
+          totalQuantity: item.quantity,
+          quantity: alreadyReturned,
+        );
+        final totalReturnedNet = SaleRules.amountForQuantity(
+          totalMinor: item.lineTotalMinor - item.lineDiscountMinor,
+          totalQuantity: item.quantity,
+          quantity: alreadyReturned + line.quantity,
+        );
+        final lineTaxRefund =
+            lineRefund - (totalReturnedNet - previouslyReturnedNet);
         refundMinor += lineRefund;
+        taxRefundMinor += lineTaxRefund;
         checked.add(
           _CheckedReturnLine(
             item: item,
             draft: line,
             refundMinor: lineRefund,
+            taxRefundMinor: lineTaxRefund,
           ),
         );
       }
@@ -178,6 +220,7 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
                 saleId: sale.id,
                 returnNumber: number,
                 refundMinor: refundMinor,
+                taxRefundMinor: Value(taxRefundMinor),
                 reason: draft.reason.trim(),
                 note: Value(_nullableTrim(draft.note)),
                 idempotencyKey: draft.idempotencyKey,
@@ -246,9 +289,7 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
             .get();
         var fullyReturned = true;
         for (final item in allItems) {
-          var returned = await _returnedQuantity(item.id);
-          final currentLine = checked.where((line) => line.item.id == item.id);
-          if (currentLine.isNotEmpty) returned += currentLine.single.draft.quantity;
+          final returned = await _returnedQuantity(item.id);
           if (returned < item.quantity) fullyReturned = false;
         }
         await (_database.update(_database.sales)
@@ -396,11 +437,13 @@ class _CheckedReturnLine {
     required this.item,
     required this.draft,
     required this.refundMinor,
+    required this.taxRefundMinor,
   });
 
   final SaleItemRow item;
   final SaleReturnLineDraft draft;
   final int refundMinor;
+  final int taxRefundMinor;
 }
 
 class _ReturnRuleException implements Exception {

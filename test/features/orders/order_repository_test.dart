@@ -231,7 +231,8 @@ void main() {
     expect(movements.single.referenceId, id);
 
     expect(await customerBalance(), 12000);
-    final charge = await database.select(database.customerTransactions).getSingle();
+    final charge =
+        await database.select(database.customerTransactions).getSingle();
     expect(charge.transactionType, 'order_charge');
     expect(charge.balanceAfterMinor, 12000);
   });
@@ -246,6 +247,7 @@ void main() {
       userId: owner,
       orderId: id,
       amountMinor: 5000,
+      idempotencyKey: 'order-payment-1',
     );
     expect(partial, isA<Success<void>>());
     expect((await orderRow(id)).paymentStatus, 'partial');
@@ -256,6 +258,7 @@ void main() {
       userId: owner,
       orderId: id,
       amountMinor: 7000,
+      idempotencyKey: 'order-payment-2',
     );
     expect((await orderRow(id)).paymentStatus, 'paid');
     expect(await customerBalance(), 0);
@@ -265,6 +268,7 @@ void main() {
       userId: owner,
       orderId: id,
       amountMinor: 1,
+      idempotencyKey: 'order-payment-over',
     );
     expect(over, isA<FailureResult<void>>());
     expect(await customerBalance(), 0);
@@ -280,6 +284,7 @@ void main() {
       userId: owner,
       orderId: id,
       amountMinor: 3000,
+      idempotencyKey: 'order-payment-cancel',
     );
 
     expect(await move(id, OrderStatus.cancelled), isA<Success<void>>());
@@ -289,8 +294,19 @@ void main() {
         .where((m) => m.movementType == StockMovementType.orderReleased.code);
     expect(released, hasLength(1));
 
-    // Charge reversed; the 3,000 already paid is now a credit owed back.
-    expect(await customerBalance(), -3000);
+    // The charge, payment, cancellation, and cash-refund entries net to zero.
+    expect(await customerBalance(), 0);
+    final ledgerRefund = await (database.select(database.customerTransactions)
+          ..where(
+              (row) => row.transactionType.equals('order_cancelled_refund')))
+        .getSingle();
+    expect(ledgerRefund.amountMinor, 3000);
+    final refund = await (database.select(database.financialTransactions)
+          ..where(
+              (row) => row.transactionType.equals('order_cancelled_refund')))
+        .getSingle();
+    expect(refund.amountMinor, -3000);
+    expect(refund.referenceId, id);
   });
 
   test('cancelling a draft order writes no stock or ledger entries', () async {

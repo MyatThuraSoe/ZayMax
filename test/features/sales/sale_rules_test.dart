@@ -103,11 +103,52 @@ void main() {
     });
   });
 
+  group('discount allocation', () {
+    test('allocates each minor unit by largest remainder', () {
+      expect(
+        SaleRules.allocateDiscountToLines(
+          lineTotalsMinor: [1, 1, 1],
+          discountMinor: 2,
+        ),
+        [1, 1, 0],
+      );
+    });
+
+    test('proportional unit refunds sum to the discounted line total', () {
+      final first = SaleRules.amountForQuantity(
+        totalMinor: 1500,
+        totalQuantity: 2,
+        quantity: 1,
+      );
+      final second = SaleRules.amountForQuantity(
+            totalMinor: 1500,
+            totalQuantity: 2,
+            quantity: 2,
+          ) -
+          first;
+      expect([first, second], [750, 750]);
+      expect(first + second, 1500);
+    });
+  });
+
   group('totals and change', () {
     test('total subtracts the discount', () {
       expect(
         SaleRules.total(subtotalMinor: 10000, discountMinor: 2500),
         7500,
+      );
+    });
+
+    test('tax rounds half up using integer basis points', () {
+      expect(
+          SaleRules.taxAmount(taxableMinor: 10000, taxBasisPoints: 750), 750);
+      expect(SaleRules.taxAmount(taxableMinor: 333, taxBasisPoints: 750), 25);
+    });
+
+    test('invalid tax percentages are rejected', () {
+      expect(
+        () => SaleRules.taxAmount(taxableMinor: 1000, taxBasisPoints: 10001),
+        throwsArgumentError,
       );
     });
 

@@ -38,6 +38,7 @@ class SessionState {
     this.allowedBranches = const [],
     this.permissions = const {},
     this.message,
+    this.isLocked = false,
   });
 
   const SessionState.loading() : this(status: SessionStatus.loading);
@@ -56,6 +57,7 @@ class SessionState {
 
   final Set<String> permissions;
   final String? message;
+  final bool isLocked;
 
   bool can(String permission) => permissions.contains(permission);
 
@@ -73,6 +75,7 @@ class SessionState {
     List<BranchSummary>? allowedBranches,
     Set<String>? permissions,
     String? message,
+    bool? isLocked,
   }) =>
       SessionState(
         status: status ?? this.status,
@@ -82,6 +85,7 @@ class SessionState {
         allowedBranches: allowedBranches ?? this.allowedBranches,
         permissions: permissions ?? this.permissions,
         message: message ?? this.message,
+        isLocked: isLocked ?? this.isLocked,
       );
 }
 
@@ -113,6 +117,10 @@ class SessionController extends Notifier<SessionState> {
     final organizationId =
         await database.getSetting(AppConstants.activeOrganizationId);
     await _finishSignIn(user, preferredOrganizationId: organizationId);
+    if (state.status == SessionStatus.authenticated ||
+        state.status == SessionStatus.businessSelectionRequired) {
+      state = state.copyWith(isLocked: true);
+    }
   }
 
   Future<Result<AppUser>> registerOwner(OwnerRegistration registration) async {
@@ -129,6 +137,21 @@ class SessionController extends Notifier<SessionState> {
     await result.fold(
       (_) async {},
       (user) async => _finishSignIn(user),
+    );
+    return result;
+  }
+
+  Future<Result<AppUser>> switchUserWithPin(
+    String username,
+    String pin,
+  ) async {
+    final result = await _repository.authenticateWithPin(username, pin);
+    await result.fold(
+      (_) async {},
+      (user) async {
+        state = const SessionState.loading();
+        await _finishSignIn(user);
+      },
     );
     return result;
   }
@@ -189,12 +212,14 @@ class SessionController extends Notifier<SessionState> {
     // Otherwise fall back to the main branch if allowed, then the first
     // allowed branch. A user with no allowed branch gets no branch and
     // every branch-scoped action is refused.
-    final savedBranchId = await database.getSetting(AppConstants.activeBranchId);
+    final savedBranchId =
+        await database.getSetting(AppConstants.activeBranchId);
     BranchSummary? branch;
     for (final candidate in allowedBranches) {
       if (candidate.id == savedBranchId) branch = candidate;
     }
-    branch ??= allowedBranches.where((candidate) => candidate.isMain).firstOrNull;
+    branch ??=
+        allowedBranches.where((candidate) => candidate.isMain).firstOrNull;
     branch ??= allowedBranches.firstOrNull;
 
     await database.setSetting(AppConstants.activeOrganizationId, business.id);
@@ -211,6 +236,7 @@ class SessionController extends Notifier<SessionState> {
       branch: branch,
       allowedBranches: allowedBranches,
       permissions: permissions,
+      isLocked: state.isLocked,
       message: allowedBranches.isEmpty
           ? 'You are not assigned to any branch. Ask the owner to assign one.'
           : null,
@@ -257,6 +283,23 @@ class SessionController extends Notifier<SessionState> {
     );
   }
 
+  void lock() {
+    if (state.status == SessionStatus.authenticated && !state.isLocked) {
+      state = state.copyWith(isLocked: true);
+    }
+  }
+
+  Future<bool> reauthenticate(String password) async {
+    final user = state.user;
+    if (!state.isLocked || user == null) return false;
+    final result = await _repository.authenticate(user.username, password);
+    if (result is Success<AppUser> && result.value.id == user.id) {
+      state = state.copyWith(isLocked: false);
+      return true;
+    }
+    return false;
+  }
+
   Future<void> logout() async {
     final database = ref.read(appDatabaseProvider);
     await database.deleteSetting(AppConstants.activeUserId);
@@ -268,7 +311,8 @@ class SessionController extends Notifier<SessionState> {
   PermissionFailure? requirePermission(String permission) {
     return state.can(permission)
         ? null
-        : const PermissionFailure('You do not have permission for this action.');
+        : const PermissionFailure(
+            'You do not have permission for this action.');
   }
 
   /// Application-layer branch guard used by feature Actions before calling

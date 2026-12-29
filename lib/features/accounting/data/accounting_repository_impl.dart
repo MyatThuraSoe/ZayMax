@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audit/audit_event_writer.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
@@ -159,12 +160,44 @@ class AccountingRepositoryImpl implements AccountingRepository {
   }
 
   @override
+  Future<bool> isMonthClosed({
+    required String organizationId,
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    final closure = await (_database.select(_database.monthlyAccountingClosures)
+          ..where(
+            (row) =>
+                row.organizationId.equals(organizationId) &
+                row.periodStart.equals(from) &
+                row.periodEnd.equals(to) &
+                row.status.equals('closed'),
+          ))
+        .getSingleOrNull();
+    return closure != null;
+  }
+
+  @override
   Future<Result<void>> closeMonth({
     required String organizationId,
     required String userId,
     required DateTime from,
     required DateTime to,
   }) async {
+    final monthStart = DateTime(from.year, from.month, 1);
+    final nextMonth = DateTime(from.year, from.month + 1, 1);
+    final currentMonthStart =
+        DateTime(DateTime.now().year, DateTime.now().month, 1);
+    if (from != monthStart || to != nextMonth) {
+      return const FailureResult(
+        ValidationFailure('Select one complete calendar month to close.'),
+      );
+    }
+    if (to.isAfter(currentMonthStart)) {
+      return const FailureResult(
+        ValidationFailure('The current or a future month cannot be closed.'),
+      );
+    }
     try {
       final allowed = await _permissions.has(
         userId: userId,
@@ -189,7 +222,7 @@ class AccountingRepositoryImpl implements AccountingRepository {
                     row.periodEnd.equals(to),
               ))
             .getSingleOrNull();
-        if (existing != null) return;
+        if (existing?.status == 'closed') return;
         final transactions = await (_database.select(
           _database.financialTransactions,
         )..where(
@@ -282,17 +315,50 @@ class AccountingRepositoryImpl implements AccountingRepository {
           from: from,
           to: to,
         );
-        await _database.into(_database.monthlyAccountingClosures).insert(
-              MonthlyAccountingClosuresCompanion.insert(
-                id: _uuid.v4(),
-                organizationId: organizationId,
-                periodStart: from,
-                periodEnd: to,
-                debitMinor: summary.debitMinor,
-                creditMinor: summary.creditMinor,
-                closedBy: userId,
-              ),
-            );
+        final closureId = existing?.id ?? _uuid.v4();
+        final closedAt = DateTime.now();
+        if (existing == null) {
+          await _database.into(_database.monthlyAccountingClosures).insert(
+                MonthlyAccountingClosuresCompanion.insert(
+                  id: closureId,
+                  organizationId: organizationId,
+                  periodStart: from,
+                  periodEnd: to,
+                  debitMinor: summary.debitMinor,
+                  creditMinor: summary.creditMinor,
+                  closedBy: userId,
+                ),
+              );
+        } else {
+          await (_database.update(_database.monthlyAccountingClosures)
+                ..where((row) => row.id.equals(existing.id)))
+              .write(
+            MonthlyAccountingClosuresCompanion(
+              status: const Value('closed'),
+              closedBy: Value(userId),
+              closedAt: Value(closedAt),
+              debitMinor: Value(summary.debitMinor),
+              creditMinor: Value(summary.creditMinor),
+            ),
+          );
+        }
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: null,
+          actorUserId: userId,
+          action: 'accounting_period.closed',
+          entityType: 'accounting_period',
+          entityId: closureId,
+          referenceType: 'accounting_period',
+          referenceId: closureId,
+          occurredAt: closedAt,
+          details: {
+            'period_start_ms': from.millisecondsSinceEpoch,
+            'period_end_ms': to.millisecondsSinceEpoch,
+            'debit_minor': summary.debitMinor,
+            'credit_minor': summary.creditMinor,
+          },
+        );
       });
       return const Success(null);
     } catch (error, stack) {
@@ -303,6 +369,83 @@ class AccountingRepositoryImpl implements AccountingRepository {
       );
       return const FailureResult(
         DatabaseFailure('Could not close the accounting month.'),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> reopenMonth({
+    required String organizationId,
+    required String userId,
+    required DateTime from,
+    required DateTime to,
+  }) async {
+    try {
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.manageAccounting.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure(
+            'You do not have permission to reopen accounting periods.',
+          ),
+        );
+      }
+      final reopened = await _database.transaction(() async {
+        final closure = await (_database.select(
+          _database.monthlyAccountingClosures,
+        )..where(
+                (row) =>
+                    row.organizationId.equals(organizationId) &
+                    row.periodStart.equals(from) &
+                    row.periodEnd.equals(to) &
+                    row.status.equals('closed'),
+              ))
+            .getSingleOrNull();
+        if (closure == null) return false;
+        final reopenedAt = DateTime.now();
+        await (_database.update(_database.monthlyAccountingClosures)
+              ..where((row) => row.id.equals(closure.id)))
+            .write(
+          MonthlyAccountingClosuresCompanion(
+            status: const Value('reopened'),
+            reopenedBy: Value(userId),
+            reopenedAt: Value(reopenedAt),
+          ),
+        );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: null,
+          actorUserId: userId,
+          action: 'accounting_period.reopened',
+          entityType: 'accounting_period',
+          entityId: closure.id,
+          referenceType: 'accounting_period',
+          referenceId: closure.id,
+          occurredAt: reopenedAt,
+          details: {
+            'period_start_ms': from.millisecondsSinceEpoch,
+            'period_end_ms': to.millisecondsSinceEpoch,
+          },
+        );
+        return true;
+      });
+      if (!reopened) {
+        return const FailureResult(
+          ValidationFailure('This accounting month is not closed.'),
+        );
+      }
+      return const Success(null);
+    } catch (error, stack) {
+      AppLogger.error(
+        'Monthly accounting reopen failed',
+        error: error,
+        stackTrace: stack,
+      );
+      return const FailureResult(
+        DatabaseFailure('Could not reopen the accounting month.'),
       );
     }
   }
@@ -548,8 +691,9 @@ class AccountingRepositoryImpl implements AccountingRepository {
         'purchase_payment' => ('2000', '1000'),
         'expense' => ('5100', '1000'),
         'expense_reversal' => ('1000', '5100'),
-        'supplier_return_reimbursement' => ('1000', '2000'),
-        'supplier_return_credit' => ('1200', '2000'),
+        'supplier_return_reimbursement' => ('1000', '1300'),
+        'supplier_return_credit' => ('1200', '1300'),
+        'order_cancelled_refund' => ('4000', '1000'),
         _ => null,
       };
 }

@@ -6,6 +6,7 @@ import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../domain/entities/catalog_entities.dart';
 import '../providers/product_providers.dart';
@@ -36,6 +37,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final session = ref.watch(sessionControllerProvider);
     final products = ref.watch(productListProvider);
     final categories = ref.watch(categoriesProvider).value ?? const [];
@@ -47,22 +49,23 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'Products',
-          subtitle:
-              'Catalog, variants, SKUs and barcodes for ${session.business?.name ?? 'your shop'}.',
+          title: l10n.navProducts,
+          subtitle: l10n.productsSubtitle(
+            session.business?.name ?? l10n.yourShop,
+          ),
           action: Wrap(
             spacing: AppSpacing.sm,
             children: [
               OutlinedButton.icon(
                 onPressed: () => context.go('/products/lookups'),
                 icon: const Icon(Icons.tune),
-                label: const Text('Categories & units'),
+                label: Text(l10n.categoriesAndUnits),
               ),
               if (canCreate)
                 FilledButton.icon(
                   onPressed: () => context.go('/products/new'),
                   icon: const Icon(Icons.add),
-                  label: const Text('New product'),
+                  label: Text(l10n.newProduct),
                 ),
             ],
           ),
@@ -74,9 +77,9 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
               child: TextField(
                 controller: _search,
                 onChanged: ref.read(productFilterProvider.notifier).setQuery,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Search by name, SKU or barcode',
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: l10n.productSearchHint,
                 ),
               ),
             ),
@@ -85,11 +88,11 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
               width: 220,
               child: DropdownButtonFormField<String?>(
                 initialValue: filter.categoryId,
-                decoration: const InputDecoration(labelText: 'Category'),
+                decoration: InputDecoration(labelText: l10n.category),
                 items: [
-                  const DropdownMenuItem(
+                  DropdownMenuItem(
                     value: null,
-                    child: Text('All categories'),
+                    child: Text(l10n.allCategories),
                   ),
                   for (final category in categories)
                     DropdownMenuItem(
@@ -102,7 +105,7 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
             ),
             const SizedBox(width: AppSpacing.md),
             FilterChip(
-              label: const Text('Active only'),
+              label: Text(l10n.activeOnly),
               selected: filter.activeOnly,
               onSelected: (_) =>
                   ref.read(productFilterProvider.notifier).toggleActiveOnly(),
@@ -114,22 +117,23 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
           child: products.when(
             loading: () => const ZxLoading(),
             error: (error, _) => ZxEmptyState(
-              title: 'Could not load products',
+              title: l10n.productsLoadErrorPage,
               message: '$error',
               icon: Icons.error_outline,
             ),
             data: (items) => items.isEmpty
                 ? ZxEmptyState(
-                    title:
-                        filter.query.isEmpty ? 'No products yet' : 'No matches',
+                    title: filter.query.isEmpty
+                        ? l10n.noProductsYetPage
+                        : l10n.noMatches,
                     message: filter.query.isEmpty
-                        ? 'Create your first product to start selling.'
-                        : 'Try a different name, SKU or barcode.',
+                        ? l10n.productsEmptyHint
+                        : l10n.tryProductSearch,
                     icon: Icons.inventory_2_outlined,
                     action: canCreate && filter.query.isEmpty
                         ? FilledButton(
                             onPressed: () => context.go('/products/new'),
-                            child: const Text('New product'),
+                            child: Text(l10n.newProduct),
                           )
                         : null,
                   )
@@ -148,6 +152,7 @@ class _ProductTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return ZxCard(
       padding: EdgeInsets.zero,
       child: SingleChildScrollView(
@@ -155,12 +160,12 @@ class _ProductTable extends StatelessWidget {
           width: double.infinity,
           child: DataTable(
             columns: [
-              const DataColumn(label: Text('Product')),
-              const DataColumn(label: Text('Category')),
-              const DataColumn(label: Text('Variants')),
-              const DataColumn(label: Text('Price')),
-              if (showCost) const DataColumn(label: Text('Cost')),
-              const DataColumn(label: Text('Status')),
+              DataColumn(label: Text(l10n.product)),
+              DataColumn(label: Text(l10n.category)),
+              DataColumn(label: Text(l10n.variants)),
+              DataColumn(label: Text(l10n.price)),
+              if (showCost) DataColumn(label: Text(l10n.cost)),
+              DataColumn(label: Text(l10n.status)),
             ],
             rows: [
               for (final product in products)
@@ -211,7 +216,8 @@ class _ProductTable extends StatelessWidget {
                       ),
                     DataCell(
                       Chip(
-                        label: Text(product.isActive ? 'Active' : 'Inactive'),
+                        label: Text(
+                            product.isActive ? l10n.active : l10n.inactive),
                         visualDensity: VisualDensity.compact,
                       ),
                     ),
