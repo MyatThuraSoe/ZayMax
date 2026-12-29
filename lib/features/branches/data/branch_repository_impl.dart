@@ -80,9 +80,7 @@ class BranchRepositoryImpl implements BranchRepository {
     final select = _database.select(_database.memberships)
       ..where(
         (row) =>
-            row.organizationId.equals(organizationId) &
-            row.status.equals('active') &
-            row.deletedAt.isNull(),
+            row.organizationId.equals(organizationId) & row.deletedAt.isNull(),
       );
 
     return select.watch().asyncMap((memberships) async {
@@ -97,6 +95,16 @@ class BranchRepositoryImpl implements BranchRepository {
               ..where((row) => row.membershipId.equals(membership.id)))
             .get();
 
+        final assignedRoles = await (_database.select(_database.memberRoles)
+              ..where((row) => row.membershipId.equals(membership.id)))
+            .get();
+        RoleRow? assignedRole;
+        if (assignedRoles.isNotEmpty) {
+          assignedRole = await (_database.select(_database.roles)
+                ..where((row) => row.id.equals(assignedRoles.first.roleId)))
+              .getSingleOrNull();
+        }
+
         members.add(
           BranchMember(
             membershipId: membership.id,
@@ -104,6 +112,9 @@ class BranchRepositoryImpl implements BranchRepository {
             displayName: user.displayName,
             username: user.username,
             isOwner: membership.isOwner,
+            isActive: membership.status == 'active',
+            roleId: assignedRole?.id,
+            roleName: assignedRole?.name,
             branchIds: links.map((row) => row.branchId).toSet(),
           ),
         );
@@ -123,6 +134,7 @@ class BranchRepositoryImpl implements BranchRepository {
   Future<void> _requireManageBranches({
     required String organizationId,
     required String userId,
+    bool allowEmployeeManagement = false,
   }) async {
     final membership = await (_database.select(_database.memberships)
           ..where(
@@ -144,13 +156,20 @@ class BranchRepositoryImpl implements BranchRepository {
     final granted = _database.select(_database.memberRoles).join([
       innerJoin(
         _database.rolePermissions,
-        _database.rolePermissions.roleId.equalsExp(_database.memberRoles.roleId),
+        _database.rolePermissions.roleId
+            .equalsExp(_database.memberRoles.roleId),
       ),
     ])
       ..where(
         _database.memberRoles.membershipId.equals(membership.id) &
-            _database.rolePermissions.permissionCode
-                .equals(ZxPermission.manageBranches.code),
+            _database.rolePermissions.permissionCode.isIn(
+              allowEmployeeManagement
+                  ? [
+                      ZxPermission.manageBranches.code,
+                      ZxPermission.manageEmployees.code,
+                    ]
+                  : [ZxPermission.manageBranches.code],
+            ),
       )
       ..limit(1);
 
@@ -351,6 +370,7 @@ class BranchRepositoryImpl implements BranchRepository {
         await _requireManageBranches(
           organizationId: organizationId,
           userId: userId,
+          allowEmployeeManagement: true,
         );
 
         final membership = await (_database.select(_database.memberships)

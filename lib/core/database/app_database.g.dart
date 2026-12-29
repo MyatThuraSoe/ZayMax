@@ -261,6 +261,18 @@ class $UsersTable extends Users with TableInfo<$UsersTable, UserRow> {
   late final GeneratedColumn<String> passwordHash = GeneratedColumn<String>(
       'password_hash', aliasedName, false,
       type: DriftSqlType.string, requiredDuringInsert: true);
+  static const VerificationMeta _recoveryHashMeta =
+      const VerificationMeta('recoveryHash');
+  @override
+  late final GeneratedColumn<String> recoveryHash = GeneratedColumn<String>(
+      'recovery_hash', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _quickPinHashMeta =
+      const VerificationMeta('quickPinHash');
+  @override
+  late final GeneratedColumn<String> quickPinHash = GeneratedColumn<String>(
+      'quick_pin_hash', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _emailMeta = const VerificationMeta('email');
   @override
   late final GeneratedColumn<String> email = GeneratedColumn<String>(
@@ -309,6 +321,8 @@ class $UsersTable extends Users with TableInfo<$UsersTable, UserRow> {
         username,
         displayName,
         passwordHash,
+        recoveryHash,
+        quickPinHash,
         email,
         phone,
         isActive,
@@ -353,6 +367,18 @@ class $UsersTable extends Users with TableInfo<$UsersTable, UserRow> {
     } else if (isInserting) {
       context.missing(_passwordHashMeta);
     }
+    if (data.containsKey('recovery_hash')) {
+      context.handle(
+          _recoveryHashMeta,
+          recoveryHash.isAcceptableOrUnknown(
+              data['recovery_hash']!, _recoveryHashMeta));
+    }
+    if (data.containsKey('quick_pin_hash')) {
+      context.handle(
+          _quickPinHashMeta,
+          quickPinHash.isAcceptableOrUnknown(
+              data['quick_pin_hash']!, _quickPinHashMeta));
+    }
     if (data.containsKey('email')) {
       context.handle(
           _emailMeta, email.isAcceptableOrUnknown(data['email']!, _emailMeta));
@@ -394,6 +420,10 @@ class $UsersTable extends Users with TableInfo<$UsersTable, UserRow> {
           .read(DriftSqlType.string, data['${effectivePrefix}display_name'])!,
       passwordHash: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}password_hash'])!,
+      recoveryHash: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}recovery_hash']),
+      quickPinHash: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}quick_pin_hash']),
       email: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}email']),
       phone: attachedDatabase.typeMapping
@@ -420,6 +450,8 @@ class UserRow extends DataClass implements Insertable<UserRow> {
   final String username;
   final String displayName;
   final String passwordHash;
+  final String? recoveryHash;
+  final String? quickPinHash;
   final String? email;
   final String? phone;
   final bool isActive;
@@ -431,6 +463,8 @@ class UserRow extends DataClass implements Insertable<UserRow> {
       required this.username,
       required this.displayName,
       required this.passwordHash,
+      this.recoveryHash,
+      this.quickPinHash,
       this.email,
       this.phone,
       required this.isActive,
@@ -444,6 +478,12 @@ class UserRow extends DataClass implements Insertable<UserRow> {
     map['username'] = Variable<String>(username);
     map['display_name'] = Variable<String>(displayName);
     map['password_hash'] = Variable<String>(passwordHash);
+    if (!nullToAbsent || recoveryHash != null) {
+      map['recovery_hash'] = Variable<String>(recoveryHash);
+    }
+    if (!nullToAbsent || quickPinHash != null) {
+      map['quick_pin_hash'] = Variable<String>(quickPinHash);
+    }
     if (!nullToAbsent || email != null) {
       map['email'] = Variable<String>(email);
     }
@@ -465,6 +505,12 @@ class UserRow extends DataClass implements Insertable<UserRow> {
       username: Value(username),
       displayName: Value(displayName),
       passwordHash: Value(passwordHash),
+      recoveryHash: recoveryHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recoveryHash),
+      quickPinHash: quickPinHash == null && nullToAbsent
+          ? const Value.absent()
+          : Value(quickPinHash),
       email:
           email == null && nullToAbsent ? const Value.absent() : Value(email),
       phone:
@@ -486,6 +532,8 @@ class UserRow extends DataClass implements Insertable<UserRow> {
       username: serializer.fromJson<String>(json['username']),
       displayName: serializer.fromJson<String>(json['displayName']),
       passwordHash: serializer.fromJson<String>(json['passwordHash']),
+      recoveryHash: serializer.fromJson<String?>(json['recoveryHash']),
+      quickPinHash: serializer.fromJson<String?>(json['quickPinHash']),
       email: serializer.fromJson<String?>(json['email']),
       phone: serializer.fromJson<String?>(json['phone']),
       isActive: serializer.fromJson<bool>(json['isActive']),
@@ -502,6 +550,8 @@ class UserRow extends DataClass implements Insertable<UserRow> {
       'username': serializer.toJson<String>(username),
       'displayName': serializer.toJson<String>(displayName),
       'passwordHash': serializer.toJson<String>(passwordHash),
+      'recoveryHash': serializer.toJson<String?>(recoveryHash),
+      'quickPinHash': serializer.toJson<String?>(quickPinHash),
       'email': serializer.toJson<String?>(email),
       'phone': serializer.toJson<String?>(phone),
       'isActive': serializer.toJson<bool>(isActive),
@@ -516,6 +566,8 @@ class UserRow extends DataClass implements Insertable<UserRow> {
           String? username,
           String? displayName,
           String? passwordHash,
+          Value<String?> recoveryHash = const Value.absent(),
+          Value<String?> quickPinHash = const Value.absent(),
           Value<String?> email = const Value.absent(),
           Value<String?> phone = const Value.absent(),
           bool? isActive,
@@ -527,6 +579,10 @@ class UserRow extends DataClass implements Insertable<UserRow> {
         username: username ?? this.username,
         displayName: displayName ?? this.displayName,
         passwordHash: passwordHash ?? this.passwordHash,
+        recoveryHash:
+            recoveryHash.present ? recoveryHash.value : this.recoveryHash,
+        quickPinHash:
+            quickPinHash.present ? quickPinHash.value : this.quickPinHash,
         email: email.present ? email.value : this.email,
         phone: phone.present ? phone.value : this.phone,
         isActive: isActive ?? this.isActive,
@@ -543,6 +599,12 @@ class UserRow extends DataClass implements Insertable<UserRow> {
       passwordHash: data.passwordHash.present
           ? data.passwordHash.value
           : this.passwordHash,
+      recoveryHash: data.recoveryHash.present
+          ? data.recoveryHash.value
+          : this.recoveryHash,
+      quickPinHash: data.quickPinHash.present
+          ? data.quickPinHash.value
+          : this.quickPinHash,
       email: data.email.present ? data.email.value : this.email,
       phone: data.phone.present ? data.phone.value : this.phone,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
@@ -559,6 +621,8 @@ class UserRow extends DataClass implements Insertable<UserRow> {
           ..write('username: $username, ')
           ..write('displayName: $displayName, ')
           ..write('passwordHash: $passwordHash, ')
+          ..write('recoveryHash: $recoveryHash, ')
+          ..write('quickPinHash: $quickPinHash, ')
           ..write('email: $email, ')
           ..write('phone: $phone, ')
           ..write('isActive: $isActive, ')
@@ -570,8 +634,19 @@ class UserRow extends DataClass implements Insertable<UserRow> {
   }
 
   @override
-  int get hashCode => Object.hash(id, username, displayName, passwordHash,
-      email, phone, isActive, createdAt, updatedAt, deletedAt);
+  int get hashCode => Object.hash(
+      id,
+      username,
+      displayName,
+      passwordHash,
+      recoveryHash,
+      quickPinHash,
+      email,
+      phone,
+      isActive,
+      createdAt,
+      updatedAt,
+      deletedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -580,6 +655,8 @@ class UserRow extends DataClass implements Insertable<UserRow> {
           other.username == this.username &&
           other.displayName == this.displayName &&
           other.passwordHash == this.passwordHash &&
+          other.recoveryHash == this.recoveryHash &&
+          other.quickPinHash == this.quickPinHash &&
           other.email == this.email &&
           other.phone == this.phone &&
           other.isActive == this.isActive &&
@@ -593,6 +670,8 @@ class UsersCompanion extends UpdateCompanion<UserRow> {
   final Value<String> username;
   final Value<String> displayName;
   final Value<String> passwordHash;
+  final Value<String?> recoveryHash;
+  final Value<String?> quickPinHash;
   final Value<String?> email;
   final Value<String?> phone;
   final Value<bool> isActive;
@@ -605,6 +684,8 @@ class UsersCompanion extends UpdateCompanion<UserRow> {
     this.username = const Value.absent(),
     this.displayName = const Value.absent(),
     this.passwordHash = const Value.absent(),
+    this.recoveryHash = const Value.absent(),
+    this.quickPinHash = const Value.absent(),
     this.email = const Value.absent(),
     this.phone = const Value.absent(),
     this.isActive = const Value.absent(),
@@ -618,6 +699,8 @@ class UsersCompanion extends UpdateCompanion<UserRow> {
     required String username,
     required String displayName,
     required String passwordHash,
+    this.recoveryHash = const Value.absent(),
+    this.quickPinHash = const Value.absent(),
     this.email = const Value.absent(),
     this.phone = const Value.absent(),
     this.isActive = const Value.absent(),
@@ -634,6 +717,8 @@ class UsersCompanion extends UpdateCompanion<UserRow> {
     Expression<String>? username,
     Expression<String>? displayName,
     Expression<String>? passwordHash,
+    Expression<String>? recoveryHash,
+    Expression<String>? quickPinHash,
     Expression<String>? email,
     Expression<String>? phone,
     Expression<bool>? isActive,
@@ -647,6 +732,8 @@ class UsersCompanion extends UpdateCompanion<UserRow> {
       if (username != null) 'username': username,
       if (displayName != null) 'display_name': displayName,
       if (passwordHash != null) 'password_hash': passwordHash,
+      if (recoveryHash != null) 'recovery_hash': recoveryHash,
+      if (quickPinHash != null) 'quick_pin_hash': quickPinHash,
       if (email != null) 'email': email,
       if (phone != null) 'phone': phone,
       if (isActive != null) 'is_active': isActive,
@@ -662,6 +749,8 @@ class UsersCompanion extends UpdateCompanion<UserRow> {
       Value<String>? username,
       Value<String>? displayName,
       Value<String>? passwordHash,
+      Value<String?>? recoveryHash,
+      Value<String?>? quickPinHash,
       Value<String?>? email,
       Value<String?>? phone,
       Value<bool>? isActive,
@@ -674,6 +763,8 @@ class UsersCompanion extends UpdateCompanion<UserRow> {
       username: username ?? this.username,
       displayName: displayName ?? this.displayName,
       passwordHash: passwordHash ?? this.passwordHash,
+      recoveryHash: recoveryHash ?? this.recoveryHash,
+      quickPinHash: quickPinHash ?? this.quickPinHash,
       email: email ?? this.email,
       phone: phone ?? this.phone,
       isActive: isActive ?? this.isActive,
@@ -698,6 +789,12 @@ class UsersCompanion extends UpdateCompanion<UserRow> {
     }
     if (passwordHash.present) {
       map['password_hash'] = Variable<String>(passwordHash.value);
+    }
+    if (recoveryHash.present) {
+      map['recovery_hash'] = Variable<String>(recoveryHash.value);
+    }
+    if (quickPinHash.present) {
+      map['quick_pin_hash'] = Variable<String>(quickPinHash.value);
     }
     if (email.present) {
       map['email'] = Variable<String>(email.value);
@@ -730,6 +827,8 @@ class UsersCompanion extends UpdateCompanion<UserRow> {
           ..write('username: $username, ')
           ..write('displayName: $displayName, ')
           ..write('passwordHash: $passwordHash, ')
+          ..write('recoveryHash: $recoveryHash, ')
+          ..write('quickPinHash: $quickPinHash, ')
           ..write('email: $email, ')
           ..write('phone: $phone, ')
           ..write('isActive: $isActive, ')
@@ -26474,6 +26573,8 @@ typedef $$UsersTableCreateCompanionBuilder = UsersCompanion Function({
   required String username,
   required String displayName,
   required String passwordHash,
+  Value<String?> recoveryHash,
+  Value<String?> quickPinHash,
   Value<String?> email,
   Value<String?> phone,
   Value<bool> isActive,
@@ -26487,6 +26588,8 @@ typedef $$UsersTableUpdateCompanionBuilder = UsersCompanion Function({
   Value<String> username,
   Value<String> displayName,
   Value<String> passwordHash,
+  Value<String?> recoveryHash,
+  Value<String?> quickPinHash,
   Value<String?> email,
   Value<String?> phone,
   Value<bool> isActive,
@@ -26808,6 +26911,12 @@ class $$UsersTableFilterComposer extends Composer<_$AppDatabase, $UsersTable> {
 
   ColumnFilters<String> get passwordHash => $composableBuilder(
       column: $table.passwordHash, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get recoveryHash => $composableBuilder(
+      column: $table.recoveryHash, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get quickPinHash => $composableBuilder(
+      column: $table.quickPinHash, builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get email => $composableBuilder(
       column: $table.email, builder: (column) => ColumnFilters(column));
@@ -27254,6 +27363,14 @@ class $$UsersTableOrderingComposer
       column: $table.passwordHash,
       builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get recoveryHash => $composableBuilder(
+      column: $table.recoveryHash,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get quickPinHash => $composableBuilder(
+      column: $table.quickPinHash,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get email => $composableBuilder(
       column: $table.email, builder: (column) => ColumnOrderings(column));
 
@@ -27293,6 +27410,12 @@ class $$UsersTableAnnotationComposer
 
   GeneratedColumn<String> get passwordHash => $composableBuilder(
       column: $table.passwordHash, builder: (column) => column);
+
+  GeneratedColumn<String> get recoveryHash => $composableBuilder(
+      column: $table.recoveryHash, builder: (column) => column);
+
+  GeneratedColumn<String> get quickPinHash => $composableBuilder(
+      column: $table.quickPinHash, builder: (column) => column);
 
   GeneratedColumn<String> get email =>
       $composableBuilder(column: $table.email, builder: (column) => column);
@@ -27767,6 +27890,8 @@ class $$UsersTableTableManager extends RootTableManager<
             Value<String> username = const Value.absent(),
             Value<String> displayName = const Value.absent(),
             Value<String> passwordHash = const Value.absent(),
+            Value<String?> recoveryHash = const Value.absent(),
+            Value<String?> quickPinHash = const Value.absent(),
             Value<String?> email = const Value.absent(),
             Value<String?> phone = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
@@ -27780,6 +27905,8 @@ class $$UsersTableTableManager extends RootTableManager<
             username: username,
             displayName: displayName,
             passwordHash: passwordHash,
+            recoveryHash: recoveryHash,
+            quickPinHash: quickPinHash,
             email: email,
             phone: phone,
             isActive: isActive,
@@ -27793,6 +27920,8 @@ class $$UsersTableTableManager extends RootTableManager<
             required String username,
             required String displayName,
             required String passwordHash,
+            Value<String?> recoveryHash = const Value.absent(),
+            Value<String?> quickPinHash = const Value.absent(),
             Value<String?> email = const Value.absent(),
             Value<String?> phone = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
@@ -27806,6 +27935,8 @@ class $$UsersTableTableManager extends RootTableManager<
             username: username,
             displayName: displayName,
             passwordHash: passwordHash,
+            recoveryHash: recoveryHash,
+            quickPinHash: quickPinHash,
             email: email,
             phone: phone,
             isActive: isActive,

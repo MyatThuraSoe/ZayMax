@@ -256,6 +256,16 @@ WHERE id IN (
               'ALTER TABLE monthly_accounting_closures ADD COLUMN reopened_at TEXT',
             );
           }
+          if (from < 16) {
+            await customStatement(
+              'ALTER TABLE users ADD COLUMN recovery_hash TEXT',
+            );
+          }
+          if (from < 17) {
+            await customStatement(
+              'ALTER TABLE users ADD COLUMN quick_pin_hash TEXT',
+            );
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');

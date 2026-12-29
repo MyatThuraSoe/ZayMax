@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -7,7 +10,9 @@ import '../../../../core/permissions/permissions.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../../printing/domain/entities/printing_entities.dart';
 import '../../../printing/presentation/providers/printing_actions.dart';
+import '../../../printing/presentation/providers/printing_providers.dart';
 import '../../domain/entities/sales_entities.dart';
 import '../providers/sales_providers.dart';
 
@@ -198,9 +203,132 @@ class SaleReceiptPage extends ConsumerWidget {
     SaleReceipt receipt,
   ) async {
     try {
-      final printed =
-          await ref.read(printingActionsProvider).printReceipt(receipt);
+      final configuration = await ref.read(printerConfigurationProvider.future);
       if (!context.mounted) return;
+      final printingActions = ref.read(printingActionsProvider);
+      if (!printingActions.requiresMyanmarRaster(receipt, configuration)) {
+        final printed = await printingActions.printReceipt(receipt);
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              printed ? 'Receipt sent to printer.' : 'Printing cancelled.',
+            ),
+          ),
+        );
+        return;
+      }
+      final imageKey = GlobalKey();
+      var busy = false;
+      String? errorMessage;
+      final printed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Print receipt'),
+            content: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 520,
+                maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+              ),
+              child: SingleChildScrollView(
+                child: RepaintBoundary(
+                  key: imageKey,
+                  child: SizedBox(
+                    width: configuration.receiptWidthMm * 96 / 25.4,
+                    child: Theme(
+                      data: ThemeData.light(),
+                      child: Material(
+                        color: Colors.white,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: _ReceiptBody(
+                            receipt: receipt,
+                            configuration: configuration,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            actions: [
+              if (errorMessage != null)
+                SizedBox(
+                  width: 320,
+                  child: Text(
+                    errorMessage!,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
+              TextButton(
+                onPressed: busy ? null : () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton.icon(
+                onPressed: busy
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          busy = true;
+                          errorMessage = null;
+                        });
+                        ui.Image? image;
+                        try {
+                          final renderObject =
+                              imageKey.currentContext?.findRenderObject();
+                          if (renderObject is! RenderRepaintBoundary ||
+                              !renderObject.hasSize) {
+                            throw StateError(
+                              'The receipt preview is not ready to print.',
+                            );
+                          }
+                          image = await renderObject.toImage(pixelRatio: 3);
+                          final imageBytes = await image.toByteData(
+                            format: ui.ImageByteFormat.png,
+                          );
+                          if (imageBytes == null) {
+                            throw StateError(
+                              'Could not encode the receipt preview.',
+                            );
+                          }
+                          final result = await ref
+                              .read(printingActionsProvider)
+                              .printReceipt(
+                                receipt,
+                                rasterImage: imageBytes.buffer.asUint8List(),
+                                imageAspectRatio: renderObject.size.height /
+                                    renderObject.size.width,
+                              );
+                          if (dialogContext.mounted) {
+                            Navigator.pop(dialogContext, result);
+                          }
+                        } catch (error) {
+                          if (dialogContext.mounted) {
+                            setDialogState(() {
+                              busy = false;
+                              errorMessage = 'Could not print receipt: $error';
+                            });
+                          }
+                        } finally {
+                          image?.dispose();
+                        }
+                      },
+                icon: busy
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.print_outlined),
+                label: Text(busy ? 'Printing...' : 'Print'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!context.mounted || printed == null) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -218,28 +346,44 @@ class SaleReceiptPage extends ConsumerWidget {
 }
 
 class _ReceiptBody extends StatelessWidget {
-  const _ReceiptBody({required this.receipt});
+  const _ReceiptBody({required this.receipt, this.configuration});
   final SaleReceipt receipt;
+  final PrinterConfiguration? configuration;
 
   @override
   Widget build(BuildContext context) {
     final sale = receipt.sale;
     final textTheme = Theme.of(context).textTheme;
+    final config = configuration;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Center(
-          child: Text(receipt.organizationName, style: textTheme.headlineSmall),
-        ),
+        if (config?.showShopName ?? true)
+          Center(
+            child:
+                Text(receipt.organizationName, style: textTheme.headlineSmall),
+          ),
+        if (config?.receiptHeader?.trim().isNotEmpty == true)
+          Center(child: Text(config!.receiptHeader!.trim())),
+        if ((config?.showAddress ?? true) &&
+            config?.receiptAddress?.trim().isNotEmpty == true)
+          Center(child: Text(config!.receiptAddress!.trim())),
+        if ((config?.showPhone ?? true) &&
+            config?.receiptPhone?.trim().isNotEmpty == true)
+          Center(child: Text(config!.receiptPhone!.trim())),
         Center(child: Text(receipt.branchName, style: textTheme.bodySmall)),
+        if (config?.receiptMainMessage?.trim().isNotEmpty == true)
+          Center(child: Text(config!.receiptMainMessage!.trim())),
         const SizedBox(height: AppSpacing.md),
         _ReceiptMeta(label: 'Receipt', value: sale.receiptNumber),
         _ReceiptMeta(label: 'Date', value: _formatDate(sale.completedAt)),
-        _ReceiptMeta(label: 'Cashier', value: receipt.cashierName),
-        _ReceiptMeta(
-          label: 'Customer',
-          value: receipt.customerName ?? 'Walk-in',
-        ),
+        if (config?.showCashier ?? true)
+          _ReceiptMeta(label: 'Cashier', value: receipt.cashierName),
+        if (config?.showCustomer ?? true)
+          _ReceiptMeta(
+            label: 'Customer',
+            value: receipt.customerName ?? 'Walk-in',
+          ),
         const Divider(height: AppSpacing.xl),
         for (final line in receipt.lines)
           Padding(
@@ -267,7 +411,7 @@ class _ReceiptBody extends StatelessWidget {
           label: 'Subtotal',
           value: Money(sale.subtotalMinor).format(),
         ),
-        if (sale.discountMinor > 0)
+        if ((config?.showDiscount ?? true) && sale.discountMinor > 0)
           _ReceiptMeta(
             label: 'Discount',
             value: '-${Money(sale.discountMinor).format()}',
@@ -291,9 +435,15 @@ class _ReceiptBody extends StatelessWidget {
         ],
         const SizedBox(height: AppSpacing.lg),
         Center(
-          child:
-              Text('Thank you for your purchase', style: textTheme.bodySmall),
+          child: Text(
+            config?.receiptFooter?.trim().isNotEmpty == true
+                ? config!.receiptFooter!.trim()
+                : 'Thank you for your purchase',
+            style: textTheme.bodySmall,
+          ),
         ),
+        if (config?.showQr ?? false) const SizedBox(height: 72),
+        if (config?.showQr ?? false) const SizedBox(height: 72),
       ],
     );
   }

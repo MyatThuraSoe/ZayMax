@@ -40,6 +40,7 @@ class _OwnerSetupPageState extends ConsumerState<OwnerSetupPage> {
   final _name = TextEditingController();
   final _username = TextEditingController();
   final _password = TextEditingController();
+  final _recoveryCode = TextEditingController();
   final _business = TextEditingController();
   final _branch = TextEditingController(text: 'Main Branch');
   bool _busy = false;
@@ -49,6 +50,7 @@ class _OwnerSetupPageState extends ConsumerState<OwnerSetupPage> {
     _name.dispose();
     _username.dispose();
     _password.dispose();
+    _recoveryCode.dispose();
     _business.dispose();
     _branch.dispose();
     super.dispose();
@@ -63,6 +65,7 @@ class _OwnerSetupPageState extends ConsumerState<OwnerSetupPage> {
                 displayName: _name.text,
                 username: _username.text,
                 password: _password.text,
+                recoveryCode: _recoveryCode.text,
                 businessName: _business.text,
                 branchName: _branch.text,
               ),
@@ -88,6 +91,13 @@ class _OwnerSetupPageState extends ConsumerState<OwnerSetupPage> {
               _field(_name, 'Your name'),
               _field(_username, 'Username'),
               _field(_password, 'Password', obscure: true, minLength: 8),
+              _field(_recoveryCode, 'Owner recovery code',
+                  obscure: true, minLength: 8),
+              const Padding(
+                padding: EdgeInsets.only(bottom: AppSpacing.lg),
+                child: Text(
+                    'Keep this code somewhere safe. It can reset the owner password while offline.'),
+              ),
               _field(_business, 'Business name'),
               _field(_branch, 'Main branch name'),
               const SizedBox(height: AppSpacing.xl),
@@ -138,6 +148,69 @@ class _LoginPageState extends ConsumerState<LoginPage> {
     );
   }
 
+  Future<void> _recoverOwner() async {
+    final username = TextEditingController(text: _username.text);
+    final recoveryCode = TextEditingController();
+    final newPassword = TextEditingController();
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Recover owner password'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                  controller: username,
+                  decoration:
+                      const InputDecoration(labelText: 'Owner username')),
+              TextField(
+                  controller: recoveryCode,
+                  obscureText: true,
+                  decoration:
+                      const InputDecoration(labelText: 'Recovery code')),
+              TextField(
+                  controller: newPassword,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      labelText: 'New password (8+ characters)')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () async {
+              final result =
+                  await ref.read(authRepositoryProvider).recoverOwnerPassword(
+                        username: username.text,
+                        recoveryCode: recoveryCode.text,
+                        newPassword: newPassword.text,
+                      );
+              if (!dialogContext.mounted) return;
+              result.fold(
+                (failure) => ScaffoldMessenger.of(dialogContext)
+                    .showSnackBar(SnackBar(content: Text(failure.message))),
+                (_) => Navigator.pop(dialogContext, true),
+              );
+            },
+            child: const Text('Reset password'),
+          ),
+        ],
+      ),
+    );
+    username.dispose();
+    recoveryCode.dispose();
+    newPassword.dispose();
+    if (saved == true && mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Owner password reset.')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) => _AuthShell(
         title: 'Welcome back',
@@ -155,6 +228,10 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   onPressed: _busy ? null : _submit,
                   child: Text(_busy ? 'Signing in...' : 'Sign in'),
                 ),
+              ),
+              TextButton(
+                onPressed: _recoverOwner,
+                child: const Text('Recover owner password'),
               ),
             ],
           ),

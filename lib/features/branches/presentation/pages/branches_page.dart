@@ -335,7 +335,7 @@ class _MembersTable extends ConsumerWidget {
                         Text(
                           member.isOwner
                               ? 'Owner · all branches'
-                              : member.username,
+                              : '${member.username}${member.isActive ? '' : ' · Deactivated'}',
                           style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
@@ -345,7 +345,7 @@ class _MembersTable extends ConsumerWidget {
                     DataCell(
                       Checkbox(
                         value: member.hasBranch(branch.id),
-                        onChanged: member.isOwner
+                        onChanged: member.isOwner || !member.isActive
                             ? null
                             : (checked) async {
                                 final next = {...member.branchIds};

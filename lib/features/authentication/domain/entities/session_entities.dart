@@ -25,6 +25,14 @@ class BusinessSummary {
 }
 
 @immutable
+class RoleSummary {
+  const RoleSummary({required this.id, required this.name});
+
+  final String id;
+  final String name;
+}
+
+@immutable
 class BranchSummary {
   const BranchSummary({
     required this.id,

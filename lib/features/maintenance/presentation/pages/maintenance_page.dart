@@ -23,6 +23,7 @@ class MaintenancePage extends ConsumerWidget {
     final pending = ref.watch(
       pendingSyncCountProvider(session.business?.id),
     );
+    final lastAutomaticBackup = ref.watch(lastAutomaticBackupProvider);
 
     return ListView(
       children: [
@@ -43,8 +44,25 @@ class MaintenancePage extends ConsumerWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               const Text(
-                'A backup is a consistent SQLite snapshot. Restoring closes '
-                'the current database and reloads the application.',
+                'A backup is a consistent SQLite snapshot. Restoring first '
+                'creates a safety backup of the current database.',
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              lastAutomaticBackup.when(
+                loading: () =>
+                    const Text('Checking automatic backup status...'),
+                error: (error, _) =>
+                    Text('Automatic backup status unavailable: $error'),
+                data: (date) {
+                  if (date == null ||
+                      DateTime.now().difference(date) >=
+                          const Duration(days: 1)) {
+                    return const Text(
+                      'Warning: no recent automatic database backup is available.',
+                    );
+                  }
+                  return Text('Last automatic backup: ${date.toLocal()}');
+                },
               ),
               const SizedBox(height: AppSpacing.lg),
               Wrap(
@@ -132,40 +150,73 @@ class MaintenancePage extends ConsumerWidget {
       ],
     );
     if (file == null || !context.mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Restore database?'),
-        content: const Text(
-          'This replaces the current local database. Create a backup first '
-          'if you need to keep the current data.',
+    final restorePhrase = TextEditingController();
+    bool? confirmed;
+    try {
+      confirmed = await showDialog<bool>(
+        context: context,
+        builder: (_) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            title: const Text('Restore database?'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'This replaces the current local database. ZayMax will '
+                  'create and keep a safety backup before restoring. Type '
+                  'RESTORE to confirm.',
+                ),
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: restorePhrase,
+                  autofocus: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Type RESTORE to continue',
+                  ),
+                  onChanged: (_) => setDialogState(() {}),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: restorePhrase.text.trim() == 'RESTORE'
+                    ? () => Navigator.pop(dialogContext, true)
+                    : null,
+                child: const Text('Restore'),
+              ),
+            ],
+          ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Restore'),
-          ),
-        ],
-      ),
-    );
+      );
+    } finally {
+      restorePhrase.dispose();
+    }
     if (confirmed != true || !context.mounted) return;
     try {
-      await ref
+      final safetyBackupPath = await ref
           .read(databaseMaintenanceServiceProvider)
           .restore(ref.read(appDatabaseProvider), file.path);
       ref.invalidate(appDatabaseProvider);
       ref.invalidate(sessionControllerProvider);
       ref.invalidate(printerConfigurationProvider);
+      ref.invalidate(lastAutomaticBackupProvider);
       if (!context.mounted) return;
       context.go('/dashboard');
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Database restored.')),
+        SnackBar(
+          content: Text('Database restored. Safety backup: $safetyBackupPath'),
+        ),
       );
     } catch (error) {
+      ref.invalidate(appDatabaseProvider);
+      ref.invalidate(sessionControllerProvider);
+      ref.invalidate(printerConfigurationProvider);
+      ref.invalidate(lastAutomaticBackupProvider);
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Could not restore database: $error')),

@@ -16,6 +16,8 @@ class Users extends Table {
   TextColumn get username => text().unique()();
   TextColumn get displayName => text()();
   TextColumn get passwordHash => text()();
+  TextColumn get recoveryHash => text().nullable()();
+  TextColumn get quickPinHash => text().nullable()();
   TextColumn get email => text().nullable()();
   TextColumn get phone => text().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
@@ -43,8 +45,7 @@ class Organizations extends Table {
       boolean().withDefault(const Constant(false))();
   TextColumn get discountType =>
       text().withDefault(const Constant('PERCENTAGE'))();
-  IntColumn get discountValue =>
-      integer().withDefault(const Constant(0))();
+  IntColumn get discountValue => integer().withDefault(const Constant(0))();
   TextColumn get logoPath => text().nullable()();
   DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
   DateTimeColumn get updatedAt => dateTime().clientDefault(DateTime.now)();
