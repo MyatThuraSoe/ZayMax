@@ -37,6 +37,7 @@ import '../../features/settings/presentation/pages/shop_info_page.dart';
 import '../../features/returns/presentation/pages/sale_return_page.dart';
 import '../../features/sales/presentation/pages/pos_page.dart';
 import '../../features/sales/presentation/pages/sales_history_page.dart';
+import '../../l10n/app_localizations.dart';
 import '../shell/app_shell.dart';
 
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -68,68 +69,83 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 location == '/inventory/transfer';
             if (!session.can(ZxPermission.viewInventory.code) ||
                 (mutation && !session.can(ZxPermission.manageInventory.code))) {
-              return '/dashboard';
+              return '/access-denied';
             }
           }
           if (location.startsWith('/purchases') &&
               !session.can(ZxPermission.managePurchases.code)) {
-            return '/dashboard';
+            return '/access-denied';
           }
           if (location.startsWith('/pos') &&
               !session.can(ZxPermission.processSales.code)) {
-            return '/dashboard';
+            return '/access-denied';
           }
           if (location.startsWith('/sales/') &&
               location.endsWith('/return') &&
               !session.can(ZxPermission.refundTransactions.code)) {
-            return '/dashboard';
+            return '/access-denied';
           }
           if (location.startsWith('/sales') &&
               !session.can(ZxPermission.processSales.code) &&
               !session.can(ZxPermission.viewReports.code) &&
               !session.can(ZxPermission.refundTransactions.code)) {
-            return '/dashboard';
+            return '/access-denied';
           }
           if (location.startsWith('/customers')) {
             final mutation =
                 location == '/customers/new' || location.endsWith('/edit');
             if (!session.can(ZxPermission.viewCustomers.code) ||
                 (mutation && !session.can(ZxPermission.manageCustomers.code))) {
-              return '/dashboard';
+              return '/access-denied';
             }
           }
           if (location.startsWith('/orders') &&
               !session.can(ZxPermission.manageOrders.code)) {
-            return '/dashboard';
+            return '/access-denied';
           }
           if (location.startsWith('/deliveries') &&
               !session.can(ZxPermission.manageDeliveries.code)) {
-            return '/dashboard';
+            return '/access-denied';
           }
           if (location.startsWith('/reports') &&
               !session.can(ZxPermission.viewReports.code) &&
               !session.can(ZxPermission.viewAccounting.code)) {
-            return '/dashboard';
+            return '/access-denied';
           }
           if (location.startsWith('/accounting') &&
               !session.can(ZxPermission.viewAccounting.code)) {
-            return '/dashboard';
+            return '/access-denied';
           }
           if (location.startsWith('/expenses') &&
               !session.can(ZxPermission.manageExpenses.code)) {
-            return '/dashboard';
+            return '/access-denied';
+          }
+          if (location.startsWith('/products')) {
+            if (!session.can(ZxPermission.viewProducts.code)) {
+              return '/access-denied';
+            }
+            if (location == '/products/new' &&
+                !session.can(ZxPermission.createProducts.code)) {
+              return '/access-denied';
+            }
+            if (location != '/products' &&
+                location != '/products/new' &&
+                location != '/products/lookups' &&
+                !session.can(ZxPermission.editProducts.code)) {
+              return '/access-denied';
+            }
           }
           if (location.startsWith('/settings/branches') &&
               !session.can(ZxPermission.manageBranches.code)) {
-            return '/dashboard';
+            return '/access-denied';
           }
           if (location.startsWith('/settings/maintenance') &&
               !session.can(ZxPermission.manageSettings.code)) {
-            return '/dashboard';
+            return '/access-denied';
           }
           if (location.startsWith('/settings/shop-info') &&
               !session.can(ZxPermission.manageSettings.code)) {
-            return '/dashboard';
+            return '/access-denied';
           }
           return null;
       }
@@ -148,6 +164,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           child: child,
         ),
         routes: [
+          GoRoute(
+            path: '/access-denied',
+            builder: (_, __) => const _AccessDeniedPage(),
+          ),
           GoRoute(
             path: '/dashboard',
             builder: (_, __) => const DashboardPage(),
@@ -343,6 +363,54 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     ),
   );
 });
+
+class _AccessDeniedPage extends StatelessWidget {
+  const _AccessDeniedPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Scaffold(
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 480),
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(32),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    size: 44,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    l10n.accessDeniedTitle,
+                    style: Theme.of(context).textTheme.headlineSmall,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    l10n.accessDeniedDescription,
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 20),
+                  FilledButton.icon(
+                    onPressed: () => context.go('/dashboard'),
+                    icon: const Icon(Icons.dashboard_outlined),
+                    label: Text(l10n.backToDashboard),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class _RouterRefresh extends ChangeNotifier {
   void notify() => notifyListeners();

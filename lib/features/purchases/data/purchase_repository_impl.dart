@@ -1155,8 +1155,8 @@ ORDER BY s.name
                   supplierReturnId: id,
                   productVariantId: line.variantId,
                   quantity: line.quantity,
-                  unitCostMinor: line.unitCostMinor,
-                  lineTotalMinor: line.unitCostMinor * line.quantity,
+                  unitCostMinor: variant.costPriceMinor,
+                  lineTotalMinor: variant.costPriceMinor * line.quantity,
                 ),
               );
           await _database.into(_database.stockMovements).insert(

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/permissions/permissions.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
@@ -16,13 +17,17 @@ class ReportsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    final session = ref.watch(sessionControllerProvider);
+    final canViewProfit = session.can(ZxPermission.viewProfitReports.code);
+    final canViewCostPrices = session.can(ZxPermission.viewCostPrices.code);
     final revenue = ref.watch(revenueReportProvider);
-    final profit = ref.watch(profitReportProvider);
+    final profit = canViewProfit ? ref.watch(profitReportProvider) : null;
     final trend = ref.watch(salesTrendProvider);
     final products = ref.watch(topProductsProvider);
     final expenses = ref.watch(expenseCategoryReportProvider);
     final cashFlow = ref.watch(cashFlowReportProvider);
-    final valuation = ref.watch(inventoryValuationProvider);
+    final valuation =
+        canViewCostPrices ? ref.watch(inventoryValuationProvider) : null;
     final branches = ref.watch(branchPerformanceProvider);
     final period = ref.watch(reportPeriodProvider);
     final filter = ref.watch(reportFilterProvider);
@@ -38,7 +43,13 @@ class ReportsPage extends ConsumerWidget {
               OutlinedButton.icon(
                 onPressed: filter == null
                     ? null
-                    : () => _exportCsv(context, ref, filter),
+                    : () => _exportCsv(
+                          context,
+                          ref,
+                          filter,
+                          includeProfit: canViewProfit,
+                          includeInventoryValuation: canViewCostPrices,
+                        ),
                 icon: const Icon(Icons.download),
                 label: Text(l10n.exportCsv),
               ),
@@ -71,23 +82,31 @@ class ReportsPage extends ConsumerWidget {
                 ),
         ),
         const SizedBox(height: AppSpacing.lg),
-        profit.when(
-          loading: () => const SizedBox.shrink(),
-          error: (e, _) => _error(l10n, e),
-          data: (p) => p == null
-              ? const SizedBox.shrink()
-              : Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: [
-                    _Metric(l10n.cogsAbbrev, Money(p.cogsMinor).format()),
-                    _Metric(
-                        l10n.grossProfit, Money(p.grossProfitMinor).format()),
-                    _Metric(l10n.navExpenses, Money(p.expensesMinor).format()),
-                    _Metric(l10n.netProfit, Money(p.netProfitMinor).format()),
-                  ],
-                ),
-        ),
+        if (profit != null)
+          profit.when(
+            loading: () => const SizedBox.shrink(),
+            error: (e, _) => _error(l10n, e),
+            data: (p) => p == null
+                ? const SizedBox.shrink()
+                : Wrap(
+                    spacing: 12,
+                    runSpacing: 12,
+                    children: [
+                      _Metric(l10n.cogsAbbrev, Money(p.cogsMinor).format()),
+                      _Metric(
+                        l10n.grossProfit,
+                        Money(p.grossProfitMinor).format(),
+                      ),
+                      _Metric(
+                        l10n.navExpenses,
+                        Money(p.expensesMinor).format(),
+                      ),
+                      _Metric(l10n.netProfit, Money(p.netProfitMinor).format()),
+                    ],
+                  ),
+          )
+        else
+          _AccessNotice(message: l10n.profitReportsAccessDenied),
         const SizedBox(height: AppSpacing.xl),
         _Section(
           title: l10n.dailySales,
@@ -126,8 +145,12 @@ class ReportsPage extends ConsumerWidget {
                         ListTile(
                           dense: true,
                           title: Text(row.displayName),
-                          subtitle:
-                              Text('${row.quantitySold} sold · ${row.sku}'),
+                          subtitle: Text(
+                            l10n.topProductNetUnits(
+                              '${row.quantitySold}',
+                              row.sku,
+                            ),
+                          ),
                           trailing: Text(Money(row.revenueMinor).format()),
                         ),
                     ],
@@ -182,23 +205,25 @@ class ReportsPage extends ConsumerWidget {
           title: l10n.inventoryValuation(
             ref.watch(sessionControllerProvider).branch?.name ?? '',
           ),
-          child: valuation.when(
-            loading: () => const ZxLoading(),
-            error: (e, _) => _error(l10n, e),
-            data: (rows) => Column(
-              children: [
-                for (final row in rows.take(20))
-                  ListTile(
-                    dense: true,
-                    title: Text(row.displayName),
-                    subtitle: Text(
-                      '${row.quantityOnHand} × ${Money(row.unitCostMinor).format()}',
-                    ),
-                    trailing: Text(Money(row.totalValueMinor).format()),
+          child: valuation == null
+              ? _AccessNotice(message: l10n.costPricesAccessDenied)
+              : valuation.when(
+                  loading: () => const ZxLoading(),
+                  error: (e, _) => _error(l10n, e),
+                  data: (rows) => Column(
+                    children: [
+                      for (final row in rows.take(20))
+                        ListTile(
+                          dense: true,
+                          title: Text(row.displayName),
+                          subtitle: Text(
+                            '${row.quantityOnHand} × ${Money(row.unitCostMinor).format()}',
+                          ),
+                          trailing: Text(Money(row.totalValueMinor).format()),
+                        ),
+                    ],
                   ),
-              ],
-            ),
-          ),
+                ),
         ),
         const SizedBox(height: AppSpacing.lg),
         _Section(
@@ -256,8 +281,10 @@ class ReportsPage extends ConsumerWidget {
   Future<void> _exportCsv(
     BuildContext context,
     WidgetRef ref,
-    ReportFilter filter,
-  ) async {
+    ReportFilter filter, {
+    required bool includeProfit,
+    required bool includeInventoryValuation,
+  }) async {
     try {
       final timestamp = DateTime.now().toIso8601String().replaceAll(':', '-');
       final location = await getSaveLocation(
@@ -267,9 +294,12 @@ class ReportsPage extends ConsumerWidget {
         suggestedName: 'zaymax-report-$timestamp.csv',
       );
       if (location == null || !context.mounted) return;
-      final filePath = await ref
-          .read(reportCsvExporterProvider)
-          .export(filter, outputPath: location.path);
+      final filePath = await ref.read(reportCsvExporterProvider).export(
+            filter,
+            outputPath: location.path,
+            includeProfit: includeProfit,
+            includeInventoryValuation: includeInventoryValuation,
+          );
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -286,6 +316,25 @@ class ReportsPage extends ConsumerWidget {
 
   static String _date(DateTime value) =>
       '${value.year}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')}';
+}
+
+class _AccessNotice extends StatelessWidget {
+  const _AccessNotice({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.lock_outline,
+            color: Theme.of(context).colorScheme.error,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(child: Text(message)),
+        ],
+      );
 }
 
 class _Metric extends StatelessWidget {

@@ -35,7 +35,12 @@ void main() {
 
 class _CsvReportRepository implements ReportRepository {
   @override
-  Future<String> exportCsv(ReportFilter filter) async => 'header\nvalue\n';
+  Future<String> exportCsv(
+    ReportFilter filter, {
+    bool includeProfit = true,
+    bool includeInventoryValuation = true,
+  }) async =>
+      'header\nvalue\n';
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

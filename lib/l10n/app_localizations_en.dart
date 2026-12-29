@@ -627,6 +627,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get expenseRecorded => 'Expense recorded.';
 
   @override
+  String get accessDeniedTitle => 'Access not available';
+
+  @override
+  String get accessDeniedDescription =>
+      'Your current role does not have permission to open this page. Ask your administrator to grant the required access.';
+
+  @override
+  String get backToDashboard => 'Back to dashboard';
+
+  @override
   String get reportsTitle => 'Reports & accounting';
 
   @override
@@ -646,6 +656,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get returns => 'Returns';
 
   @override
+  String get profitReportsAccessDenied =>
+      'Profit and COGS details are hidden because your role does not include permission to view profit reports. Ask an administrator to grant access.';
+
+  @override
+  String get costPricesAccessDenied =>
+      'Inventory cost details are hidden because your role does not include permission to view cost prices. Ask an administrator to grant access.';
+
+  @override
   String get cogs => 'COGS';
 
   @override
@@ -662,6 +680,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get topProducts => 'Top products';
+
+  @override
+  String topProductNetUnits(Object count, Object sku) {
+    return 'Net units: $count · SKU $sku';
+  }
 
   @override
   String get expensesByCategory => 'Expenses by category';

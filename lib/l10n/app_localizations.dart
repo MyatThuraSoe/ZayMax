@@ -1268,6 +1268,24 @@ abstract class AppLocalizations {
   /// **'Expense recorded.'**
   String get expenseRecorded;
 
+  /// No description provided for @accessDeniedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Access not available'**
+  String get accessDeniedTitle;
+
+  /// No description provided for @accessDeniedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current role does not have permission to open this page. Ask your administrator to grant the required access.'**
+  String get accessDeniedDescription;
+
+  /// No description provided for @backToDashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to dashboard'**
+  String get backToDashboard;
+
   /// No description provided for @reportsTitle.
   ///
   /// In en, this message translates to:
@@ -1304,6 +1322,18 @@ abstract class AppLocalizations {
   /// **'Returns'**
   String get returns;
 
+  /// No description provided for @profitReportsAccessDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Profit and COGS details are hidden because your role does not include permission to view profit reports. Ask an administrator to grant access.'**
+  String get profitReportsAccessDenied;
+
+  /// No description provided for @costPricesAccessDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory cost details are hidden because your role does not include permission to view cost prices. Ask an administrator to grant access.'**
+  String get costPricesAccessDenied;
+
   /// No description provided for @cogs.
   ///
   /// In en, this message translates to:
@@ -1339,6 +1369,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Top products'**
   String get topProducts;
+
+  /// No description provided for @topProductNetUnits.
+  ///
+  /// In en, this message translates to:
+  /// **'Net units: {count} · SKU {sku}'**
+  String topProductNetUnits(Object count, Object sku);
 
   /// No description provided for @expensesByCategory.
   ///

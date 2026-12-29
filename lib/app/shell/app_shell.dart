@@ -79,9 +79,15 @@ class _AppShellState extends ConsumerState<AppShell>
         '/dashboard',
         l10n.navDashboard,
         Icons.dashboard_outlined,
+        AppColors.dashboard,
       ),
       if (session.can(ZxPermission.processSales.code))
-        _NavDestination('/pos', l10n.navPos, Icons.point_of_sale_outlined),
+        _NavDestination(
+          '/pos',
+          l10n.navPos,
+          Icons.point_of_sale_outlined,
+          AppColors.sales,
+        ),
       if (session.can(ZxPermission.processSales.code) ||
           session.can(ZxPermission.viewReports.code) ||
           session.can(ZxPermission.refundTransactions.code))
@@ -89,48 +95,56 @@ class _AppShellState extends ConsumerState<AppShell>
           '/sales',
           l10n.navSales,
           Icons.receipt_long_outlined,
+          AppColors.sales,
         ),
       if (session.can(ZxPermission.manageOrders.code))
         _NavDestination(
           '/orders',
           l10n.navOrders,
           Icons.shopping_bag_outlined,
+          AppColors.orders,
         ),
       if (session.can(ZxPermission.manageDeliveries.code))
         _NavDestination(
           '/deliveries',
           l10n.navDeliveries,
           Icons.delivery_dining_outlined,
+          AppColors.deliveries,
         ),
       if (session.can(ZxPermission.viewCustomers.code))
         _NavDestination(
           '/customers',
           l10n.navCustomers,
           Icons.people_outline,
+          AppColors.customers,
         ),
       if (session.can(ZxPermission.managePurchases.code))
         _NavDestination(
           '/purchases',
           l10n.navPurchases,
           Icons.local_shipping_outlined,
+          AppColors.purchases,
         ),
       if (session.can(ZxPermission.viewProducts.code))
         _NavDestination(
           '/products',
           l10n.navProducts,
           Icons.inventory_2_outlined,
+          AppColors.products,
         ),
       if (session.can(ZxPermission.viewInventory.code))
         _NavDestination(
           '/inventory',
           l10n.navInventory,
           Icons.warehouse_outlined,
+          AppColors.inventory,
         ),
       if (session.can(ZxPermission.manageExpenses.code))
         _NavDestination(
           '/expenses',
           l10n.navExpenses,
           Icons.payments_outlined,
+          AppColors.expenses,
         ),
       if (session.can(ZxPermission.viewReports.code) ||
           session.can(ZxPermission.viewAccounting.code))
@@ -138,35 +152,41 @@ class _AppShellState extends ConsumerState<AppShell>
           '/reports',
           l10n.navReports,
           Icons.bar_chart_outlined,
+          AppColors.reports,
         ),
       if (session.can(ZxPermission.viewAccounting.code))
         _NavDestination(
           '/accounting',
           l10n.navAccounting,
           Icons.account_balance_outlined,
+          AppColors.accounting,
         ),
       if (session.can(ZxPermission.manageBranches.code))
         _NavDestination(
           '/settings/branches',
           l10n.navBranches,
           Icons.store_mall_directory_outlined,
+          AppColors.branches,
         ),
       if (session.can(ZxPermission.manageSettings.code))
         _NavDestination(
           '/settings/shop-info',
           l10n.navShopInfo,
           Icons.storefront_outlined,
+          AppColors.products,
         ),
       if (session.can(ZxPermission.manageSettings.code))
         _NavDestination(
           '/settings/maintenance',
           l10n.navMaintenance,
           Icons.settings_outlined,
+          AppColors.settings,
         ),
       _NavDestination(
         '/settings/app-info',
         l10n.navAppInfo,
         Icons.info_outline,
+        AppColors.information,
       ),
     ];
     final selected = items.indexWhere(
@@ -189,7 +209,24 @@ class _AppShellState extends ConsumerState<AppShell>
                       message: items[index].label,
                       child: ListTile(
                         selected: index == selected,
-                        leading: Icon(items[index].icon),
+                        leading: Container(
+                          width: 40,
+                          height: 40,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: (index == selected
+                                    ? Theme.of(context).colorScheme.primary
+                                    : items[index].color)
+                                .withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Icon(
+                            items[index].icon,
+                            color: index == selected
+                                ? Theme.of(context).colorScheme.primary
+                                : items[index].color,
+                          ),
+                        ),
                         title:
                             _showMenuLabels ? Text(items[index].label) : null,
                         contentPadding: EdgeInsets.symmetric(
@@ -480,10 +517,11 @@ class _AppShellState extends ConsumerState<AppShell>
 }
 
 class _NavDestination {
-  const _NavDestination(this.route, this.label, this.icon);
+  const _NavDestination(this.route, this.label, this.icon, this.color);
   final String route;
   final String label;
   final IconData icon;
+  final Color color;
 }
 
 class _SessionLockOverlay extends StatefulWidget {

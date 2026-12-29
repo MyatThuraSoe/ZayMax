@@ -636,6 +636,16 @@ class AppLocalizationsMy extends AppLocalizations {
   String get expenseRecorded => 'အသုံးစရိတ် မှတ်တမ်းတင်ပြီးပါပြီ။';
 
   @override
+  String get accessDeniedTitle => 'ဝင်ရောက်ခွင့်မရှိပါ';
+
+  @override
+  String get accessDeniedDescription =>
+      'သင့်လက်ရှိအခန်းကဏ္ဍတွင် ဤစာမျက်နှာကို ဖွင့်ရန် ခွင့်ပြုချက်မရှိပါ။ လိုအပ်သောခွင့်ပြုချက်အတွက် စီမံခန့်ခွဲသူကို ဆက်သွယ်ပါ။';
+
+  @override
+  String get backToDashboard => 'ပင်မစာမျက်နှာသို့ ပြန်ရန်';
+
+  @override
   String get reportsTitle => 'အစီရင်ခံစာနှင့် စာရင်းကိုင်';
 
   @override
@@ -655,6 +665,14 @@ class AppLocalizationsMy extends AppLocalizations {
   String get returns => 'ပြန်အပ်မှုများ';
 
   @override
+  String get profitReportsAccessDenied =>
+      'Profit and COGS details are hidden because your role does not include permission to view profit reports. Ask an administrator to grant access.';
+
+  @override
+  String get costPricesAccessDenied =>
+      'Inventory cost details are hidden because your role does not include permission to view cost prices. Ask an administrator to grant access.';
+
+  @override
   String get cogs => 'ရောင်းကုန်တန်ဖိုး';
 
   @override
@@ -671,6 +689,11 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get topProducts => 'အရောင်းရဆုံးကုန်ပစ္စည်းများ';
+
+  @override
+  String topProductNetUnits(Object count, Object sku) {
+    return 'ပြန်အမ်းပြီးနောက် အရေအတွက်: $count · SKU $sku';
+  }
 
   @override
   String get expensesByCategory => 'အမျိုးအစားအလိုက် အသုံးစရိတ်';

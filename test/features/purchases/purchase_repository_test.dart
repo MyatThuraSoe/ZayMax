@@ -276,6 +276,12 @@ void main() {
       () async {
     final purchaseId = await createPurchase('po-return');
     await receive(purchaseId);
+    final higherCostPurchase = await createPurchase(
+      'po-higher-cost',
+      quantity: 2,
+      unitCostMinor: 5000,
+    );
+    await receive(higherCostPurchase);
 
     final returned = await purchases.returnToSupplier(
       organizationId: organizationId,
@@ -309,11 +315,18 @@ void main() {
     expect(detail.lines.single.returnableQuantity, 2);
 
     final level = await database.select(database.inventoryLevels).getSingle();
-    expect(level.quantityOnHand, 2);
+    expect(level.quantityOnHand, 4);
     final movements = await database.select(database.stockMovements).get();
-    expect(movements, hasLength(2));
+    expect(movements, hasLength(3));
     expect(movements.last.movementType, StockMovementType.supplierReturn.code);
     expect(movements.last.quantityDelta, -2);
+    final returnedItem =
+        await database.select(database.supplierReturnItems).getSingle();
+    expect(returnedItem.unitCostMinor, 3667);
+    expect(returnedItem.lineTotalMinor, 7334);
+    final supplierReturn =
+        await database.select(database.supplierReturns).getSingle();
+    expect(supplierReturn.totalMinor, 6000);
   });
 
   test('supplier over-return is rejected and leaves stock unchanged', () async {

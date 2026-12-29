@@ -20,13 +20,17 @@ class AccountingRepositoryImpl implements AccountingRepository {
 
   static const _defaultAccounts = [
     ('1000', 'Cash', 'asset', 'debit'),
+    ('1100', 'Customer receivables', 'asset', 'debit'),
     ('1300', 'Inventory', 'asset', 'debit'),
     ('4000', 'Sales revenue', 'revenue', 'credit'),
     ('4100', 'Sales returns', 'revenue', 'debit'),
     ('5000', 'Purchases', 'expense', 'debit'),
     ('5100', 'Expenses', 'expense', 'debit'),
     ('5200', 'Cost of goods sold', 'expense', 'debit'),
+    ('5300', 'Supplier return variance', 'expense', 'debit'),
     ('2000', 'Supplier payables', 'liability', 'credit'),
+    ('2100', 'Sales tax payable', 'liability', 'credit'),
+    ('2200', 'Customer deposits', 'liability', 'credit'),
     ('1200', 'Supplier credit receivable', 'asset', 'debit'),
   ];
 
@@ -223,6 +227,14 @@ class AccountingRepositoryImpl implements AccountingRepository {
               ))
             .getSingleOrNull();
         if (existing?.status == 'closed') return;
+        await (_database.delete(_database.accountingJournalEntries)
+              ..where(
+                (row) =>
+                    row.organizationId.equals(organizationId) &
+                    row.occurredAt.isBiggerOrEqualValue(from) &
+                    row.occurredAt.isSmallerThanValue(to),
+              ))
+            .go();
         final transactions = await (_database.select(
           _database.financialTransactions,
         )..where(
@@ -255,6 +267,23 @@ class AccountingRepositoryImpl implements AccountingRepository {
             event: event,
           );
         }
+        final supplierReturns = await (_database.select(
+          _database.supplierReturns,
+        )..where(
+                (row) =>
+                    row.organizationId.equals(organizationId) &
+                    row.status.equals('completed') &
+                    row.completedAt.isBiggerOrEqualValue(from) &
+                    row.completedAt.isSmallerThanValue(to),
+              ))
+            .get();
+        for (final supplierReturn in supplierReturns) {
+          await _createSupplierReturnLines(
+            organizationId: organizationId,
+            userId: userId,
+            supplierReturn: supplierReturn,
+          );
+        }
         final saleItems = await (_database.select(_database.saleItems).join([
           innerJoin(
             _database.sales,
@@ -275,6 +304,197 @@ class AccountingRepositoryImpl implements AccountingRepository {
             userId: userId,
             sale: row.readTable(_database.sales),
             item: row.readTable(_database.saleItems),
+          );
+        }
+
+        Future<void> createSaleLines({
+          required String organizationId,
+          required String userId,
+          required SaleRow sale,
+        }) async {
+          if (sale.totalMinor < 0 ||
+              sale.taxMinor < 0 ||
+              sale.taxMinor > sale.totalMinor ||
+              sale.amountPaidMinor < 0 ||
+              sale.amountPaidMinor > sale.totalMinor) {
+            throw StateError('Sale ${sale.id} has invalid accounting totals.');
+          }
+
+          final orderSale = sale.idempotencyKey.startsWith('order:');
+          final cashOrDeposit = await _accountByCode(
+            organizationId,
+            orderSale ? '2200' : '1000',
+          );
+          final receivables = await _accountByCode(organizationId, '1100');
+          final revenue = await _accountByCode(organizationId, '4000');
+          final taxPayable = await _accountByCode(organizationId, '2100');
+          final journalId = 'sale:${sale.id}';
+          final revenueMinor = sale.totalMinor - sale.taxMinor;
+          final unpaidMinor = sale.totalMinor - sale.amountPaidMinor;
+
+          if (sale.amountPaidMinor > 0) {
+            await _insertJournalLine(
+              organizationId: organizationId,
+              userId: userId,
+              journalId: journalId,
+              transactionType: 'sale',
+              referenceType: 'sale',
+              referenceId: sale.id,
+              occurredAt: sale.completedAt,
+              account: cashOrDeposit,
+              debitMinor: sale.amountPaidMinor,
+              creditMinor: 0,
+              suffix: sale.id,
+            );
+          }
+          if (!orderSale && unpaidMinor > 0) {
+            await _insertJournalLine(
+              organizationId: organizationId,
+              userId: userId,
+              journalId: journalId,
+              transactionType: 'sale',
+              referenceType: 'sale',
+              referenceId: sale.id,
+              occurredAt: sale.completedAt,
+              account: receivables,
+              debitMinor: unpaidMinor,
+              creditMinor: 0,
+              suffix: sale.id,
+            );
+          } else if (orderSale && unpaidMinor > 0) {
+            throw StateError(
+              'Completed order sale ${sale.id} is not fully paid.',
+            );
+          }
+          if (revenueMinor > 0) {
+            await _insertJournalLine(
+              organizationId: organizationId,
+              userId: userId,
+              journalId: journalId,
+              transactionType: 'sale',
+              referenceType: 'sale',
+              referenceId: sale.id,
+              occurredAt: sale.completedAt,
+              account: revenue,
+              debitMinor: 0,
+              creditMinor: revenueMinor,
+              suffix: sale.id,
+            );
+          }
+          if (sale.taxMinor > 0) {
+            await _insertJournalLine(
+              organizationId: organizationId,
+              userId: userId,
+              journalId: journalId,
+              transactionType: 'sale',
+              referenceType: 'sale',
+              referenceId: sale.id,
+              occurredAt: sale.completedAt,
+              account: taxPayable,
+              debitMinor: 0,
+              creditMinor: sale.taxMinor,
+              suffix: sale.id,
+            );
+          }
+        }
+
+        Future<void> createSaleReturnLines({
+          required String organizationId,
+          required String userId,
+          required SaleReturnRow saleReturn,
+        }) async {
+          if (saleReturn.refundMinor < 0 ||
+              saleReturn.taxRefundMinor < 0 ||
+              saleReturn.taxRefundMinor > saleReturn.refundMinor) {
+            throw StateError(
+              'Sale return ${saleReturn.id} has invalid accounting totals.',
+            );
+          }
+
+          final salesReturns = await _accountByCode(organizationId, '4100');
+          final taxPayable = await _accountByCode(organizationId, '2100');
+          final cash = await _accountByCode(organizationId, '1000');
+          final journalId = 'sale_return:${saleReturn.id}';
+          final netRefundMinor =
+              saleReturn.refundMinor - saleReturn.taxRefundMinor;
+
+          if (netRefundMinor > 0) {
+            await _insertJournalLine(
+              organizationId: organizationId,
+              userId: userId,
+              journalId: journalId,
+              transactionType: 'customer_refund',
+              referenceType: 'sale_return',
+              referenceId: saleReturn.id,
+              occurredAt: saleReturn.completedAt,
+              account: salesReturns,
+              debitMinor: netRefundMinor,
+              creditMinor: 0,
+              suffix: saleReturn.id,
+            );
+          }
+          if (saleReturn.taxRefundMinor > 0) {
+            await _insertJournalLine(
+              organizationId: organizationId,
+              userId: userId,
+              journalId: journalId,
+              transactionType: 'customer_refund',
+              referenceType: 'sale_return',
+              referenceId: saleReturn.id,
+              occurredAt: saleReturn.completedAt,
+              account: taxPayable,
+              debitMinor: saleReturn.taxRefundMinor,
+              creditMinor: 0,
+              suffix: saleReturn.id,
+            );
+          }
+          if (saleReturn.refundMinor > 0) {
+            await _insertJournalLine(
+              organizationId: organizationId,
+              userId: userId,
+              journalId: journalId,
+              transactionType: 'customer_refund',
+              referenceType: 'sale_return',
+              referenceId: saleReturn.id,
+              occurredAt: saleReturn.completedAt,
+              account: cash,
+              debitMinor: 0,
+              creditMinor: saleReturn.refundMinor,
+              suffix: saleReturn.id,
+            );
+          }
+        }
+
+        final sales = await (_database.select(_database.sales)
+              ..where(
+                (row) =>
+                    row.organizationId.equals(organizationId) &
+                    row.status
+                        .isIn(['completed', 'partially_returned', 'returned']) &
+                    row.completedAt.isBiggerOrEqualValue(from) &
+                    row.completedAt.isSmallerThanValue(to),
+              ))
+            .get();
+        for (final sale in sales) {
+          await createSaleLines(
+            organizationId: organizationId,
+            userId: userId,
+            sale: sale,
+          );
+        }
+        final saleReturns = await (_database.select(_database.saleReturns)
+              ..where(
+                (row) =>
+                    row.organizationId.equals(organizationId) &
+                    row.completedAt.isBiggerOrEqualValue(from) &
+                    row.completedAt.isSmallerThanValue(to),
+              ))
+            .get();
+        for (final saleReturn in saleReturns) {
+          await createSaleReturnLines(
+            organizationId: organizationId,
+            userId: userId,
+            saleReturn: saleReturn,
           );
         }
         final returnItems = await (_database
@@ -535,6 +755,106 @@ class AccountingRepositoryImpl implements AccountingRepository {
     );
   }
 
+  Future<void> _createSupplierReturnLines({
+    required String organizationId,
+    required String userId,
+    required SupplierReturnRow supplierReturn,
+  }) async {
+    if (supplierReturn.totalMinor < 0 ||
+        supplierReturn.reimbursementMinor < 0 ||
+        supplierReturn.reimbursementMinor > supplierReturn.totalMinor) {
+      throw StateError(
+        'Supplier return ${supplierReturn.id} has invalid settlement totals.',
+      );
+    }
+
+    final items = await (_database.select(_database.supplierReturnItems)
+          ..where((row) => row.supplierReturnId.equals(supplierReturn.id)))
+        .get();
+    if (items.isEmpty ||
+        items.any(
+          (item) =>
+              item.quantity <= 0 ||
+              item.unitCostMinor < 0 ||
+              item.lineTotalMinor != item.quantity * item.unitCostMinor,
+        )) {
+      throw StateError(
+        'Supplier return ${supplierReturn.id} has invalid inventory costs.',
+      );
+    }
+
+    final inventoryCostMinor =
+        items.fold<int>(0, (total, item) => total + item.lineTotalMinor);
+    final settlementAccountCode = switch (supplierReturn.settlementType) {
+      'credit' => '1200',
+      'reimbursement' => '1000',
+      // Older records may have a reimbursement amount but the default
+      // settlement type; those were always paid as cash.
+      'none' => '1000',
+      _ => throw StateError(
+          'Supplier return ${supplierReturn.id} has an unknown settlement.',
+        ),
+    };
+    final journalId = 'supplier_return:${supplierReturn.id}';
+    const transactionType = 'supplier_return';
+
+    if (supplierReturn.reimbursementMinor > 0) {
+      final settlementAccount = await _accountByCode(
+        organizationId,
+        settlementAccountCode,
+      );
+      await _insertJournalLine(
+        organizationId: organizationId,
+        userId: userId,
+        journalId: journalId,
+        transactionType: transactionType,
+        referenceType: 'supplier_return',
+        referenceId: supplierReturn.id,
+        occurredAt: supplierReturn.completedAt,
+        account: settlementAccount,
+        debitMinor: supplierReturn.reimbursementMinor,
+        creditMinor: 0,
+        suffix: supplierReturn.id,
+      );
+    }
+
+    final varianceMinor =
+        inventoryCostMinor - supplierReturn.reimbursementMinor;
+    if (varianceMinor != 0) {
+      final varianceAccount = await _accountByCode(organizationId, '5300');
+      await _insertJournalLine(
+        organizationId: organizationId,
+        userId: userId,
+        journalId: journalId,
+        transactionType: transactionType,
+        referenceType: 'supplier_return',
+        referenceId: supplierReturn.id,
+        occurredAt: supplierReturn.completedAt,
+        account: varianceAccount,
+        debitMinor: varianceMinor > 0 ? varianceMinor : 0,
+        creditMinor: varianceMinor < 0 ? -varianceMinor : 0,
+        suffix: supplierReturn.id,
+      );
+    }
+
+    if (inventoryCostMinor > 0) {
+      final inventory = await _accountByCode(organizationId, '1300');
+      await _insertJournalLine(
+        organizationId: organizationId,
+        userId: userId,
+        journalId: journalId,
+        transactionType: transactionType,
+        referenceType: 'supplier_return',
+        referenceId: supplierReturn.id,
+        occurredAt: supplierReturn.completedAt,
+        account: inventory,
+        debitMinor: 0,
+        creditMinor: inventoryCostMinor,
+        suffix: supplierReturn.id,
+      );
+    }
+  }
+
   Future<void> _createSaleCogsLines({
     required String organizationId,
     required String userId,
@@ -686,14 +1006,12 @@ class AccountingRepositoryImpl implements AccountingRepository {
 
   (String, String)? _mapping(String transactionType) =>
       switch (transactionType) {
-        'sale_payment' || 'order_payment' => ('1000', '4000'),
-        'customer_refund' => ('4100', '1000'),
+        'customer_payment' => ('1000', '1100'),
+        'order_payment' => ('1000', '2200'),
         'purchase_payment' => ('2000', '1000'),
         'expense' => ('5100', '1000'),
         'expense_reversal' => ('1000', '5100'),
-        'supplier_return_reimbursement' => ('1000', '1300'),
-        'supplier_return_credit' => ('1200', '1300'),
-        'order_cancelled_refund' => ('4000', '1000'),
+        'order_cancelled_refund' => ('2200', '1000'),
         _ => null,
       };
 }
