@@ -9,6 +9,8 @@ import 'package:zaymax/core/errors/app_failure.dart';
 import 'package:zaymax/core/utils/result.dart';
 import 'package:zaymax/features/inventory/data/inventory_repository_impl.dart';
 import 'package:zaymax/features/inventory/domain/entities/inventory_entities.dart';
+import 'package:zaymax/features/customers/data/customer_repository_impl.dart';
+import 'package:zaymax/features/customers/domain/entities/customer_entities.dart';
 import 'package:zaymax/features/sales/data/sales_repository_impl.dart';
 import 'package:zaymax/features/sales/domain/entities/sales_entities.dart';
 
@@ -233,7 +235,7 @@ void main() {
     );
 
     final sale = (result as Success<CompletedSale>).value;
-    expect(sale.amountPaidMinor, 11000);
+    expect(sale.amountPaidMinor, 10000);
     expect(sale.changeMinor, 1000);
     final payments = await database.select(database.salePayments).get();
     expect(payments.map((payment) => payment.paymentMethod), ['cash', 'card']);
@@ -385,6 +387,184 @@ void main() {
     expect(secondSale.id, firstSale.id);
     expect(await onHand(variantA), 7);
     expect(await database.select(database.sales).get(), hasLength(1));
+  });
+
+  test(
+      'customer credit posts only paid tenders to cash and the rest to account',
+      () async {
+    await stock(variantA, 5);
+    await database.into(database.customers).insert(
+          CustomersCompanion.insert(
+            id: 'credit-customer',
+            organizationId: org,
+            name: 'Credit customer',
+            creditLimitMinor: const Value(16000),
+          ),
+        );
+
+    final partial = await sales.completeCashSale(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: const SaleDraft(
+        branchId: branch,
+        customerId: 'credit-customer',
+        lines: [
+          SaleLineDraft(variantId: variantA, quantity: 2, unitPriceMinor: 5000)
+        ],
+        tenderedMinor: 4000,
+        idempotencyKey: 'checkout-credit-partial',
+      ),
+    );
+    final partialSale = (partial as Success<CompletedSale>).value;
+    expect(partialSale.amountPaidMinor, 4000);
+    expect(partialSale.totalMinor, 10000);
+    expect(
+        (await database.select(database.financialTransactions).get())
+            .map((row) => row.amountMinor),
+        [4000]);
+    final firstAccountEntry =
+        await (database.select(database.customerTransactions)
+              ..where((row) => row.referenceId.equals(partialSale.id)))
+            .getSingle();
+    expect(firstAccountEntry.amountMinor, 6000);
+    expect(firstAccountEntry.balanceAfterMinor, 6000);
+    final customerSummary =
+        await sales.watchCustomers(organizationId: org).first;
+    expect(customerSummary.single.balanceMinor, 6000);
+    expect(customerSummary.single.creditLimitMinor, 16000);
+
+    final onAccount = await sales.completeCashSale(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: const SaleDraft(
+        branchId: branch,
+        customerId: 'credit-customer',
+        lines: [
+          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000)
+        ],
+        tenderedMinor: 0,
+        idempotencyKey: 'checkout-credit-full',
+      ),
+    );
+    expect(onAccount, isA<Success<CompletedSale>>());
+    expect(await database.select(database.salePayments).get(), hasLength(1));
+    expect(await database.select(database.financialTransactions).get(),
+        hasLength(1));
+    final accountEntries =
+        await database.select(database.customerTransactions).get();
+    expect(accountEntries.map((row) => row.amountMinor), [6000, 5000]);
+    expect(accountEntries.last.balanceAfterMinor, 11000);
+  });
+
+  test('credit sale exceeding the configured limit is rejected atomically',
+      () async {
+    await stock(variantA, 4);
+    await database.into(database.customers).insert(
+          CustomersCompanion.insert(
+            id: 'limited-customer',
+            organizationId: org,
+            name: 'Limited customer',
+            creditLimitMinor: const Value(5999),
+          ),
+        );
+
+    final result = await sales.completeCashSale(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: const SaleDraft(
+        branchId: branch,
+        customerId: 'limited-customer',
+        lines: [
+          SaleLineDraft(variantId: variantA, quantity: 2, unitPriceMinor: 5000)
+        ],
+        tenderedMinor: 4000,
+        idempotencyKey: 'checkout-credit-over-limit',
+      ),
+    );
+
+    expect(result, isA<FailureResult<CompletedSale>>());
+    expect(await onHand(variantA), 4);
+    expect(await database.select(database.sales).get(), isEmpty);
+    expect(await database.select(database.customerTransactions).get(), isEmpty);
+    expect(
+        await database.select(database.financialTransactions).get(), isEmpty);
+  });
+
+  test('customer settlement reduces debt and records one cash inflow',
+      () async {
+    final customerRepository = CustomerRepositoryImpl(database);
+    await database.into(database.customers).insert(
+          CustomersCompanion.insert(
+            id: 'settlement-customer',
+            organizationId: org,
+            name: 'Settlement customer',
+          ),
+        );
+    await database.into(database.customerTransactions).insert(
+          CustomerTransactionsCompanion.insert(
+            id: 'opening-debt',
+            organizationId: org,
+            customerId: 'settlement-customer',
+            transactionType: 'opening_balance',
+            amountMinor: 7000,
+            balanceAfterMinor: 7000,
+          ),
+        );
+    const payment = CustomerPaymentDraft(
+      branchId: branch,
+      amountMinor: 2500,
+      paymentMethod: 'wavepay',
+      idempotencyKey: 'settlement-once',
+      reference: 'wave receipt 42',
+    );
+
+    final first = await customerRepository.recordPayment(
+      organizationId: org,
+      userId: user,
+      customerId: 'settlement-customer',
+      payment: payment,
+    );
+    final retry = await customerRepository.recordPayment(
+      organizationId: org,
+      userId: user,
+      customerId: 'settlement-customer',
+      payment: payment,
+    );
+
+    expect(first, isA<Success<void>>());
+    expect(retry, isA<Success<void>>());
+    final entries = await database.select(database.customerTransactions).get();
+    expect(entries, hasLength(2));
+    expect(entries.last.amountMinor, -2500);
+    expect(entries.last.balanceAfterMinor, 4500);
+    final detail = await customerRepository.customerDetail(
+      organizationId: org,
+      customerId: 'settlement-customer',
+    );
+    expect(detail?.balanceMinor, 4500);
+    final financial =
+        await database.select(database.financialTransactions).get();
+    expect(financial, hasLength(1));
+    expect(financial.single.amountMinor, 2500);
+    expect(financial.single.paymentMethod, 'wavepay');
+
+    final overpayment = await customerRepository.recordPayment(
+      organizationId: org,
+      userId: user,
+      customerId: 'settlement-customer',
+      payment: const CustomerPaymentDraft(
+        branchId: branch,
+        amountMinor: 5000,
+        paymentMethod: 'cash',
+        idempotencyKey: 'settlement-overpay',
+      ),
+    );
+    expect(overpayment, isA<FailureResult<void>>());
+    expect(await database.select(database.customerTransactions).get(),
+        hasLength(2));
   });
 
   test('tendered cash below the total is rejected', () async {

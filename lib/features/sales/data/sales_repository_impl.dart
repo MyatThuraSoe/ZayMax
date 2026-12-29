@@ -103,32 +103,37 @@ class SalesRepositoryImpl implements SalesRepository {
     required String organizationId,
     String query = '',
   }) {
-    final select = _database.select(_database.customers)
-      ..where(
-        (customer) =>
-            customer.organizationId.equals(organizationId) &
-            customer.isActive.equals(true) &
-            customer.deletedAt.isNull(),
-      )
-      ..orderBy([(customer) => OrderingTerm.asc(customer.name)]);
     final normalized = query.trim().toLowerCase();
-    return select.watch().map(
-          (rows) => rows
-              .where(
-                (row) =>
-                    normalized.isEmpty ||
-                    row.name.toLowerCase().contains(normalized) ||
-                    (row.phone ?? '').toLowerCase().contains(normalized),
-              )
-              .map(
-                (row) => CustomerSummary(
-                  id: row.id,
-                  name: row.name,
-                  phone: row.phone,
-                ),
-              )
-              .toList(),
-        );
+    return _database
+        .customSelect(
+          'SELECT c.id, c.name, c.phone, c.credit_limit_minor, '
+          '(SELECT COALESCE(SUM(t.amount_minor), 0) FROM customer_transactions t '
+          ' WHERE t.organization_id = c.organization_id AND t.customer_id = c.id) '
+          'AS balance_minor FROM customers c '
+          'WHERE c.organization_id = ? AND c.is_active = 1 AND c.deleted_at IS NULL '
+          'ORDER BY c.name COLLATE NOCASE',
+          variables: [Variable.withString(organizationId)],
+          readsFrom: {_database.customers, _database.customerTransactions},
+        )
+        .watch()
+        .map((rows) => [
+              for (final row in rows)
+                if (normalized.isEmpty ||
+                    row
+                        .read<String>('name')
+                        .toLowerCase()
+                        .contains(normalized) ||
+                    (row.read<String?>('phone') ?? '')
+                        .toLowerCase()
+                        .contains(normalized))
+                  CustomerSummary(
+                    id: row.read<String>('id'),
+                    name: row.read<String>('name'),
+                    phone: row.read<String?>('phone'),
+                    balanceMinor: row.read<int>('balance_minor'),
+                    creditLimitMinor: row.read<int>('credit_limit_minor'),
+                  ),
+            ]);
   }
 
   @override
@@ -250,12 +255,14 @@ class SalesRepositoryImpl implements SalesRepository {
       );
       final total = taxableMinor + tax;
       final tenders = draft.payments.isEmpty
-          ? [
-              SalePaymentDraft(
-                paymentMethod: SalePaymentMethod.cash,
-                amountMinor: draft.tenderedMinor,
-              ),
-            ]
+          ? draft.tenderedMinor > 0
+              ? [
+                  SalePaymentDraft(
+                    paymentMethod: SalePaymentMethod.cash,
+                    amountMinor: draft.tenderedMinor,
+                  ),
+                ]
+              : const <SalePaymentDraft>[]
           : draft.payments;
       if (tenders.any((tender) => tender.amountMinor <= 0)) {
         throw const _SaleRuleException(
@@ -267,8 +274,10 @@ class SalesRepositoryImpl implements SalesRepository {
           .fold<int>(0, (sum, tender) => sum + tender.amountMinor);
       final totalTendered =
           tenders.fold<int>(0, (sum, tender) => sum + tender.amountMinor);
-      if (totalTendered < total) {
-        throw const _SaleRuleException('Payment must cover the sale total.');
+      if (totalTendered < total && draft.customerId == null) {
+        throw const _SaleRuleException(
+          'A customer is required to charge the remaining balance to account.',
+        );
       }
       if (nonCashTendered > total) {
         throw const _SaleRuleException(
@@ -329,6 +338,45 @@ class SalesRepositoryImpl implements SalesRepository {
           organizationId: organizationId,
           occurredAt: now,
         );
+        final unpaidMinor = total > totalTendered ? total - totalTendered : 0;
+        if (unpaidMinor > 0) {
+          final customer = await (_database.select(_database.customers)
+                ..where(
+                  (row) =>
+                      row.id.equals(draft.customerId!) &
+                      row.organizationId.equals(organizationId) &
+                      row.isActive.equals(true) &
+                      row.deletedAt.isNull(),
+                ))
+              .getSingleOrNull();
+          if (customer == null) {
+            throw const _SaleRuleException(
+                'Select an active customer for credit.');
+          }
+          if (customer.creditLimitMinor <= 0) {
+            throw const _SaleRuleException(
+              'This customer is not enabled for account credit.',
+            );
+          }
+          final balanceExpression =
+              _database.customerTransactions.amountMinor.sum();
+          final balanceRow =
+              await (_database.selectOnly(_database.customerTransactions)
+                    ..addColumns([balanceExpression])
+                    ..where(
+                      _database.customerTransactions.organizationId
+                              .equals(organizationId) &
+                          _database.customerTransactions.customerId
+                              .equals(customer.id),
+                    ))
+                  .getSingle();
+          final currentBalance = balanceRow.read(balanceExpression) ?? 0;
+          if (currentBalance + unpaidMinor > customer.creditLimitMinor) {
+            throw const _SaleRuleException(
+              'The remaining balance would exceed the customer credit limit.',
+            );
+          }
+        }
 
         await _database.into(_database.sales).insert(
               SalesCompanion.insert(
@@ -342,7 +390,7 @@ class SalesRepositoryImpl implements SalesRepository {
                 discountMinor: Value(discount),
                 taxMinor: Value(tax),
                 totalMinor: total,
-                amountPaidMinor: totalTendered,
+                amountPaidMinor: totalTendered - change,
                 changeMinor: Value(change),
                 note: Value(_nullableTrim(draft.note)),
                 idempotencyKey: draft.idempotencyKey,
@@ -482,6 +530,37 @@ class SalesRepositoryImpl implements SalesRepository {
                 ),
               );
         }
+        if (unpaidMinor > 0 && draft.customerId != null) {
+          final balanceExpression =
+              _database.customerTransactions.amountMinor.sum();
+          final balanceRow =
+              await (_database.selectOnly(_database.customerTransactions)
+                    ..addColumns([balanceExpression])
+                    ..where(
+                      _database.customerTransactions.organizationId
+                              .equals(organizationId) &
+                          _database.customerTransactions.customerId
+                              .equals(draft.customerId!),
+                    ))
+                  .getSingle();
+          final balanceAfter =
+              (balanceRow.read(balanceExpression) ?? 0) + unpaidMinor;
+          await _database.into(_database.customerTransactions).insert(
+                CustomerTransactionsCompanion.insert(
+                  id: _uuid.v4(),
+                  organizationId: organizationId,
+                  customerId: draft.customerId!,
+                  transactionType: 'sale_credit',
+                  referenceType: const Value('sale'),
+                  referenceId: Value(saleId),
+                  amountMinor: unpaidMinor,
+                  balanceAfterMinor: balanceAfter,
+                  note: Value('Credit balance for $receiptNumber'),
+                  createdBy: Value(userId),
+                  createdAt: Value(now),
+                ),
+              );
+        }
         await _syncOutbox.enqueue(
           organizationId: organizationId,
           entityType: 'sale',
@@ -506,7 +585,7 @@ class SalesRepositoryImpl implements SalesRepository {
           discountMinor: discount,
           taxMinor: tax,
           totalMinor: total,
-          amountPaidMinor: totalTendered,
+          amountPaidMinor: totalTendered - change,
           changeMinor: change,
           completedAt: now,
         );

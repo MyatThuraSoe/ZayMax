@@ -10102,6 +10102,14 @@ class $CustomersTable extends Customers
   late final GeneratedColumn<String> address = GeneratedColumn<String>(
       'address', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _creditLimitMinorMeta =
+      const VerificationMeta('creditLimitMinor');
+  @override
+  late final GeneratedColumn<int> creditLimitMinor = GeneratedColumn<int>(
+      'credit_limit_minor', aliasedName, false,
+      type: DriftSqlType.int,
+      requiredDuringInsert: false,
+      defaultValue: const Constant(0));
   static const VerificationMeta _isActiveMeta =
       const VerificationMeta('isActive');
   @override
@@ -10150,6 +10158,7 @@ class $CustomersTable extends Customers
         phone,
         email,
         address,
+        creditLimitMinor,
         isActive,
         createdAt,
         updatedAt,
@@ -10197,6 +10206,12 @@ class $CustomersTable extends Customers
       context.handle(_addressMeta,
           address.isAcceptableOrUnknown(data['address']!, _addressMeta));
     }
+    if (data.containsKey('credit_limit_minor')) {
+      context.handle(
+          _creditLimitMinorMeta,
+          creditLimitMinor.isAcceptableOrUnknown(
+              data['credit_limit_minor']!, _creditLimitMinorMeta));
+    }
     if (data.containsKey('is_active')) {
       context.handle(_isActiveMeta,
           isActive.isAcceptableOrUnknown(data['is_active']!, _isActiveMeta));
@@ -10238,6 +10253,8 @@ class $CustomersTable extends Customers
           .read(DriftSqlType.string, data['${effectivePrefix}email']),
       address: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}address']),
+      creditLimitMinor: attachedDatabase.typeMapping.read(
+          DriftSqlType.int, data['${effectivePrefix}credit_limit_minor'])!,
       isActive: attachedDatabase.typeMapping
           .read(DriftSqlType.bool, data['${effectivePrefix}is_active'])!,
       createdAt: attachedDatabase.typeMapping
@@ -10264,6 +10281,7 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
   final String? phone;
   final String? email;
   final String? address;
+  final int creditLimitMinor;
   final bool isActive;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -10276,6 +10294,7 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
       this.phone,
       this.email,
       this.address,
+      required this.creditLimitMinor,
       required this.isActive,
       required this.createdAt,
       required this.updatedAt,
@@ -10296,6 +10315,7 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
     if (!nullToAbsent || address != null) {
       map['address'] = Variable<String>(address);
     }
+    map['credit_limit_minor'] = Variable<int>(creditLimitMinor);
     map['is_active'] = Variable<bool>(isActive);
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
@@ -10318,6 +10338,7 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
       address: address == null && nullToAbsent
           ? const Value.absent()
           : Value(address),
+      creditLimitMinor: Value(creditLimitMinor),
       isActive: Value(isActive),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
@@ -10338,6 +10359,7 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
       phone: serializer.fromJson<String?>(json['phone']),
       email: serializer.fromJson<String?>(json['email']),
       address: serializer.fromJson<String?>(json['address']),
+      creditLimitMinor: serializer.fromJson<int>(json['creditLimitMinor']),
       isActive: serializer.fromJson<bool>(json['isActive']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
@@ -10355,6 +10377,7 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
       'phone': serializer.toJson<String?>(phone),
       'email': serializer.toJson<String?>(email),
       'address': serializer.toJson<String?>(address),
+      'creditLimitMinor': serializer.toJson<int>(creditLimitMinor),
       'isActive': serializer.toJson<bool>(isActive),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
@@ -10370,6 +10393,7 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
           Value<String?> phone = const Value.absent(),
           Value<String?> email = const Value.absent(),
           Value<String?> address = const Value.absent(),
+          int? creditLimitMinor,
           bool? isActive,
           DateTime? createdAt,
           DateTime? updatedAt,
@@ -10382,6 +10406,7 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
         phone: phone.present ? phone.value : this.phone,
         email: email.present ? email.value : this.email,
         address: address.present ? address.value : this.address,
+        creditLimitMinor: creditLimitMinor ?? this.creditLimitMinor,
         isActive: isActive ?? this.isActive,
         createdAt: createdAt ?? this.createdAt,
         updatedAt: updatedAt ?? this.updatedAt,
@@ -10398,6 +10423,9 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
       phone: data.phone.present ? data.phone.value : this.phone,
       email: data.email.present ? data.email.value : this.email,
       address: data.address.present ? data.address.value : this.address,
+      creditLimitMinor: data.creditLimitMinor.present
+          ? data.creditLimitMinor.value
+          : this.creditLimitMinor,
       isActive: data.isActive.present ? data.isActive.value : this.isActive,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -10415,6 +10443,7 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
           ..write('phone: $phone, ')
           ..write('email: $email, ')
           ..write('address: $address, ')
+          ..write('creditLimitMinor: $creditLimitMinor, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -10425,8 +10454,19 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
   }
 
   @override
-  int get hashCode => Object.hash(id, organizationId, name, phone, email,
-      address, isActive, createdAt, updatedAt, deletedAt, version);
+  int get hashCode => Object.hash(
+      id,
+      organizationId,
+      name,
+      phone,
+      email,
+      address,
+      creditLimitMinor,
+      isActive,
+      createdAt,
+      updatedAt,
+      deletedAt,
+      version);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -10437,6 +10477,7 @@ class CustomerRow extends DataClass implements Insertable<CustomerRow> {
           other.phone == this.phone &&
           other.email == this.email &&
           other.address == this.address &&
+          other.creditLimitMinor == this.creditLimitMinor &&
           other.isActive == this.isActive &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
@@ -10451,6 +10492,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerRow> {
   final Value<String?> phone;
   final Value<String?> email;
   final Value<String?> address;
+  final Value<int> creditLimitMinor;
   final Value<bool> isActive;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
@@ -10464,6 +10506,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerRow> {
     this.phone = const Value.absent(),
     this.email = const Value.absent(),
     this.address = const Value.absent(),
+    this.creditLimitMinor = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -10478,6 +10521,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerRow> {
     this.phone = const Value.absent(),
     this.email = const Value.absent(),
     this.address = const Value.absent(),
+    this.creditLimitMinor = const Value.absent(),
     this.isActive = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -10494,6 +10538,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerRow> {
     Expression<String>? phone,
     Expression<String>? email,
     Expression<String>? address,
+    Expression<int>? creditLimitMinor,
     Expression<bool>? isActive,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
@@ -10508,6 +10553,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerRow> {
       if (phone != null) 'phone': phone,
       if (email != null) 'email': email,
       if (address != null) 'address': address,
+      if (creditLimitMinor != null) 'credit_limit_minor': creditLimitMinor,
       if (isActive != null) 'is_active': isActive,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -10524,6 +10570,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerRow> {
       Value<String?>? phone,
       Value<String?>? email,
       Value<String?>? address,
+      Value<int>? creditLimitMinor,
       Value<bool>? isActive,
       Value<DateTime>? createdAt,
       Value<DateTime>? updatedAt,
@@ -10537,6 +10584,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerRow> {
       phone: phone ?? this.phone,
       email: email ?? this.email,
       address: address ?? this.address,
+      creditLimitMinor: creditLimitMinor ?? this.creditLimitMinor,
       isActive: isActive ?? this.isActive,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -10566,6 +10614,9 @@ class CustomersCompanion extends UpdateCompanion<CustomerRow> {
     }
     if (address.present) {
       map['address'] = Variable<String>(address.value);
+    }
+    if (creditLimitMinor.present) {
+      map['credit_limit_minor'] = Variable<int>(creditLimitMinor.value);
     }
     if (isActive.present) {
       map['is_active'] = Variable<bool>(isActive.value);
@@ -10597,6 +10648,7 @@ class CustomersCompanion extends UpdateCompanion<CustomerRow> {
           ..write('phone: $phone, ')
           ..write('email: $email, ')
           ..write('address: $address, ')
+          ..write('creditLimitMinor: $creditLimitMinor, ')
           ..write('isActive: $isActive, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -41690,6 +41742,7 @@ typedef $$CustomersTableCreateCompanionBuilder = CustomersCompanion Function({
   Value<String?> phone,
   Value<String?> email,
   Value<String?> address,
+  Value<int> creditLimitMinor,
   Value<bool> isActive,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -41704,6 +41757,7 @@ typedef $$CustomersTableUpdateCompanionBuilder = CustomersCompanion Function({
   Value<String?> phone,
   Value<String?> email,
   Value<String?> address,
+  Value<int> creditLimitMinor,
   Value<bool> isActive,
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
@@ -41801,6 +41855,10 @@ class $$CustomersTableFilterComposer
 
   ColumnFilters<String> get address => $composableBuilder(
       column: $table.address, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get creditLimitMinor => $composableBuilder(
+      column: $table.creditLimitMinor,
+      builder: (column) => ColumnFilters(column));
 
   ColumnFilters<bool> get isActive => $composableBuilder(
       column: $table.isActive, builder: (column) => ColumnFilters(column));
@@ -41926,6 +41984,10 @@ class $$CustomersTableOrderingComposer
   ColumnOrderings<String> get address => $composableBuilder(
       column: $table.address, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<int> get creditLimitMinor => $composableBuilder(
+      column: $table.creditLimitMinor,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<bool> get isActive => $composableBuilder(
       column: $table.isActive, builder: (column) => ColumnOrderings(column));
 
@@ -41985,6 +42047,9 @@ class $$CustomersTableAnnotationComposer
 
   GeneratedColumn<String> get address =>
       $composableBuilder(column: $table.address, builder: (column) => column);
+
+  GeneratedColumn<int> get creditLimitMinor => $composableBuilder(
+      column: $table.creditLimitMinor, builder: (column) => column);
 
   GeneratedColumn<bool> get isActive =>
       $composableBuilder(column: $table.isActive, builder: (column) => column);
@@ -42120,6 +42185,7 @@ class $$CustomersTableTableManager extends RootTableManager<
             Value<String?> phone = const Value.absent(),
             Value<String?> email = const Value.absent(),
             Value<String?> address = const Value.absent(),
+            Value<int> creditLimitMinor = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
@@ -42134,6 +42200,7 @@ class $$CustomersTableTableManager extends RootTableManager<
             phone: phone,
             email: email,
             address: address,
+            creditLimitMinor: creditLimitMinor,
             isActive: isActive,
             createdAt: createdAt,
             updatedAt: updatedAt,
@@ -42148,6 +42215,7 @@ class $$CustomersTableTableManager extends RootTableManager<
             Value<String?> phone = const Value.absent(),
             Value<String?> email = const Value.absent(),
             Value<String?> address = const Value.absent(),
+            Value<int> creditLimitMinor = const Value.absent(),
             Value<bool> isActive = const Value.absent(),
             Value<DateTime> createdAt = const Value.absent(),
             Value<DateTime> updatedAt = const Value.absent(),
@@ -42162,6 +42230,7 @@ class $$CustomersTableTableManager extends RootTableManager<
             phone: phone,
             email: email,
             address: address,
+            creditLimitMinor: creditLimitMinor,
             isActive: isActive,
             createdAt: createdAt,
             updatedAt: updatedAt,

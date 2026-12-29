@@ -53,6 +53,13 @@ abstract interface class PurchaseRepository {
     required PurchaseReceiveDraft draft,
   });
 
+  Future<Result<void>> closePurchaseShort({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required PurchaseCloseDraft draft,
+  });
+
   Future<Result<String>> addPayment({
     required String organizationId,
     required String userId,

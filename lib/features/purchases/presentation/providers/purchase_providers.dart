@@ -287,6 +287,21 @@ class PurchaseActions {
         );
   }
 
+  Future<Result<void>> closeShort(PurchaseCloseDraft draft) async {
+    final values = _sessionValues();
+    if (values == null) {
+      return const FailureResult(
+        PermissionFailure('You are not allowed to manage purchases.'),
+      );
+    }
+    return _ref.read(purchaseRepositoryProvider).closePurchaseShort(
+          organizationId: values.$1,
+          userId: values.$2,
+          deviceId: await _deviceId(),
+          draft: draft,
+        );
+  }
+
   Future<Result<String>> pay({
     required String purchaseId,
     required int amountMinor,

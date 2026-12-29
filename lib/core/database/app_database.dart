@@ -280,6 +280,12 @@ WHERE id IN (
               'INTEGER NOT NULL DEFAULT 0',
             );
           }
+          if (from >= 5 && from < 21) {
+            await customStatement(
+              'ALTER TABLE customers ADD COLUMN credit_limit_minor '
+              'INTEGER NOT NULL DEFAULT 0',
+            );
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');

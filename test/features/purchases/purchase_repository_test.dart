@@ -387,6 +387,149 @@ void main() {
     expect(summaries.single.returnedMinor, 500);
   });
 
+  test('draft purchase can be closed short after partial receipt', () async {
+    final purchaseId = await createPurchase('po-short-close');
+    await receiveItems(purchaseId, 2);
+
+    final closeDraft = PurchaseCloseDraft(
+      purchaseId: purchaseId,
+      reason: 'Supplier cancelled remaining units',
+      idempotencyKey: 'close-po-short-close-real-$purchaseId',
+    );
+    final close = await purchases.closePurchaseShort(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: closeDraft,
+    );
+    expect(close, isA<Success<void>>());
+
+    final row = await (database.select(database.purchases)
+          ..where((table) => table.id.equals(purchaseId)))
+        .getSingle();
+    expect(row.status, 'closed_short');
+    expect(row.subtotalMinor, 6000);
+    expect(row.totalMinor, 6000);
+    expect(row.note, contains('Supplier cancelled remaining units'));
+
+    final item = await (database.select(database.purchaseItems)
+          ..where((table) => table.purchaseId.equals(purchaseId)))
+        .getSingle();
+    expect(item.quantityReceived, 2);
+    expect(
+      (await database.select(database.inventoryLevels).getSingle())
+          .quantityOnHand,
+      2,
+    );
+
+    final repeat = await purchases.closePurchaseShort(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: closeDraft,
+    );
+    expect(repeat, isA<Success<void>>());
+    expect(await database.select(database.stockMovements).get(), hasLength(1));
+    expect(
+      await database.select(database.purchaseReceiptEvents).get(),
+      hasLength(1),
+    );
+
+    final detail = await purchases.purchaseDetail(
+      organizationId: organizationId,
+      purchaseId: purchaseId,
+    );
+    expect(detail!.status, 'closed_short');
+    expect(detail.closeReason, 'Supplier cancelled remaining units');
+  });
+
+  test('short close requires a reason and blocks future receipts', () async {
+    final purchaseId = await createPurchase('po-no-close-reason');
+    await receiveItems(purchaseId, 1);
+
+    final blank = await purchases.closePurchaseShort(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: PurchaseCloseDraft(
+        purchaseId: purchaseId,
+        reason: '   ',
+        idempotencyKey: 'blank-close',
+      ),
+    );
+    expect(blank, isA<FailureResult<void>>());
+
+    final close = await purchases.closePurchaseShort(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: PurchaseCloseDraft(
+        purchaseId: purchaseId,
+        reason: 'No remaining stock',
+        idempotencyKey: 'close-no-remainder',
+      ),
+    );
+    expect(close, isA<Success<void>>());
+
+    final result = await purchases.receivePurchaseItems(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: PurchaseReceiveDraft(
+        purchaseId: purchaseId,
+        lines: const [
+          PurchaseReceiveLineDraft(variantId: variantId, quantity: 1),
+        ],
+        idempotencyKey: 'receive-after-close',
+      ),
+    );
+    expect(result, isA<FailureResult<void>>());
+    expect(
+      (await database.select(database.inventoryLevels).getSingle())
+          .quantityOnHand,
+      1,
+    );
+  });
+
+  test('employee cannot close a purchase in an unassigned branch', () async {
+    const employee = 'employee-close';
+    await database.into(database.users).insert(
+          UsersCompanion.insert(
+            id: employee,
+            username: 'employee-close',
+            displayName: 'Employee Close',
+            passwordHash: 'x',
+          ),
+        );
+    await database.into(database.memberships).insert(
+          MembershipsCompanion.insert(
+            id: 'membership-employee-close',
+            userId: employee,
+            organizationId: organizationId,
+          ),
+        );
+    await database.into(database.memberBranches).insert(
+          const MemberBranchRow(
+            membershipId: 'membership-employee-close',
+            branchId: secondBranchId,
+          ),
+        );
+
+    final purchaseId = await createPurchase('po-close-permission');
+    await receiveItems(purchaseId, 1);
+    final result = await purchases.closePurchaseShort(
+      organizationId: organizationId,
+      userId: employee,
+      deviceId: 'device-1',
+      draft: PurchaseCloseDraft(
+        purchaseId: purchaseId,
+        reason: 'Cancelled',
+        idempotencyKey: 'employee-close-idempotent',
+      ),
+    );
+    expect(result, isA<FailureResult<void>>());
+  });
+
   test('employee cannot create a purchase in an unassigned branch', () async {
     const employee = 'employee-1';
     await database.into(database.users).insert(
@@ -405,7 +548,7 @@ void main() {
           ),
         );
     await database.into(database.memberBranches).insert(
-          MemberBranchRow(
+          const MemberBranchRow(
             membershipId: 'membership-employee',
             branchId: secondBranchId,
           ),

@@ -701,6 +701,164 @@ ORDER BY s.name
   }
 
   @override
+  Future<Result<void>> closePurchaseShort({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required PurchaseCloseDraft draft,
+  }) async {
+    final reason = draft.reason.trim();
+    if (reason.isEmpty) {
+      return const FailureResult(
+        ValidationFailure('A close reason is required.'),
+      );
+    }
+    if (draft.idempotencyKey.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Close operation identifier is missing.'),
+      );
+    }
+    try {
+      final purchase = await (_database.select(_database.purchases)
+            ..where(
+              (row) =>
+                  row.id.equals(draft.purchaseId) &
+                  row.organizationId.equals(organizationId),
+            ))
+          .getSingleOrNull();
+      if (purchase == null) {
+        throw const _PurchaseRuleException('Purchase was not found.');
+      }
+
+      await _branchAccess.require(
+        userId: userId,
+        organizationId: organizationId,
+        branchId: purchase.branchId,
+        action: 'close purchases for this branch',
+      );
+
+      if (purchase.status == 'closed_short') {
+        final marker = '[Short-close idempotency:${draft.idempotencyKey}]';
+        final note = purchase.note ?? '';
+        if (note.contains(marker) ||
+            !note.contains('[Short-close idempotency:')) {
+          return const Success(null);
+        }
+        throw const _PurchaseRuleException(
+          'This purchase is already closed short.',
+        );
+      }
+      if (purchase.status != 'draft') {
+        throw const _PurchaseRuleException(
+          'Only draft purchases can be closed short.',
+        );
+      }
+
+      final items = await (_database.select(_database.purchaseItems)
+            ..where((row) => row.purchaseId.equals(draft.purchaseId)))
+          .get();
+      if (items.isEmpty) {
+        throw const _PurchaseRuleException('Purchase has no items.');
+      }
+
+      var receivedQuantity = 0;
+      var orderedQuantity = 0;
+      var finalTotalMinor = 0;
+      for (final item in items) {
+        receivedQuantity += item.quantityReceived;
+        orderedQuantity += item.quantityOrdered;
+        finalTotalMinor += item.quantityReceived * item.unitCostMinor;
+      }
+      PurchaseRules.validateShortClose(
+        reason: reason,
+        quantityReceived: receivedQuantity,
+        quantityOrdered: orderedQuantity,
+      );
+
+      final now = DateTime.now();
+      await _database.transaction(() async {
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: purchase.branchId,
+          action: 'close purchases for this branch',
+        );
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
+
+        final current = await (_database.select(_database.purchases)
+              ..where((row) => row.id.equals(purchase.id)))
+            .getSingle();
+        if (current.status == 'closed_short') {
+          return;
+        }
+        if (current.status != 'draft') {
+          throw const _PurchaseRuleException(
+            'Only draft purchases can be closed short.',
+          );
+        }
+        if (current.amountPaidMinor > finalTotalMinor) {
+          throw const _PurchaseRuleException(
+            'Payments exceed the final payable amount for this short close.',
+          );
+        }
+
+        for (final item in items) {
+          await (_database.update(_database.purchaseItems)
+                ..where((row) => row.id.equals(item.id)))
+              .write(
+            PurchaseItemsCompanion(
+              lineTotalMinor: Value(item.quantityReceived * item.unitCostMinor),
+            ),
+          );
+        }
+
+        final originalNote = current.note?.trim();
+        final closeMarker = '[Short-close idempotency:${draft.idempotencyKey}]';
+        final updatedNote = originalNote == null || originalNote.isEmpty
+            ? '$closeMarker\nShort-close reason: $reason'
+            : '$originalNote\n$closeMarker\nShort-close reason: $reason';
+
+        await (_database.update(_database.purchases)
+              ..where((row) => row.id.equals(purchase.id)))
+            .write(
+          PurchasesCompanion(
+            status: const Value('closed_short'),
+            subtotalMinor: Value(finalTotalMinor),
+            totalMinor: Value(finalTotalMinor),
+            note: Value(updatedNote),
+            receivedBy: Value(userId),
+            receivedAt: Value(purchase.receivedAt ?? now),
+            deviceId: Value(deviceId),
+            updatedAt: Value(now),
+            version: Value(purchase.version + 1),
+          ),
+        );
+      });
+      return const Success(null);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
+    } on _PurchaseRuleException catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } on ArgumentError catch (error) {
+      return FailureResult(ValidationFailure(error.message.toString()));
+    } on StateError catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } catch (error, stack) {
+      AppLogger.error(
+        'Short purchase close failed',
+        error: error,
+        stackTrace: stack,
+      );
+      return const FailureResult(
+        DatabaseFailure('Could not close purchase short.'),
+      );
+    }
+  }
+
+  @override
   Future<Result<String>> addPayment({
     required String organizationId,
     required String userId,
@@ -1078,8 +1236,17 @@ ORDER BY s.name
           quantityReceived: item.quantityReceived,
           quantityReturned: returned,
           unitCostMinor: item.unitCostMinor,
+          lineTotalOverrideMinor: item.lineTotalMinor,
         ),
       );
+    }
+    String? closeReason;
+    if (purchase.status == 'closed_short') {
+      const marker = 'Short-close reason: ';
+      final index = purchase.note?.indexOf(marker) ?? -1;
+      if (index >= 0) {
+        closeReason = purchase.note!.substring(index + marker.length).trim();
+      }
     }
     return PurchaseDetail(
       id: purchase.id,
@@ -1089,6 +1256,7 @@ ORDER BY s.name
       supplierName: result.readTable(_database.suppliers).name,
       status: purchase.status,
       lines: lines,
+      closeReason: closeReason,
     );
   }
 

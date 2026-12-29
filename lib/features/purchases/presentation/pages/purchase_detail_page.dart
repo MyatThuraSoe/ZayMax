@@ -40,6 +40,7 @@ class PurchaseDetailPage extends ConsumerWidget {
         }
         final purchase = matches.first;
         final received = purchase.status == 'received';
+        final draft = purchase.status == 'draft';
         final actions = ref.read(purchaseActionsProvider);
 
         return Column(
@@ -52,7 +53,7 @@ class PurchaseDetailPage extends ConsumerWidget {
               action: Wrap(
                 spacing: AppSpacing.sm,
                 children: [
-                  if (canManage && !received) ...[
+                  if (canManage && draft) ...[
                     FilledButton.icon(
                       onPressed: () async {
                         final result = await actions.receive(purchaseId);
@@ -80,6 +81,18 @@ class PurchaseDetailPage extends ConsumerWidget {
                       icon: const Icon(Icons.playlist_add_check),
                       label: const Text('Receive selected'),
                     ),
+                    if (detail.value?.lines.any(
+                          (line) =>
+                              line.quantityReceived > 0 &&
+                              line.quantityReceived < line.quantityOrdered,
+                        ) ==
+                        true)
+                      OutlinedButton.icon(
+                        onPressed: () =>
+                            _showCloseShortDialog(context, ref, purchaseId),
+                        icon: const Icon(Icons.assignment_turned_in_outlined),
+                        label: const Text('Close short'),
+                      ),
                   ],
                   if (canManage && received)
                     OutlinedButton.icon(
@@ -340,6 +353,65 @@ class PurchaseDetailPage extends ConsumerWidget {
           Text(value),
         ],
       );
+
+  void _showCloseShortDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String purchaseId,
+  ) {
+    final reasonController = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Close purchase short'),
+        content: TextField(
+          controller: reasonController,
+          decoration: const InputDecoration(
+            labelText: 'Reason',
+            hintText: 'Required',
+          ),
+          autofocus: true,
+          minLines: 2,
+          maxLines: 4,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final reason = reasonController.text.trim();
+              if (reason.isEmpty) {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('A close reason is required.')),
+                );
+                return;
+              }
+              final result = await ref.read(purchaseActionsProvider).closeShort(
+                    PurchaseCloseDraft(
+                      purchaseId: purchaseId,
+                      reason: reason,
+                      idempotencyKey: const Uuid().v4(),
+                    ),
+                  );
+              if (!ctx.mounted) return;
+              Navigator.pop(ctx);
+              result.fold(
+                (failure) => ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(failure.message)),
+                ),
+                (_) => ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Purchase closed short.')),
+                ),
+              );
+            },
+            child: const Text('Close short'),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _showPaymentDialog(
     BuildContext context,

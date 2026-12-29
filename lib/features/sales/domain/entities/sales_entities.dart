@@ -232,11 +232,15 @@ class CustomerSummary {
     required this.id,
     required this.name,
     this.phone,
+    this.balanceMinor = 0,
+    this.creditLimitMinor = 0,
   });
 
   final String id;
   final String name;
   final String? phone;
+  final int balanceMinor;
+  final int creditLimitMinor;
 }
 
 @immutable

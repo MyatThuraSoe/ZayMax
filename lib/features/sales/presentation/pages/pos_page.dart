@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -21,10 +22,12 @@ class PosPage extends ConsumerStatefulWidget {
 
 class _PosPageState extends ConsumerState<PosPage> {
   final _search = TextEditingController();
+  final _searchFocus = FocusNode();
 
   @override
   void dispose() {
     _search.dispose();
+    _searchFocus.dispose();
     super.dispose();
   }
 
@@ -51,6 +54,7 @@ class _PosPageState extends ConsumerState<PosPage> {
         const SizedBox(height: AppSpacing.lg),
         TextField(
           controller: _search,
+          focusNode: _searchFocus,
           autofocus: true,
           onChanged: ref.read(posSearchProvider.notifier).setQuery,
           onSubmitted: (_) => _addExactBarcodeMatch(),
@@ -115,24 +119,40 @@ class _PosPageState extends ConsumerState<PosPage> {
       onCheckout: _checkout,
     );
 
-    return wide
-        ? Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(flex: 3, child: productPanel),
-              const SizedBox(width: AppSpacing.lg),
-              SizedBox(width: 430, child: cartPanel),
-            ],
-          )
-        : Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(flex: 3, child: productPanel),
-              const SizedBox(height: AppSpacing.md),
-              Expanded(flex: 2, child: cartPanel),
-            ],
-          );
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.f2): _checkout,
+        const SingleActivator(LogicalKeyboardKey.escape): _clearCart,
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
+            _focusSearch,
+      },
+      child: wide
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 3, child: productPanel),
+                const SizedBox(width: AppSpacing.lg),
+                SizedBox(width: 430, child: cartPanel),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 3, child: productPanel),
+                const SizedBox(height: AppSpacing.md),
+                Expanded(flex: 2, child: cartPanel),
+              ],
+            ),
+    );
   }
+
+  void _clearCart() {
+    if (ref.read(posCartProvider).lines.isNotEmpty) {
+      ref.read(posCartProvider.notifier).clear();
+    }
+  }
+
+  void _focusSearch() => _searchFocus.requestFocus();
 
   void _addExactBarcodeMatch() {
     final query = _search.text.trim();
@@ -185,9 +205,16 @@ class _PosPageState extends ConsumerState<PosPage> {
       _message('Add at least one product to the cart.');
       return;
     }
+    final creditAvailableMinor = cart.customer == null
+        ? 0
+        : cart.customer!.creditLimitMinor - cart.customer!.balanceMinor;
     final payments = await showDialog<List<SalePaymentDraft>>(
       context: context,
-      builder: (_) => _CashCheckoutDialog(totalMinor: pricing.totalMinor),
+      builder: (_) => PosCheckoutDialog(
+        totalMinor: pricing.totalMinor,
+        creditAvailableMinor:
+            creditAvailableMinor > 0 ? creditAvailableMinor : 0,
+      ),
     );
     if (payments == null) return;
     final tendered = payments.fold<int>(
@@ -402,7 +429,8 @@ class _CartPanel extends ConsumerWidget {
                       child: Text(
                         pricingError!,
                         style: TextStyle(
-                            color: Theme.of(context).colorScheme.error),
+                          color: Theme.of(context).colorScheme.error,
+                        ),
                       ),
                     ),
                   const SizedBox(height: AppSpacing.md),
@@ -557,9 +585,13 @@ class _CustomerDialog extends ConsumerWidget {
                               child: Icon(Icons.person_outline),
                             ),
                             title: Text(customer.name),
-                            subtitle: customer.phone == null
-                                ? null
-                                : Text(customer.phone!),
+                            subtitle: Text([
+                              if (customer.phone != null) customer.phone!,
+                              'Balance: ${Money(customer.balanceMinor).format()}',
+                              customer.creditLimitMinor > 0
+                                  ? 'Available credit: ${Money(customer.creditLimitMinor - customer.balanceMinor > 0 ? customer.creditLimitMinor - customer.balanceMinor : 0).format()}'
+                                  : 'Account credit disabled',
+                            ].join(' · ')),
                             onTap: () => Navigator.pop(context, customer),
                           );
                         },
@@ -672,18 +704,25 @@ class _DiscountDialogState extends State<_DiscountDialog> {
   }
 }
 
-class _CashCheckoutDialog extends StatefulWidget {
-  const _CashCheckoutDialog({required this.totalMinor});
+class PosCheckoutDialog extends StatefulWidget {
+  const PosCheckoutDialog({
+    super.key,
+    required this.totalMinor,
+    this.creditAvailableMinor = 0,
+  });
+
   final int totalMinor;
+  final int creditAvailableMinor;
 
   @override
-  State<_CashCheckoutDialog> createState() => _CashCheckoutDialogState();
+  State<PosCheckoutDialog> createState() => _PosCheckoutDialogState();
 }
 
-class _CashCheckoutDialogState extends State<_CashCheckoutDialog> {
+class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
   final List<_TenderInput> _tenders = [
     _TenderInput(SalePaymentMethod.cash),
   ];
+  var _chargeRemainderToAccount = false;
   String? _error;
 
   @override
@@ -704,13 +743,13 @@ class _CashCheckoutDialogState extends State<_CashCheckoutDialog> {
   Widget build(BuildContext context) {
     final totalTendered = _tenders.fold<int>(
       0,
-      (sum, tender) => sum + (int.tryParse(tender.amount.text) ?? 0),
+      (sum, tender) => sum + (_parseTenderAmount(tender.amount.text) ?? 0),
     );
     final cashTendered = _tenders
         .where((tender) => tender.method == SalePaymentMethod.cash)
         .fold<int>(
           0,
-          (sum, tender) => sum + (int.tryParse(tender.amount.text) ?? 0),
+          (sum, tender) => sum + (_parseTenderAmount(tender.amount.text) ?? 0),
         );
     final nonCashTendered = totalTendered - cashTendered;
     final cashNeeded = widget.totalMinor > nonCashTendered
@@ -721,86 +760,135 @@ class _CashCheckoutDialogState extends State<_CashCheckoutDialog> {
       title: const Text('Complete sale'),
       content: SizedBox(
         width: 460,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _TotalRow(
-              label: 'Amount due',
-              amount: widget.totalMinor,
-              prominent: true,
-            ),
-            const SizedBox(height: AppSpacing.md),
-            for (var index = 0; index < _tenders.length; index++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: DropdownButtonFormField<SalePaymentMethod>(
-                        key: ObjectKey(_tenders[index]),
-                        initialValue: _tenders[index].method,
-                        decoration: const InputDecoration(labelText: 'Method'),
-                        items: [
-                          for (final method in SalePaymentMethod.values)
-                            DropdownMenuItem(
-                              value: method,
-                              child: Text(method.label),
-                            ),
-                        ],
-                        onChanged: (method) {
-                          if (method != null) {
-                            setState(() {
-                              _tenders[index].method = method;
-                              _error = null;
-                            });
-                          }
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: TextField(
-                        controller: _tenders[index].amount,
-                        autofocus: index == 0,
-                        keyboardType: TextInputType.number,
-                        onChanged: (_) => setState(() => _error = null),
-                        decoration: const InputDecoration(
-                          labelText: 'Amount (MMK)',
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _TotalRow(
+                label: 'Amount due',
+                amount: widget.totalMinor,
+                prominent: true,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              for (var index = 0; index < _tenders.length; index++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<SalePaymentMethod>(
+                          key: ObjectKey(_tenders[index]),
+                          isExpanded: true,
+                          initialValue: _tenders[index].method,
+                          decoration:
+                              const InputDecoration(labelText: 'Method'),
+                          items: [
+                            for (final method in SalePaymentMethod.values)
+                              DropdownMenuItem(
+                                value: method,
+                                child: Text(
+                                  method.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                          ],
+                          onChanged: (method) {
+                            if (method != null) {
+                              setState(() {
+                                _tenders[index].method = method;
+                                _error = null;
+                              });
+                            }
+                          },
                         ),
                       ),
-                    ),
-                    if (_tenders.length > 1)
-                      IconButton(
-                        tooltip: 'Remove payment',
-                        onPressed: () => setState(() {
-                          _tenders.removeAt(index).amount.dispose();
-                          _error = null;
-                        }),
-                        icon: const Icon(Icons.remove_circle_outline),
+                      const SizedBox(width: AppSpacing.sm),
+                      Expanded(
+                        child: TextField(
+                          controller: _tenders[index].amount,
+                          autofocus: index == 0,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() => _error = null),
+                          decoration: const InputDecoration(
+                            labelText: 'Amount (MMK)',
+                          ),
+                        ),
                       ),
-                  ],
+                      if (_tenders.length > 1)
+                        IconButton(
+                          tooltip: 'Remove payment',
+                          onPressed: () => setState(() {
+                            _tenders.removeAt(index).amount.dispose();
+                            _error = null;
+                          }),
+                          icon: const Icon(Icons.remove_circle_outline),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: () => setState(
-                  () => _tenders.add(_TenderInput(SalePaymentMethod.card)),
+              if (widget.creditAvailableMinor > 0)
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _chargeRemainderToAccount,
+                  onChanged: (value) => setState(() {
+                    _chargeRemainderToAccount = value ?? false;
+                    _error = null;
+                  }),
+                  title: const Text(
+                      'Charge remaining balance to customer account'),
+                  subtitle: Text(
+                    'Available credit: ${Money(widget.creditAvailableMinor).format()}',
+                  ),
+                  controlAffinity: ListTileControlAffinity.leading,
                 ),
-                icon: const Icon(Icons.add),
-                label: const Text('Add payment method'),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => _setCashAmount(exact: true),
+                    child: const Text('Exact'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _setCashAmount(increment: 1000),
+                    child: const Text('+1,000'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _setCashAmount(increment: 5000),
+                    child: const Text('+5,000'),
+                  ),
+                  OutlinedButton(
+                    onPressed: () => _setCashAmount(increment: 10000),
+                    child: const Text('+10,000'),
+                  ),
+                  TextButton.icon(
+                    onPressed: () => setState(
+                      () => _tenders.add(_TenderInput(SalePaymentMethod.card)),
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add payment method'),
+                  ),
+                ],
               ),
-            ),
-            if (_error != null)
-              Text(
-                _error!,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            const SizedBox(height: AppSpacing.md),
-            _TotalRow(label: 'Tendered', amount: totalTendered),
-            _TotalRow(label: 'Cash change due', amount: change),
-          ],
+              if (_error != null)
+                Text(
+                  _error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+              const SizedBox(height: AppSpacing.md),
+              _TotalRow(label: 'Tendered', amount: totalTendered),
+              _TotalRow(label: 'Cash change due', amount: change),
+              if (_chargeRemainderToAccount &&
+                  totalTendered < widget.totalMinor)
+                _TotalRow(
+                  label: 'On account',
+                  amount: widget.totalMinor - totalTendered,
+                ),
+            ],
+          ),
         ),
       ),
       actions: [
@@ -813,17 +901,63 @@ class _CashCheckoutDialogState extends State<_CashCheckoutDialog> {
     );
   }
 
+  void _setCashAmount({int? increment, bool exact = false}) {
+    if (exact) {
+      final nonCashTendered = _tenders
+          .where((tender) => tender.method != SalePaymentMethod.cash)
+          .fold<int>(
+            0,
+            (sum, tender) =>
+                sum + (_parseTenderAmount(tender.amount.text) ?? 0),
+          );
+      for (var index = _tenders.length - 1; index >= 0; index--) {
+        if (_tenders[index].method == SalePaymentMethod.cash) {
+          _tenders.removeAt(index).amount.dispose();
+        }
+      }
+      final cashNeeded = widget.totalMinor > nonCashTendered
+          ? widget.totalMinor - nonCashTendered
+          : 0;
+      if (cashNeeded > 0) {
+        _tenders.add(
+          _TenderInput(SalePaymentMethod.cash)..amount.text = '$cashNeeded',
+        );
+      }
+    } else {
+      var cashIndex = _tenders.indexWhere(
+        (tender) => tender.method == SalePaymentMethod.cash,
+      );
+      if (cashIndex < 0) {
+        _tenders.add(_TenderInput(SalePaymentMethod.cash));
+        cashIndex = _tenders.length - 1;
+      }
+      final cash = _tenders[cashIndex].amount;
+      final current = _parseTenderAmount(cash.text) ?? 0;
+      cash
+        ..text = '${current + increment!}'
+        ..selection = TextSelection.collapsed(offset: cash.text.length);
+    }
+    setState(() => _error = null);
+  }
+
   void _submit() {
     final payments = <SalePaymentDraft>[];
     for (final tender in _tenders) {
-      final amount = int.tryParse(tender.amount.text.trim());
-      if (amount == null || amount <= 0) {
-        setState(() => _error = 'Enter a positive amount for each payment.');
+      final amount = _parseTenderAmount(tender.amount.text);
+      if (amount == null) {
+        setState(() => _error = 'Enter a valid non-negative payment amount.');
         return;
       }
-      payments.add(
-        SalePaymentDraft(paymentMethod: tender.method, amountMinor: amount),
-      );
+      if (amount > 0) {
+        payments.add(
+          SalePaymentDraft(paymentMethod: tender.method, amountMinor: amount),
+        );
+      }
+    }
+    if (payments.isEmpty && !_chargeRemainderToAccount) {
+      setState(
+          () => _error = 'Enter a payment or choose to charge the account.');
+      return;
     }
     final totalTendered = payments.fold<int>(
       0,
@@ -832,8 +966,17 @@ class _CashCheckoutDialogState extends State<_CashCheckoutDialog> {
     final nonCashTendered = payments
         .where((payment) => payment.paymentMethod != SalePaymentMethod.cash)
         .fold<int>(0, (sum, payment) => sum + payment.amountMinor);
-    if (totalTendered < widget.totalMinor) {
-      setState(() => _error = 'Payments must cover the sale total.');
+    final unpaidMinor = widget.totalMinor > totalTendered
+        ? widget.totalMinor - totalTendered
+        : 0;
+    if (unpaidMinor > 0 && !_chargeRemainderToAccount) {
+      setState(
+          () => _error = 'Enable account credit to leave a balance unpaid.');
+      return;
+    }
+    if (unpaidMinor > widget.creditAvailableMinor) {
+      setState(
+          () => _error = 'The remaining balance exceeds available credit.');
       return;
     }
     if (nonCashTendered > widget.totalMinor) {
@@ -842,6 +985,15 @@ class _CashCheckoutDialogState extends State<_CashCheckoutDialog> {
     }
     Navigator.pop(context, payments);
   }
+}
+
+int? _parseTenderAmount(String input) {
+  final value = input.trim();
+  if (!RegExp(r'^\d{1,3}(,\d{3})+$').hasMatch(value) &&
+      !RegExp(r'^\d+$').hasMatch(value)) {
+    return null;
+  }
+  return int.tryParse(value.replaceAll(',', ''));
 }
 
 class _TenderInput {
@@ -867,6 +1019,11 @@ class _SaleCompleteDialog extends StatelessWidget {
               const SizedBox(height: AppSpacing.lg),
               _TotalRow(label: 'Total', amount: sale.totalMinor),
               _TotalRow(label: 'Paid', amount: sale.amountPaidMinor),
+              if (sale.totalMinor > sale.amountPaidMinor)
+                _TotalRow(
+                  label: 'On account',
+                  amount: sale.totalMinor - sale.amountPaidMinor,
+                ),
               _TotalRow(
                 label: 'Change due',
                 amount: sale.changeMinor,

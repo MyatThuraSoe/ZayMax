@@ -28,6 +28,8 @@ class CustomerDetail {
     required this.name,
     required this.isActive,
     required this.createdAt,
+    required this.balanceMinor,
+    required this.creditLimitMinor,
     this.phone,
     this.email,
     this.address,
@@ -40,6 +42,8 @@ class CustomerDetail {
   final String? address;
   final bool isActive;
   final DateTime createdAt;
+  final int balanceMinor;
+  final int creditLimitMinor;
 }
 
 @immutable
@@ -49,12 +53,31 @@ class CustomerDraft {
     this.phone,
     this.email,
     this.address,
+    this.creditLimitMinor = 0,
   });
 
   final String name;
   final String? phone;
   final String? email;
   final String? address;
+  final int creditLimitMinor;
+}
+
+@immutable
+class CustomerPaymentDraft {
+  const CustomerPaymentDraft({
+    required this.branchId,
+    required this.amountMinor,
+    required this.paymentMethod,
+    required this.idempotencyKey,
+    this.reference,
+  });
+
+  final String branchId;
+  final int amountMinor;
+  final String paymentMethod;
+  final String idempotencyKey;
+  final String? reference;
 }
 
 @immutable

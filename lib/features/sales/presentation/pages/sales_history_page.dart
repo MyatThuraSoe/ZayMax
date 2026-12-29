@@ -521,6 +521,11 @@ class _ReceiptBody extends StatelessWidget {
           label: 'Paid',
           value: Money(sale.amountPaidMinor).format(),
         ),
+        if (sale.totalMinor > sale.amountPaidMinor)
+          _ReceiptMeta(
+            label: 'On account',
+            value: Money(sale.totalMinor - sale.amountPaidMinor).format(),
+          ),
         _ReceiptMeta(
           label: 'Change',
           value: Money(sale.changeMinor).format(),
