@@ -13,7 +13,6 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     return EXIT_FAILURE;
   }
   if (::GetLastError() == ERROR_ALREADY_EXISTS) {
-    ::CloseHandle(instance_mutex);
     return EXIT_SUCCESS;
   }
 

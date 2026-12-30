@@ -120,6 +120,13 @@ class _AppShellState extends ConsumerState<AppShell>
         ),
       if (session.can(ZxPermission.managePurchases.code))
         _NavDestination(
+          '/purchases/suppliers',
+          l10n.suppliers,
+          Icons.people_alt_outlined,
+          AppColors.purchases,
+        ),
+      if (session.can(ZxPermission.managePurchases.code))
+        _NavDestination(
           '/purchases',
           l10n.navPurchases,
           Icons.local_shipping_outlined,

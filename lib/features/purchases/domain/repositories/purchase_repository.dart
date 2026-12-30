@@ -5,13 +5,35 @@ abstract interface class PurchaseRepository {
   Stream<List<SupplierSummary>> watchSuppliers({
     required String organizationId,
     String query = '',
+    bool includeInactive = false,
   });
 
   Future<Result<String>> createSupplier({
     required String organizationId,
+    required String userId,
     required String name,
     String? contactName,
     String? phone,
+    String? email,
+    String? address,
+  });
+
+  Future<Result<void>> updateSupplier({
+    required String organizationId,
+    required String userId,
+    required String supplierId,
+    required String name,
+    String? contactName,
+    String? phone,
+    String? email,
+    String? address,
+  });
+
+  Future<Result<void>> setSupplierActive({
+    required String organizationId,
+    required String userId,
+    required String supplierId,
+    required bool isActive,
   });
 
   Stream<List<PurchaseProduct>> watchPurchaseProducts({

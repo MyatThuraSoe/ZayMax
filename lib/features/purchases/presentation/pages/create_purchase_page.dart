@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../l10n/app_localizations.dart';
 import '../providers/purchase_providers.dart';
 
 class CreatePurchasePage extends ConsumerStatefulWidget {
@@ -28,6 +29,7 @@ class _CreatePurchasePageState extends ConsumerState<CreatePurchasePage> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final cart = ref.watch(purchaseCartProvider);
     final suppliers = ref.watch(suppliersProvider);
     final products = ref.watch(purchaseProductsProvider);
@@ -116,27 +118,41 @@ class _CreatePurchasePageState extends ConsumerState<CreatePurchasePage> {
                       suppliers.when(
                         loading: () => const LinearProgressIndicator(),
                         error: (error, _) => Text('$error'),
-                        data: (rows) => DropdownButtonFormField<String>(
-                          initialValue: cart.supplier?.id,
-                          decoration:
-                              const InputDecoration(labelText: 'Supplier'),
-                          items: [
-                            for (final supplier in rows)
-                              DropdownMenuItem(
-                                value: supplier.id,
-                                child: Text(supplier.name),
+                        data: (rows) => rows.isEmpty
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Text(l10n.addSupplierBeforePurchase),
+                                  TextButton.icon(
+                                    onPressed: () =>
+                                        context.go('/purchases/suppliers'),
+                                    icon: const Icon(Icons.people_alt_outlined),
+                                    label: Text(l10n.manageSuppliers),
+                                  ),
+                                ],
+                              )
+                            : DropdownButtonFormField<String>(
+                                initialValue: cart.supplier?.id,
+                                decoration: const InputDecoration(
+                                  labelText: 'Supplier',
+                                ),
+                                items: [
+                                  for (final supplier in rows)
+                                    DropdownMenuItem(
+                                      value: supplier.id,
+                                      child: Text(supplier.name),
+                                    ),
+                                ],
+                                onChanged: (value) {
+                                  if (value == null) return;
+                                  final supplier = rows.firstWhere(
+                                    (item) => item.id == value,
+                                  );
+                                  ref
+                                      .read(purchaseCartProvider.notifier)
+                                      .selectSupplier(supplier);
+                                },
                               ),
-                          ],
-                          onChanged: (value) {
-                            if (value == null) return;
-                            final supplier = rows.firstWhere(
-                              (item) => item.id == value,
-                            );
-                            ref
-                                .read(purchaseCartProvider.notifier)
-                                .selectSupplier(supplier);
-                          },
-                        ),
                       ),
                       const SizedBox(height: AppSpacing.sm),
                       ZxTextField(

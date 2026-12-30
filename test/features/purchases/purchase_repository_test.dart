@@ -100,6 +100,7 @@ void main() {
 
   Future<String> createPurchase(
     String key, {
+    String supplier = supplierId,
     String user = userId,
     int quantity = 4,
     int unitCostMinor = 3000,
@@ -110,7 +111,7 @@ void main() {
       deviceId: 'device-1',
       draft: PurchaseDraft(
         branchId: branchId,
-        supplierId: supplierId,
+        supplierId: supplier,
         lines: [
           PurchaseLineDraft(
             variantId: variantId,
@@ -150,6 +151,144 @@ void main() {
     );
     expect(result, isA<Success<void>>());
   }
+
+  test('supplier profiles can be edited, deactivated, and restored', () async {
+    final created = await purchases.createSupplier(
+      organizationId: organizationId,
+      userId: userId,
+      name: '  North Supply  ',
+      contactName: 'Alex',
+      phone: '555-0101',
+      email: 'orders@example.test',
+      address: '1 Market Road',
+    );
+    expect(created, isA<Success<String>>());
+    final supplierId = (created as Success<String>).value;
+    await createPurchase('supplier-history', supplier: supplierId);
+
+    expect(
+      await purchases.updateSupplier(
+        organizationId: organizationId,
+        userId: userId,
+        supplierId: supplierId,
+        name: 'North Supply Ltd',
+        contactName: 'Morgan',
+        phone: '555-0102',
+        email: 'sales@example.test',
+        address: '2 Market Road',
+      ),
+      isA<Success<void>>(),
+    );
+    expect(
+      await purchases.setSupplierActive(
+        organizationId: organizationId,
+        userId: userId,
+        supplierId: supplierId,
+        isActive: false,
+      ),
+      isA<Success<void>>(),
+    );
+
+    final activeSuppliers =
+        await purchases.watchSuppliers(organizationId: organizationId).first;
+    expect(activeSuppliers.any((row) => row.id == supplierId), isFalse);
+    final inactivePurchase = await purchases.createPurchase(
+      organizationId: organizationId,
+      userId: userId,
+      deviceId: 'device-1',
+      draft: PurchaseDraft(
+        branchId: branchId,
+        supplierId: supplierId,
+        lines: const [
+          PurchaseLineDraft(
+            variantId: variantId,
+            quantity: 1,
+            unitCostMinor: 3000,
+          ),
+        ],
+        idempotencyKey: 'inactive-supplier-purchase',
+      ),
+    );
+    expect(inactivePurchase, isA<FailureResult<String>>());
+    final inactive = await purchases
+        .watchSuppliers(organizationId: organizationId, includeInactive: true)
+        .first;
+    final archivedSupplier =
+        inactive.singleWhere((row) => row.id == supplierId);
+    expect(archivedSupplier.name, 'North Supply Ltd');
+    expect(archivedSupplier.contactName, 'Morgan');
+    expect(archivedSupplier.phone, '555-0102');
+    expect(archivedSupplier.email, 'sales@example.test');
+    expect(archivedSupplier.address, '2 Market Road');
+    expect(archivedSupplier.isActive, isFalse);
+    expect(archivedSupplier.purchaseCount, 1);
+    expect(archivedSupplier.totalPurchasedMinor, 12000);
+
+    final historicalPurchase =
+        await database.select(database.purchases).getSingle();
+    expect(historicalPurchase.supplierId, supplierId);
+
+    expect(
+      await purchases.setSupplierActive(
+        organizationId: organizationId,
+        userId: userId,
+        supplierId: supplierId,
+        isActive: true,
+      ),
+      isA<Success<void>>(),
+    );
+    expect(
+      (await purchases.watchSuppliers(organizationId: organizationId).first)
+          .singleWhere((row) => row.id == supplierId)
+          .isActive,
+      isTrue,
+    );
+  });
+
+  test('supplier management rejects users without purchase permission',
+      () async {
+    await database.into(database.users).insert(
+          UsersCompanion.insert(
+            id: 'outsider',
+            username: 'outsider',
+            displayName: 'Outsider',
+            passwordHash: 'x',
+          ),
+        );
+    final result = await purchases.createSupplier(
+      organizationId: organizationId,
+      userId: 'outsider',
+      name: 'Unauthorized Supplier',
+    );
+
+    expect(result, isA<FailureResult<String>>());
+    final suppliers = await database.select(database.suppliers).get();
+    expect(suppliers, hasLength(1));
+    expect(suppliers.single.name, 'Acme');
+    expect(
+      await purchases.updateSupplier(
+        organizationId: organizationId,
+        userId: 'outsider',
+        supplierId: supplierId,
+        name: 'Changed by outsider',
+      ),
+      isA<FailureResult<void>>(),
+    );
+    expect(
+      await purchases.setSupplierActive(
+        organizationId: organizationId,
+        userId: 'outsider',
+        supplierId: supplierId,
+        isActive: false,
+      ),
+      isA<FailureResult<void>>(),
+    );
+    final supplier = await (database.select(database.suppliers)
+          ..where((row) => row.id.equals(supplierId)))
+        .getSingle();
+    expect(supplier.name, 'Acme');
+    expect(supplier.isActive, isTrue);
+  });
 
   test('receiving writes stock and an append-only purchase movement', () async {
     final purchaseId = await createPurchase('po-receive');
