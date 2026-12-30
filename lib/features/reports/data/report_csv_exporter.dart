@@ -17,8 +17,14 @@ class ReportCsvExporter {
   Future<String> export(
     ReportFilter filter, {
     String? outputPath,
+    bool includeProfit = true,
+    bool includeInventoryValuation = true,
   }) async {
-    final csv = await _repository.exportCsv(filter);
+    final csv = await _repository.exportCsv(
+      filter,
+      includeProfit: includeProfit,
+      includeInventoryValuation: includeInventoryValuation,
+    );
     final file = outputPath == null
         ? File(
             path.join(

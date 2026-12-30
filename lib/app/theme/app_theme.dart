@@ -4,6 +4,20 @@ abstract final class AppColors {
   static const primary = Color(0xFF155EEF);
   static const secondary = Color(0xFF0E9384);
   static const danger = Color(0xFFD92D20);
+  static const dashboard = Color(0xFF6258C7);
+  static const sales = Color(0xFF1570EF);
+  static const orders = Color(0xFFD97706);
+  static const deliveries = Color(0xFF0284A8);
+  static const customers = Color(0xFF7A56C5);
+  static const purchases = Color(0xFFCB5A16);
+  static const products = Color(0xFF00877D);
+  static const inventory = Color(0xFF168A5B);
+  static const expenses = Color(0xFFD92D20);
+  static const reports = Color(0xFF6941C6);
+  static const accounting = Color(0xFF344FA1);
+  static const branches = Color(0xFF2E7D5B);
+  static const settings = Color(0xFF475467);
+  static const information = Color(0xFF3B82B8);
   static const lightBackground = Color(0xFFF7F9FC);
   static const darkBackground = Color(0xFF0C111D);
 }

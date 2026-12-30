@@ -7,6 +7,9 @@ class SupplierSummary {
     required this.name,
     this.contactName,
     this.phone,
+    this.email,
+    this.address,
+    this.isActive = true,
     this.purchaseCount = 0,
     this.totalPurchasedMinor = 0,
     this.amountPaidMinor = 0,
@@ -17,6 +20,9 @@ class SupplierSummary {
   final String name;
   final String? contactName;
   final String? phone;
+  final String? email;
+  final String? address;
+  final bool isActive;
   final int purchaseCount;
   final int totalPurchasedMinor;
   final int amountPaidMinor;

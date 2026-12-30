@@ -260,6 +260,90 @@ class AppLocalizationsMy extends AppLocalizations {
   String get suppliers => 'ပေးသွင်းသူများ';
 
   @override
+  String get suppliersSubtitle =>
+      'ပေးသွင်းသူ ဆက်သွယ်ရန်နှင့် ဝယ်ယူမှုမှတ်တမ်းများကို စီမံပါ။';
+
+  @override
+  String get addSupplier => 'ပေးသွင်းသူ ထည့်ရန်';
+
+  @override
+  String get searchSuppliers => 'ပေးသွင်းသူများ ရှာရန်';
+
+  @override
+  String get suppliersLoadError => 'ပေးသွင်းသူများကို ဖွင့်မရပါ';
+
+  @override
+  String get noSuppliersYet => 'ပေးသွင်းသူ မရှိသေးပါ';
+
+  @override
+  String get suppliersEmptyHint =>
+      'ဝယ်ယူမှုများ မှတ်တမ်းတင်ရန် ပေးသွင်းသူတစ်ဦး ထည့်ပါ။';
+
+  @override
+  String get editSupplier => 'ပေးသွင်းသူ ပြင်ဆင်ရန်';
+
+  @override
+  String get deactivateSupplier => 'ပေးသွင်းသူ ပိတ်ရန်';
+
+  @override
+  String get reactivateSupplier => 'ပေးသွင်းသူ ပြန်ဖွင့်ရန်';
+
+  @override
+  String get addSupplierTitle => 'ပေးသွင်းသူ ထည့်ရန်';
+
+  @override
+  String get editSupplierTitle => 'ပေးသွင်းသူ ပြင်ဆင်ရန်';
+
+  @override
+  String get supplierName => 'ပေးသွင်းသူအမည်';
+
+  @override
+  String get supplierContactPerson => 'ဆက်သွယ်ရန်ပုဂ္ဂိုလ် (ရွေးချယ်နိုင်သည်)';
+
+  @override
+  String get supplierStatusInactive => 'အသုံးမပြုပါ';
+
+  @override
+  String get supplierDeactivateTitle => 'ပေးသွင်းသူကို ပိတ်မလား?';
+
+  @override
+  String get supplierReactivateTitle => 'ပေးသွင်းသူကို ပြန်ဖွင့်မလား?';
+
+  @override
+  String get supplierDeactivateMessage =>
+      'ဤပေးသွင်းသူကို ဝယ်ယူမှုအသစ်များတွင် ဖျောက်ထားမည်။ ရှိပြီးသား ဝယ်ယူမှုမှတ်တမ်းများကို ထိန်းသိမ်းထားမည်။';
+
+  @override
+  String get supplierReactivateMessage =>
+      'ဤပေးသွင်းသူကို ဝယ်ယူမှုအသစ်များတွင် ပြန်လည်အသုံးပြုနိုင်မည်။';
+
+  @override
+  String get supplierAddedMessage => 'ပေးသွင်းသူ ထည့်ပြီးပါပြီ။';
+
+  @override
+  String get supplierUpdatedMessage =>
+      'ပေးသွင်းသူ အချက်အလက်ကို ပြင်ဆင်ပြီးပါပြီ။';
+
+  @override
+  String get supplierDeactivatedMessage => 'ပေးသွင်းသူကို ပိတ်ပြီးပါပြီ။';
+
+  @override
+  String get supplierReactivatedMessage => 'ပေးသွင်းသူကို ပြန်ဖွင့်ပြီးပါပြီ။';
+
+  @override
+  String get manageSuppliers => 'ပေးသွင်းသူများ စီမံရန်';
+
+  @override
+  String get addSupplierBeforePurchase =>
+      'ဝယ်ယူမှု မပြုလုပ်မီ ပေးသွင်းသူတစ်ဦး ထည့်ပါ။';
+
+  @override
+  String supplierPurchaseSummary(
+      Object purchases, Object total, Object returned, Object balance) {
+    return 'ဝယ်ယူမှု $purchases ခု · စုစုပေါင်း $total · ပြန်အပ် $returned · လက်ကျန် $balance';
+  }
+
+  @override
   String get newPurchase => 'ဝယ်ယူမှုအသစ်';
 
   @override
@@ -636,6 +720,16 @@ class AppLocalizationsMy extends AppLocalizations {
   String get expenseRecorded => 'အသုံးစရိတ် မှတ်တမ်းတင်ပြီးပါပြီ။';
 
   @override
+  String get accessDeniedTitle => 'ဝင်ရောက်ခွင့်မရှိပါ';
+
+  @override
+  String get accessDeniedDescription =>
+      'သင့်လက်ရှိအခန်းကဏ္ဍတွင် ဤစာမျက်နှာကို ဖွင့်ရန် ခွင့်ပြုချက်မရှိပါ။ လိုအပ်သောခွင့်ပြုချက်အတွက် စီမံခန့်ခွဲသူကို ဆက်သွယ်ပါ။';
+
+  @override
+  String get backToDashboard => 'ပင်မစာမျက်နှာသို့ ပြန်ရန်';
+
+  @override
   String get reportsTitle => 'အစီရင်ခံစာနှင့် စာရင်းကိုင်';
 
   @override
@@ -655,6 +749,14 @@ class AppLocalizationsMy extends AppLocalizations {
   String get returns => 'ပြန်အပ်မှုများ';
 
   @override
+  String get profitReportsAccessDenied =>
+      'Profit and COGS details are hidden because your role does not include permission to view profit reports. Ask an administrator to grant access.';
+
+  @override
+  String get costPricesAccessDenied =>
+      'Inventory cost details are hidden because your role does not include permission to view cost prices. Ask an administrator to grant access.';
+
+  @override
   String get cogs => 'ရောင်းကုန်တန်ဖိုး';
 
   @override
@@ -671,6 +773,11 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get topProducts => 'အရောင်းရဆုံးကုန်ပစ္စည်းများ';
+
+  @override
+  String topProductNetUnits(Object count, Object sku) {
+    return 'ပြန်အမ်းပြီးနောက် အရေအတွက်: $count · SKU $sku';
+  }
 
   @override
   String get expensesByCategory => 'အမျိုးအစားအလိုက် အသုံးစရိတ်';

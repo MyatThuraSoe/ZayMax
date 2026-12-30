@@ -120,7 +120,17 @@ void main() {
             reason: 'Partial refund',
             idempotencyKey: 'return-key',
             createdBy: user,
-            completedAt: Value(now.add(const Duration(hours: 1))),
+            completedAt: Value(now.add(const Duration(days: 1))),
+          ),
+        );
+    await db.into(db.saleReturnItems).insert(
+          SaleReturnItemsCompanion.insert(
+            id: 'return-item-1',
+            saleReturnId: 'return-1',
+            saleItemId: 'sale-item-1',
+            quantity: 1,
+            refundMinor: 1000,
+            restockable: true,
           ),
         );
     await db.into(db.expenses).insert(
@@ -141,7 +151,7 @@ void main() {
       organizationId: org,
       branchId: branch,
       from: DateTime(2026, 12, 10),
-      to: DateTime(2026, 12, 11),
+      to: DateTime(2026, 12, 12),
     );
     final revenue = await reports.revenueSummary(filter);
     final profit = await reports.profitSummary(filter);
@@ -149,10 +159,46 @@ void main() {
     expect(revenue.grossRevenueMinor, 10000);
     expect(revenue.returnedMinor, 1000);
     expect(revenue.netRevenueMinor, 9000);
-    expect(profit.cogsMinor, 6000);
-    expect(profit.grossProfitMinor, 3000);
+    expect(profit.cogsMinor, 3000);
+    expect(profit.grossProfitMinor, 6000);
     expect(profit.expensesMinor, 500);
-    expect(profit.netProfitMinor, 2500);
+    expect(profit.netProfitMinor, 5500);
+    final netProduct = await reports.topProducts(filter);
+    expect(netProduct, hasLength(1));
+    expect(netProduct.single.quantitySold, 1);
+    expect(netProduct.single.revenueMinor, 9000);
+    expect(netProduct.single.grossProfitMinor, 6000);
+
+    final returnPeriodProfit = await reports.profitSummary(
+      ReportFilter(
+        organizationId: org,
+        branchId: branch,
+        from: DateTime(2026, 12, 11),
+        to: DateTime(2026, 12, 12),
+      ),
+    );
+    expect(returnPeriodProfit.netRevenueMinor, -1000);
+    expect(returnPeriodProfit.cogsMinor, -3000);
+    expect(returnPeriodProfit.grossProfitMinor, 2000);
+    final returnPeriodProduct = await reports.topProducts(
+      ReportFilter(
+        organizationId: org,
+        branchId: branch,
+        from: DateTime(2026, 12, 11),
+        to: DateTime(2026, 12, 12),
+      ),
+    );
+    expect(returnPeriodProduct, hasLength(1));
+    expect(returnPeriodProduct.single.quantitySold, -1);
+    expect(returnPeriodProduct.single.revenueMinor, -1000);
+    expect(returnPeriodProduct.single.grossProfitMinor, 2000);
+
+    final trend = await reports.dailySalesTrend(filter);
+    expect(trend, hasLength(2));
+    expect(trend[0].date, DateTime(2026, 12, 10));
+    expect(trend[0].revenueMinor, 10000);
+    expect(trend[1].date, DateTime(2026, 12, 11));
+    expect(trend[1].revenueMinor, -1000);
   });
 
   test('daily trend and top products aggregate sales in SQL', () async {
@@ -287,7 +333,25 @@ void main() {
     expect(summary.netRevenueMinor, 5000);
     expect(trend, hasLength(1));
     expect(trend.single.date, DateTime(2026, 12, 10));
-    expect(trend.single.revenueMinor, 10000);
+    expect(trend.single.revenueMinor, 5000);
+  });
+
+  test('CSV can omit profit and inventory cost details by permission',
+      () async {
+    final csv = await reports.exportCsv(
+      ReportFilter(
+        organizationId: org,
+        branchId: branch,
+        from: DateTime(2026, 12, 1),
+        to: DateTime(2027, 1, 1),
+      ),
+      includeProfit: false,
+      includeInventoryValuation: false,
+    );
+
+    expect(csv, isNot(contains('profit,')));
+    expect(csv, isNot(contains('inventory_valuation,')));
+    expect(csv, contains('revenue,net,'));
   });
 
   test('cash flow respects signed ledger entries', () async {

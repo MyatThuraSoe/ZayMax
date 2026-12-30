@@ -6,6 +6,8 @@ import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/permissions/branch_access.dart';
+import '../../../core/permissions/permission_check.dart';
+import '../../../core/permissions/permissions.dart';
 import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
@@ -20,17 +22,19 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
   final Uuid _uuid = const Uuid();
 
   BranchAccess get _branchAccess => BranchAccess(_database);
+  PermissionCheck get _permissions => PermissionCheck(_database);
 
   @override
   Stream<List<SupplierSummary>> watchSuppliers({
     required String organizationId,
     String query = '',
+    bool includeInactive = false,
   }) {
     final normalized = query.trim().toLowerCase();
     return _database
         .customSelect(
           '''
-SELECT s.id, s.name, s.contact_name, s.phone,
+SELECT s.id, s.name, s.contact_name, s.phone, s.email, s.address, s.is_active,
        COALESCE(p.purchase_count, 0) AS purchase_count,
        COALESCE(p.total_purchased_minor, 0) AS total_purchased_minor,
        COALESCE(p.amount_paid_minor, 0) AS amount_paid_minor,
@@ -50,13 +54,15 @@ LEFT JOIN (
   WHERE organization_id = ?
   GROUP BY supplier_id
 ) r ON r.supplier_id = s.id
-WHERE s.organization_id = ? AND s.is_active = 1 AND s.deleted_at IS NULL
-ORDER BY s.name
+WHERE s.organization_id = ?
+  AND (? = 1 OR (s.is_active = 1 AND s.deleted_at IS NULL))
+ORDER BY s.is_active DESC, s.name
 ''',
           variables: [
             Variable.withString(organizationId),
             Variable.withString(organizationId),
             Variable.withString(organizationId),
+            Variable.withInt(includeInactive ? 1 : 0),
           ],
           readsFrom: {
             _database.suppliers,
@@ -73,6 +79,9 @@ ORDER BY s.name
                   name: row.read<String>('name'),
                   contactName: row.readNullable<String>('contact_name'),
                   phone: row.readNullable<String>('phone'),
+                  email: row.readNullable<String>('email'),
+                  address: row.readNullable<String>('address'),
+                  isActive: row.read<bool>('is_active'),
                   purchaseCount: row.read<int>('purchase_count'),
                   totalPurchasedMinor: row.read<int>('total_purchased_minor'),
                   amountPaidMinor: row.read<int>('amount_paid_minor'),
@@ -83,7 +92,11 @@ ORDER BY s.name
                 (row) =>
                     normalized.isEmpty ||
                     row.name.toLowerCase().contains(normalized) ||
-                    (row.phone ?? '').toLowerCase().contains(normalized),
+                    (row.phone ?? '').toLowerCase().contains(normalized) ||
+                    (row.contactName ?? '')
+                        .toLowerCase()
+                        .contains(normalized) ||
+                    (row.email ?? '').toLowerCase().contains(normalized),
               )
               .toList(),
         );
@@ -92,9 +105,12 @@ ORDER BY s.name
   @override
   Future<Result<String>> createSupplier({
     required String organizationId,
+    required String userId,
     required String name,
     String? contactName,
     String? phone,
+    String? email,
+    String? address,
   }) async {
     final normalized = name.trim();
     if (normalized.isEmpty) {
@@ -103,16 +119,40 @@ ORDER BY s.name
       );
     }
     try {
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.managePurchases.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure('You do not have permission to manage suppliers.'),
+        );
+      }
       final id = _uuid.v4();
-      await _database.into(_database.suppliers).insert(
-            SuppliersCompanion.insert(
-              id: id,
-              organizationId: organizationId,
-              name: normalized,
-              contactName: Value(_nullableTrim(contactName)),
-              phone: Value(_nullableTrim(phone)),
-            ),
-          );
+      final now = DateTime.now();
+      await _database.transaction(() async {
+        await _database.into(_database.suppliers).insert(
+              SuppliersCompanion.insert(
+                id: id,
+                organizationId: organizationId,
+                name: normalized,
+                contactName: Value(_nullableTrim(contactName)),
+                phone: Value(_nullableTrim(phone)),
+                email: Value(_nullableTrim(email)),
+                address: Value(_nullableTrim(address)),
+              ),
+            );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: null,
+          actorUserId: userId,
+          action: 'supplier.created',
+          entityType: 'supplier',
+          entityId: id,
+          occurredAt: now,
+        );
+      });
       return Success(id);
     } catch (error, stack) {
       AppLogger.error(
@@ -121,6 +161,148 @@ ORDER BY s.name
         stackTrace: stack,
       );
       return const FailureResult(DatabaseFailure('Could not create supplier.'));
+    }
+  }
+
+  @override
+  Future<Result<void>> updateSupplier({
+    required String organizationId,
+    required String userId,
+    required String supplierId,
+    required String name,
+    String? contactName,
+    String? phone,
+    String? email,
+    String? address,
+  }) async {
+    final normalized = name.trim();
+    if (normalized.isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Supplier name is required.'),
+      );
+    }
+    try {
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.managePurchases.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure('You do not have permission to manage suppliers.'),
+        );
+      }
+      final updated = await _database.transaction(() async {
+        final existing = await (_database.select(_database.suppliers)
+              ..where(
+                (row) =>
+                    row.id.equals(supplierId) &
+                    row.organizationId.equals(organizationId),
+              ))
+            .getSingleOrNull();
+        if (existing == null) return false;
+        final now = DateTime.now();
+        await (_database.update(_database.suppliers)
+              ..where((row) => row.id.equals(supplierId)))
+            .write(
+          SuppliersCompanion(
+            name: Value(normalized),
+            contactName: Value(_nullableTrim(contactName)),
+            phone: Value(_nullableTrim(phone)),
+            email: Value(_nullableTrim(email)),
+            address: Value(_nullableTrim(address)),
+            updatedAt: Value(now),
+            version: Value(existing.version + 1),
+          ),
+        );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: null,
+          actorUserId: userId,
+          action: 'supplier.updated',
+          entityType: 'supplier',
+          entityId: supplierId,
+          occurredAt: now,
+        );
+        return true;
+      });
+      if (!updated) {
+        return const FailureResult(NotFoundFailure('Supplier not found.'));
+      }
+      return const Success(null);
+    } catch (error, stack) {
+      AppLogger.error(
+        'Supplier update failed',
+        error: error,
+        stackTrace: stack,
+      );
+      return const FailureResult(DatabaseFailure('Could not update supplier.'));
+    }
+  }
+
+  @override
+  Future<Result<void>> setSupplierActive({
+    required String organizationId,
+    required String userId,
+    required String supplierId,
+    required bool isActive,
+  }) async {
+    try {
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.managePurchases.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure('You do not have permission to manage suppliers.'),
+        );
+      }
+      final updated = await _database.transaction(() async {
+        final existing = await (_database.select(_database.suppliers)
+              ..where(
+                (row) =>
+                    row.id.equals(supplierId) &
+                    row.organizationId.equals(organizationId),
+              ))
+            .getSingleOrNull();
+        if (existing == null) return false;
+        if (existing.isActive == isActive) return true;
+        final now = DateTime.now();
+        await (_database.update(_database.suppliers)
+              ..where((row) => row.id.equals(supplierId)))
+            .write(
+          SuppliersCompanion(
+            isActive: Value(isActive),
+            deletedAt: Value(isActive ? null : now),
+            updatedAt: Value(now),
+            version: Value(existing.version + 1),
+          ),
+        );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: null,
+          actorUserId: userId,
+          action: isActive ? 'supplier.restored' : 'supplier.deactivated',
+          entityType: 'supplier',
+          entityId: supplierId,
+          occurredAt: now,
+        );
+        return true;
+      });
+      if (!updated) {
+        return const FailureResult(NotFoundFailure('Supplier not found.'));
+      }
+      return const Success(null);
+    } catch (error, stack) {
+      AppLogger.error(
+        'Supplier status update failed',
+        error: error,
+        stackTrace: stack,
+      );
+      return const FailureResult(
+        DatabaseFailure('Could not update supplier status.'),
+      );
     }
   }
 
@@ -1155,8 +1337,8 @@ ORDER BY s.name
                   supplierReturnId: id,
                   productVariantId: line.variantId,
                   quantity: line.quantity,
-                  unitCostMinor: line.unitCostMinor,
-                  lineTotalMinor: line.unitCostMinor * line.quantity,
+                  unitCostMinor: variant.costPriceMinor,
+                  lineTotalMinor: variant.costPriceMinor * line.quantity,
                 ),
               );
           await _database.into(_database.stockMovements).insert(

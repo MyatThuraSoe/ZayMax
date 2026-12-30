@@ -578,6 +578,157 @@ abstract class AppLocalizations {
   /// **'Suppliers'**
   String get suppliers;
 
+  /// No description provided for @suppliersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage supplier contacts and purchase history.'**
+  String get suppliersSubtitle;
+
+  /// No description provided for @addSupplier.
+  ///
+  /// In en, this message translates to:
+  /// **'Add supplier'**
+  String get addSupplier;
+
+  /// No description provided for @searchSuppliers.
+  ///
+  /// In en, this message translates to:
+  /// **'Search suppliers'**
+  String get searchSuppliers;
+
+  /// No description provided for @suppliersLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load suppliers'**
+  String get suppliersLoadError;
+
+  /// No description provided for @noSuppliersYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No suppliers yet'**
+  String get noSuppliersYet;
+
+  /// No description provided for @suppliersEmptyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a supplier to start recording purchases.'**
+  String get suppliersEmptyHint;
+
+  /// No description provided for @editSupplier.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit supplier'**
+  String get editSupplier;
+
+  /// No description provided for @deactivateSupplier.
+  ///
+  /// In en, this message translates to:
+  /// **'Deactivate supplier'**
+  String get deactivateSupplier;
+
+  /// No description provided for @reactivateSupplier.
+  ///
+  /// In en, this message translates to:
+  /// **'Reactivate supplier'**
+  String get reactivateSupplier;
+
+  /// No description provided for @addSupplierTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Add supplier'**
+  String get addSupplierTitle;
+
+  /// No description provided for @editSupplierTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit supplier'**
+  String get editSupplierTitle;
+
+  /// No description provided for @supplierName.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier name'**
+  String get supplierName;
+
+  /// No description provided for @supplierContactPerson.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact person (optional)'**
+  String get supplierContactPerson;
+
+  /// No description provided for @supplierStatusInactive.
+  ///
+  /// In en, this message translates to:
+  /// **'Inactive'**
+  String get supplierStatusInactive;
+
+  /// No description provided for @supplierDeactivateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Deactivate supplier?'**
+  String get supplierDeactivateTitle;
+
+  /// No description provided for @supplierReactivateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reactivate supplier?'**
+  String get supplierReactivateTitle;
+
+  /// No description provided for @supplierDeactivateMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This supplier will be hidden from new purchases. Existing purchase history will be kept.'**
+  String get supplierDeactivateMessage;
+
+  /// No description provided for @supplierReactivateMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'This supplier will be available for new purchases again.'**
+  String get supplierReactivateMessage;
+
+  /// No description provided for @supplierAddedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier added.'**
+  String get supplierAddedMessage;
+
+  /// No description provided for @supplierUpdatedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier updated.'**
+  String get supplierUpdatedMessage;
+
+  /// No description provided for @supplierDeactivatedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier deactivated.'**
+  String get supplierDeactivatedMessage;
+
+  /// No description provided for @supplierReactivatedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Supplier reactivated.'**
+  String get supplierReactivatedMessage;
+
+  /// No description provided for @manageSuppliers.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage suppliers'**
+  String get manageSuppliers;
+
+  /// No description provided for @addSupplierBeforePurchase.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a supplier before creating a purchase.'**
+  String get addSupplierBeforePurchase;
+
+  /// No description provided for @supplierPurchaseSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{purchases} purchases · total {total} · returned {returned} · balance {balance}'**
+  String supplierPurchaseSummary(
+      Object purchases, Object total, Object returned, Object balance);
+
   /// No description provided for @newPurchase.
   ///
   /// In en, this message translates to:
@@ -1268,6 +1419,24 @@ abstract class AppLocalizations {
   /// **'Expense recorded.'**
   String get expenseRecorded;
 
+  /// No description provided for @accessDeniedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Access not available'**
+  String get accessDeniedTitle;
+
+  /// No description provided for @accessDeniedDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Your current role does not have permission to open this page. Ask your administrator to grant the required access.'**
+  String get accessDeniedDescription;
+
+  /// No description provided for @backToDashboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to dashboard'**
+  String get backToDashboard;
+
   /// No description provided for @reportsTitle.
   ///
   /// In en, this message translates to:
@@ -1304,6 +1473,18 @@ abstract class AppLocalizations {
   /// **'Returns'**
   String get returns;
 
+  /// No description provided for @profitReportsAccessDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Profit and COGS details are hidden because your role does not include permission to view profit reports. Ask an administrator to grant access.'**
+  String get profitReportsAccessDenied;
+
+  /// No description provided for @costPricesAccessDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Inventory cost details are hidden because your role does not include permission to view cost prices. Ask an administrator to grant access.'**
+  String get costPricesAccessDenied;
+
   /// No description provided for @cogs.
   ///
   /// In en, this message translates to:
@@ -1339,6 +1520,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Top products'**
   String get topProducts;
+
+  /// No description provided for @topProductNetUnits.
+  ///
+  /// In en, this message translates to:
+  /// **'Net units: {count} · SKU {sku}'**
+  String topProductNetUnits(Object count, Object sku);
 
   /// No description provided for @expensesByCategory.
   ///

@@ -255,6 +255,89 @@ class AppLocalizationsEn extends AppLocalizations {
   String get suppliers => 'Suppliers';
 
   @override
+  String get suppliersSubtitle =>
+      'Manage supplier contacts and purchase history.';
+
+  @override
+  String get addSupplier => 'Add supplier';
+
+  @override
+  String get searchSuppliers => 'Search suppliers';
+
+  @override
+  String get suppliersLoadError => 'Could not load suppliers';
+
+  @override
+  String get noSuppliersYet => 'No suppliers yet';
+
+  @override
+  String get suppliersEmptyHint =>
+      'Add a supplier to start recording purchases.';
+
+  @override
+  String get editSupplier => 'Edit supplier';
+
+  @override
+  String get deactivateSupplier => 'Deactivate supplier';
+
+  @override
+  String get reactivateSupplier => 'Reactivate supplier';
+
+  @override
+  String get addSupplierTitle => 'Add supplier';
+
+  @override
+  String get editSupplierTitle => 'Edit supplier';
+
+  @override
+  String get supplierName => 'Supplier name';
+
+  @override
+  String get supplierContactPerson => 'Contact person (optional)';
+
+  @override
+  String get supplierStatusInactive => 'Inactive';
+
+  @override
+  String get supplierDeactivateTitle => 'Deactivate supplier?';
+
+  @override
+  String get supplierReactivateTitle => 'Reactivate supplier?';
+
+  @override
+  String get supplierDeactivateMessage =>
+      'This supplier will be hidden from new purchases. Existing purchase history will be kept.';
+
+  @override
+  String get supplierReactivateMessage =>
+      'This supplier will be available for new purchases again.';
+
+  @override
+  String get supplierAddedMessage => 'Supplier added.';
+
+  @override
+  String get supplierUpdatedMessage => 'Supplier updated.';
+
+  @override
+  String get supplierDeactivatedMessage => 'Supplier deactivated.';
+
+  @override
+  String get supplierReactivatedMessage => 'Supplier reactivated.';
+
+  @override
+  String get manageSuppliers => 'Manage suppliers';
+
+  @override
+  String get addSupplierBeforePurchase =>
+      'Add a supplier before creating a purchase.';
+
+  @override
+  String supplierPurchaseSummary(
+      Object purchases, Object total, Object returned, Object balance) {
+    return '$purchases purchases · total $total · returned $returned · balance $balance';
+  }
+
+  @override
   String get newPurchase => 'New purchase';
 
   @override
@@ -627,6 +710,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get expenseRecorded => 'Expense recorded.';
 
   @override
+  String get accessDeniedTitle => 'Access not available';
+
+  @override
+  String get accessDeniedDescription =>
+      'Your current role does not have permission to open this page. Ask your administrator to grant the required access.';
+
+  @override
+  String get backToDashboard => 'Back to dashboard';
+
+  @override
   String get reportsTitle => 'Reports & accounting';
 
   @override
@@ -646,6 +739,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get returns => 'Returns';
 
   @override
+  String get profitReportsAccessDenied =>
+      'Profit and COGS details are hidden because your role does not include permission to view profit reports. Ask an administrator to grant access.';
+
+  @override
+  String get costPricesAccessDenied =>
+      'Inventory cost details are hidden because your role does not include permission to view cost prices. Ask an administrator to grant access.';
+
+  @override
   String get cogs => 'COGS';
 
   @override
@@ -662,6 +763,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get topProducts => 'Top products';
+
+  @override
+  String topProductNetUnits(Object count, Object sku) {
+    return 'Net units: $count · SKU $sku';
+  }
 
   @override
   String get expensesByCategory => 'Expenses by category';

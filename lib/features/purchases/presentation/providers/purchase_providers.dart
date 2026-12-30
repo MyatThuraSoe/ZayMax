@@ -42,6 +42,16 @@ final purchaseProductsProvider = StreamProvider<List<PurchaseProduct>>((ref) {
       );
 });
 
+final supplierManagementProvider = StreamProvider<List<SupplierSummary>>((ref) {
+  final organizationId = ref.watch(sessionControllerProvider).business?.id;
+  if (organizationId == null) return Stream.value(const []);
+  return ref.watch(purchaseRepositoryProvider).watchSuppliers(
+        organizationId: organizationId,
+        query: ref.watch(supplierSearchProvider),
+        includeInactive: true,
+      );
+});
+
 final suppliersProvider = StreamProvider<List<SupplierSummary>>((ref) {
   final organizationId = ref.watch(sessionControllerProvider).business?.id;
   if (organizationId == null) return Stream.value(const []);
@@ -183,10 +193,14 @@ class PurchaseActions {
     required String name,
     String? contactName,
     String? phone,
+    String? email,
+    String? address,
   }) async {
     final session = _ref.read(sessionControllerProvider);
     final organizationId = session.business?.id;
+    final userId = session.user?.id;
     if (organizationId == null ||
+        userId == null ||
         !session.can(ZxPermission.managePurchases.code)) {
       return const FailureResult(
         PermissionFailure('You are not allowed to manage suppliers.'),
@@ -194,9 +208,64 @@ class PurchaseActions {
     }
     return _ref.read(purchaseRepositoryProvider).createSupplier(
           organizationId: organizationId,
+          userId: userId,
           name: name,
           contactName: contactName,
           phone: phone,
+          email: email,
+          address: address,
+        );
+  }
+
+  Future<Result<void>> updateSupplier({
+    required String supplierId,
+    required String name,
+    String? contactName,
+    String? phone,
+    String? email,
+    String? address,
+  }) async {
+    final session = _ref.read(sessionControllerProvider);
+    final organizationId = session.business?.id;
+    final userId = session.user?.id;
+    if (organizationId == null ||
+        userId == null ||
+        !session.can(ZxPermission.managePurchases.code)) {
+      return const FailureResult(
+        PermissionFailure('You are not allowed to manage suppliers.'),
+      );
+    }
+    return _ref.read(purchaseRepositoryProvider).updateSupplier(
+          organizationId: organizationId,
+          userId: userId,
+          supplierId: supplierId,
+          name: name,
+          contactName: contactName,
+          phone: phone,
+          email: email,
+          address: address,
+        );
+  }
+
+  Future<Result<void>> setSupplierActive({
+    required String supplierId,
+    required bool isActive,
+  }) async {
+    final session = _ref.read(sessionControllerProvider);
+    final organizationId = session.business?.id;
+    final userId = session.user?.id;
+    if (organizationId == null ||
+        userId == null ||
+        !session.can(ZxPermission.managePurchases.code)) {
+      return const FailureResult(
+        PermissionFailure('You are not allowed to manage suppliers.'),
+      );
+    }
+    return _ref.read(purchaseRepositoryProvider).setSupplierActive(
+          organizationId: organizationId,
+          userId: userId,
+          supplierId: supplierId,
+          isActive: isActive,
         );
   }
 
