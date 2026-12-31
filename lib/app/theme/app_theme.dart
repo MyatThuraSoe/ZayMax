@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:zaymax/core/theme/chart_colors.dart';
 
 abstract final class AppColors {
   static const primary = Color(0xFF155EEF);
@@ -57,6 +58,9 @@ class AppTheme {
           isDark ? AppColors.darkBackground : AppColors.lightBackground,
       fontFamily: 'Segoe UI',
       visualDensity: VisualDensity.standard,
+      extensions: <ThemeExtension<dynamic>>[
+        isDark ? ChartColors.dark() : ChartColors.light(),
+      ],
       cardTheme: CardThemeData(
         elevation: 0,
         color: scheme.surface,
