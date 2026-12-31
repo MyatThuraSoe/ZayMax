@@ -71,8 +71,10 @@ class ProductVariants extends Table {
   TextColumn get productId => text().references(Products, #id)();
   TextColumn get name => text().nullable()();
   TextColumn get sku => text()();
-  IntColumn get costPriceMinor => integer().check(costPriceMinor.isBiggerOrEqualValue(0))();
-  IntColumn get sellingPriceMinor => integer().check(sellingPriceMinor.isBiggerOrEqualValue(0))();
+  IntColumn get costPriceMinor =>
+      integer().check(costPriceMinor.isBiggerOrEqualValue(0))();
+  IntColumn get sellingPriceMinor =>
+      integer().check(sellingPriceMinor.isBiggerOrEqualValue(0))();
   IntColumn get wholesalePriceMinor => integer().nullable()();
   IntColumn get lowStockThreshold => integer().withDefault(const Constant(5))();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
@@ -104,8 +106,7 @@ class Barcodes extends Table {
 class ProductPriceChanges extends Table {
   TextColumn get id => text()();
   TextColumn get organizationId => text().references(Organizations, #id)();
-  TextColumn get productVariantId =>
-      text().references(ProductVariants, #id)();
+  TextColumn get productVariantId => text().references(ProductVariants, #id)();
   IntColumn get oldCostMinor => integer()();
   IntColumn get newCostMinor => integer()();
   IntColumn get oldSellingPriceMinor => integer()();
@@ -115,6 +116,25 @@ class ProductPriceChanges extends Table {
   TextColumn get reason => text()();
   TextColumn get changedBy => text().references(Users, #id)();
   DateTimeColumn get changedAt => dateTime().clientDefault(DateTime.now)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DataClassName('PriceHistoryRow')
+class PriceHistories extends Table {
+  TextColumn get id => text()();
+  TextColumn get organizationId => text().references(Organizations, #id)();
+  TextColumn get variantId => text().references(ProductVariants, #id)();
+  TextColumn get field => text()(); // selling | cost | wholesale
+  IntColumn get oldMinor => integer()();
+  IntColumn get newMinor => integer()();
+  TextColumn get changedBy => text().references(Users, #id)();
+  DateTimeColumn get changedAt => dateTime().clientDefault(DateTime.now)();
+  DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
+  DateTimeColumn get updatedAt => dateTime().clientDefault(DateTime.now)();
+  DateTimeColumn get deletedAt => dateTime().nullable()();
+  IntColumn get version => integer().withDefault(const Constant(1))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

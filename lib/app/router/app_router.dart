@@ -24,6 +24,7 @@ import '../../features/orders/presentation/pages/create_order_page.dart';
 import '../../features/orders/presentation/pages/order_detail_page.dart';
 import '../../features/orders/presentation/pages/orders_page.dart';
 import '../../features/products/presentation/pages/lookups_page.dart';
+import '../../features/products/presentation/pages/product_detail_page.dart';
 import '../../features/products/presentation/pages/product_editor_page.dart';
 import '../../features/products/presentation/pages/products_page.dart';
 import '../../features/purchases/presentation/pages/create_purchase_page.dart';
@@ -313,10 +314,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (_, __) => const LookupsPage(),
               ),
               GoRoute(
-                path: ':productId',
-                builder: (_, state) => ProductEditorPage(
-                  productId: state.pathParameters['productId'],
+                path: ':variantId',
+                builder: (_, state) => ProductDetailPage(
+                  variantId: state.pathParameters['variantId']!,
                 ),
+                routes: [
+                  GoRoute(
+                    path: 'edit',
+                    builder: (_, state) => ProductEditorPage(
+                      productId: state.pathParameters['variantId'],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

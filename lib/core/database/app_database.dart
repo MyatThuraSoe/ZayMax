@@ -40,6 +40,7 @@ part 'app_database.g.dart';
     ProductVariants,
     Barcodes,
     ProductPriceChanges,
+    PriceHistories,
     InventoryLevels,
     StockMovements,
     StockAdjustments,
@@ -338,6 +339,68 @@ WHERE id IN (
             await _createShiftIndexes();
             await applyPhaseAPermissionBackfill();
           }
+          if (from < 24) {
+            await migrator.createTable(priceHistories);
+            // Backfill price history from current prices
+            await customStatement('''
+INSERT INTO price_histories (
+  id, organization_id, variant_id, field, old_minor, new_minor,
+  changed_by, changed_at, created_at, updated_at
+)
+SELECT
+  lower(hex(randomblob(16))),
+  pv.organization_id,
+  pv.id,
+  'selling',
+  pv.selling_price_minor,
+  pv.selling_price_minor,
+  (SELECT id FROM users LIMIT 1),
+  pv.created_at,
+  pv.created_at,
+  pv.created_at
+FROM product_variants pv
+WHERE pv.deleted_at IS NULL;
+''');
+            await customStatement('''
+INSERT INTO price_histories (
+  id, organization_id, variant_id, field, old_minor, new_minor,
+  changed_by, changed_at, created_at, updated_at
+)
+SELECT
+  lower(hex(randomblob(16))),
+  pv.organization_id,
+  pv.id,
+  'cost',
+  pv.cost_price_minor,
+  pv.cost_price_minor,
+  (SELECT id FROM users LIMIT 1),
+  pv.created_at,
+  pv.created_at,
+  pv.created_at
+FROM product_variants pv
+WHERE pv.deleted_at IS NULL;
+''');
+            await customStatement('''
+INSERT INTO price_histories (
+  id, organization_id, variant_id, field, old_minor, new_minor,
+  changed_by, changed_at, created_at, updated_at
+)
+SELECT
+  lower(hex(randomblob(16))),
+  pv.organization_id,
+  pv.id,
+  'wholesale',
+  pv.wholesale_price_minor,
+  pv.wholesale_price_minor,
+  (SELECT id FROM users LIMIT 1),
+  pv.created_at,
+  pv.created_at,
+  pv.created_at
+FROM product_variants pv
+WHERE pv.deleted_at IS NULL
+  AND pv.wholesale_price_minor IS NOT NULL;
+''');
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -533,6 +596,10 @@ END
       'CREATE INDEX IF NOT EXISTS idx_purchases_supplier_created '
           'ON purchases(supplier_id, created_at)',
       'CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)',
+      'CREATE INDEX IF NOT EXISTS idx_price_histories_variant '
+          'ON price_histories(variant_id, changed_at)',
+      'CREATE INDEX IF NOT EXISTS idx_price_histories_org_variant '
+          'ON price_histories(organization_id, variant_id)',
     ]) {
       await customStatement(statement);
     }
