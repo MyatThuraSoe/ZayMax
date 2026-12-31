@@ -30,6 +30,7 @@ import '../../features/products/presentation/pages/products_page.dart';
 import '../../features/purchases/presentation/pages/create_purchase_page.dart';
 import '../../features/purchases/presentation/pages/purchase_detail_page.dart';
 import '../../features/purchases/presentation/pages/purchases_page.dart';
+import '../../features/purchases/presentation/pages/supplier_detail_page.dart';
 import '../../features/purchases/presentation/pages/supplier_return_page.dart';
 import '../../features/purchases/presentation/pages/suppliers_page.dart';
 import '../../features/reports/presentation/pages/reports_page.dart';
@@ -284,6 +285,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'suppliers',
                 builder: (_, __) => const SuppliersPage(),
+                routes: [
+                  GoRoute(
+                    path: ':supplierId',
+                    builder: (_, state) => SupplierDetailPage(
+                      supplierId: state.pathParameters['supplierId']!,
+                    ),
+                    routes: [
+                      GoRoute(
+                        path: 'edit',
+                        builder: (_, state) => const CreatePurchasePage(),
+                      ),
+                    ],
+                  ),
+                ],
               ),
               GoRoute(
                 path: ':purchaseId',
