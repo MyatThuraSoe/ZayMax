@@ -2,9 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
-import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
-import '../../../../core/widgets/charts/charts.dart';
 
 class SalesTimingHeatmapReportPage extends ConsumerWidget {
   const SalesTimingHeatmapReportPage({super.key});
@@ -14,10 +12,9 @@ class SalesTimingHeatmapReportPage extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PageHeader(
+        const PageHeader(
           title: 'Sales Timing Heatmap',
           subtitle: 'Store-wide day × hour sales distribution',
-          onBack: () => Navigator.of(context).pop(),
         ),
         const SizedBox(height: AppSpacing.lg),
         Expanded(
@@ -81,7 +78,7 @@ class SalesTimingHeatmapReportPage extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                _ExportCsvButton(),
+                const _ExportCsvButton(),
               ],
             ),
           ),
@@ -102,7 +99,8 @@ class _ExportCsvButton extends StatelessWidget {
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('CSV export (requires fl_csv implementation)')),
+              content: Text('CSV export (requires fl_csv implementation)'),
+            ),
           );
         },
         icon: const Icon(Icons.download),

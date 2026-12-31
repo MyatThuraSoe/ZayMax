@@ -40,8 +40,9 @@ class _EmployeeManagementDialogState
   Widget build(BuildContext context) {
     final session = ref.watch(sessionControllerProvider);
     final organizationId = session.business?.id;
-    if (organizationId == null)
+    if (organizationId == null) {
       return const AlertDialog(content: Text('No active business.'));
+    }
     final people = ref.watch(organizationMembersProvider);
     final branchRows = ref.watch(organizationBranchesProvider);
     final roles = ref.watch(_organizationRolesProvider(organizationId));
@@ -141,8 +142,10 @@ class _EmployeeManagementDialogState
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(member.displayName,
-                          style: Theme.of(context).textTheme.titleMedium),
+                      Text(
+                        member.displayName,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                       Wrap(
                         spacing: AppSpacing.xs,
                         runSpacing: AppSpacing.xs,
@@ -150,8 +153,10 @@ class _EmployeeManagementDialogState
                         children: [
                           Text(member.username),
                           Chip(
-                              label: Text(
-                                  member.isActive ? 'Active' : 'Inactive')),
+                            label: Text(
+                              member.isActive ? 'Active' : 'Inactive',
+                            ),
+                          ),
                           if (member.lockedUntil != null &&
                               member.lockedUntil!.isAfter(DateTime.now()))
                             Chip(
@@ -171,14 +176,17 @@ class _EmployeeManagementDialogState
                   SizedBox(
                     width: 190,
                     child: DropdownButtonFormField<String>(
-                      value: roles.any((role) => role.id == member.roleId)
-                          ? member.roleId
-                          : null,
+                      initialValue:
+                          roles.any((role) => role.id == member.roleId)
+                              ? member.roleId
+                              : null,
                       decoration: const InputDecoration(labelText: 'Role'),
                       items: [
                         for (final role in roles)
                           DropdownMenuItem(
-                              value: role.id, child: Text(role.name)),
+                            value: role.id,
+                            child: Text(role.name),
+                          ),
                       ],
                       onChanged: !member.isActive ||
                               !session.can(ZxPermission.manageEmployees.code)
@@ -236,7 +244,8 @@ class _EmployeeManagementDialogState
                         value: member.branchIds.contains(branch.id),
                         onChanged: member.isActive &&
                                 (session.can(
-                                        ZxPermission.manageEmployees.code) ||
+                                      ZxPermission.manageEmployees.code,
+                                    ) ||
                                     session
                                         .can(ZxPermission.manageBranches.code))
                             ? (checked) => _assignBranch(
@@ -290,12 +299,14 @@ class _EmployeeManagementDialogState
                     _textField(username, 'Username'),
                     _textField(password, 'Initial password', obscure: true),
                     DropdownButtonFormField<String>(
-                      value: roleId,
+                      initialValue: roleId,
                       decoration: const InputDecoration(labelText: 'Role'),
                       items: [
                         for (final role in roles)
                           DropdownMenuItem(
-                              value: role.id, child: Text(role.name)),
+                            value: role.id,
+                            child: Text(role.name),
+                          ),
                       ],
                       onChanged: (value) {
                         if (value != null) setDialogState(() => roleId = value);
@@ -328,8 +339,9 @@ class _EmployeeManagementDialogState
             ),
             FilledButton(
               onPressed: () async {
-                if (!formKey.currentState!.validate() || branchIds.isEmpty)
+                if (!formKey.currentState!.validate() || branchIds.isEmpty) {
                   return;
+                }
                 final session = ref.read(sessionControllerProvider);
                 final result =
                     await ref.read(authRepositoryProvider).createEmployee(
@@ -434,45 +446,57 @@ class _EmployeeManagementDialogState
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Wrap(
-                  spacing: AppSpacing.sm,
-                  runSpacing: AppSpacing.sm,
-                  children: [
-                    _EmployeeKpi(
-                        label: 'Total sales', value: '${value.totalCount}'),
-                    _EmployeeKpi(
-                        label: 'Total revenue',
-                        value: Money(value.totalRevenueMinor).format()),
-                    _EmployeeKpi(
-                        label: 'Today’s sales', value: '${value.todayCount}'),
-                    _EmployeeKpi(
-                        label: 'Today’s revenue',
-                        value: Money(value.todayRevenueMinor).format(),
-                        highlight: true),
-                  ]),
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  _EmployeeKpi(
+                    label: 'Total sales',
+                    value: '${value.totalCount}',
+                  ),
+                  _EmployeeKpi(
+                    label: 'Total revenue',
+                    value: Money(value.totalRevenueMinor).format(),
+                  ),
+                  _EmployeeKpi(
+                    label: 'Today’s sales',
+                    value: '${value.todayCount}',
+                  ),
+                  _EmployeeKpi(
+                    label: 'Today’s revenue',
+                    value: Money(value.todayRevenueMinor).format(),
+                    highlight: true,
+                  ),
+                ],
+              ),
               const SizedBox(height: AppSpacing.md),
-              Text('Recent sales',
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'Recent sales',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               const SizedBox(height: AppSpacing.xs),
               if (value.recentSales.isEmpty)
                 const Text('No completed sales for this employee.')
               else
-                ...value.recentSales.map((sale) => ListTile(
-                      dense: true,
-                      title: Text(sale.receiptNumber),
-                      subtitle: Text('${sale.completedAt}'),
-                      trailing: Text(Money(sale.totalMinor).format()),
-                      onTap: () {
-                        Navigator.pop(context);
-                        GoRouter.of(context).go('/sales/${sale.id}');
-                      },
-                    )),
+                ...value.recentSales.map(
+                  (sale) => ListTile(
+                    dense: true,
+                    title: Text(sale.receiptNumber),
+                    subtitle: Text('${sale.completedAt}'),
+                    trailing: Text(Money(sale.totalMinor).format()),
+                    onTap: () {
+                      Navigator.pop(context);
+                      GoRouter.of(context).go('/sales/${sale.id}');
+                    },
+                  ),
+                ),
             ],
           ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Done')),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Done'),
+          ),
         ],
       ),
     );
@@ -484,14 +508,17 @@ class _EmployeeManagementDialogState
       builder: (context) => AlertDialog(
         title: const Text('Deactivate employee?'),
         content: Text(
-            '${member.displayName} will no longer be able to use this business.'),
+          '${member.displayName} will no longer be able to use this business.',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Deactivate')),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Deactivate'),
+          ),
         ],
       ),
     );
@@ -507,7 +534,9 @@ class _EmployeeManagementDialogState
   }
 
   Future<void> _resetPassword(
-      BranchMember member, String organizationId) async {
+    BranchMember member,
+    String organizationId,
+  ) async {
     final password = TextEditingController();
     final saved = await showDialog<bool>(
       context: context,
@@ -521,11 +550,13 @@ class _EmployeeManagementDialogState
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Reset password')),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Reset password'),
+          ),
         ],
       ),
     );
@@ -554,15 +585,19 @@ class _EmployeeManagementDialogState
   }
 
   void _notify(String message) {
-    if (mounted)
+    if (mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 }
 
 class _EmployeeKpi extends StatelessWidget {
-  const _EmployeeKpi(
-      {required this.label, required this.value, this.highlight = false});
+  const _EmployeeKpi({
+    required this.label,
+    required this.value,
+    this.highlight = false,
+  });
   final String label;
   final String value;
   final bool highlight;
@@ -580,11 +615,14 @@ class _EmployeeKpi extends StatelessWidget {
           ),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 4),
-          Text(value, style: Theme.of(context).textTheme.titleMedium),
-        ]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 4),
+            Text(value, style: Theme.of(context).textTheme.titleMedium),
+          ],
+        ),
       );
 }
 

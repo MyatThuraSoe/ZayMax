@@ -46,6 +46,11 @@ import '../../features/reports/presentation/pages/report_payables_aging_page.dar
 import '../../features/reports/presentation/pages/report_receivables_aging_page.dart';
 import '../../features/reports/presentation/pages/report_category_comparison_page.dart';
 import '../../features/reports/presentation/pages/report_profit_by_supplier_page.dart';
+import '../../features/reports/presentation/pages/report_expiring_stock_page.dart';
+import '../../features/promotions/presentation/pages/promotions_page.dart';
+import '../../features/pricing/presentation/pages/price_lists_page.dart';
+import '../../features/stock_counts/presentation/pages/stock_count_detail_page.dart';
+import '../../features/stock_counts/presentation/pages/stock_counts_page.dart';
 import '../../features/settings/presentation/pages/app_info_page.dart';
 import '../../features/settings/presentation/pages/audit_log_page.dart';
 import '../../features/settings/presentation/pages/shop_info_page.dart';
@@ -124,9 +129,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               !session.can(ZxPermission.manageDeliveries.code)) {
             return '/access-denied';
           }
-          if (location.startsWith('/reports') &&
+          if (location == '/reports/expiring-stock' &&
+              !session.can(ZxPermission.viewInventory.code) &&
               !session.can(ZxPermission.viewReports.code) &&
               !session.can(ZxPermission.viewAccounting.code)) {
+            return '/access-denied';
+          }
+          if (location.startsWith('/reports') &&
+              location != '/reports/expiring-stock' &&
+              !session.can(ZxPermission.viewReports.code) &&
+              !session.can(ZxPermission.viewAccounting.code)) {
+            return '/access-denied';
+          }
+          if (location.startsWith('/promotions') &&
+              !session.can(ZxPermission.managePromotions.code)) {
+            return '/access-denied';
+          }
+          if (location.startsWith('/price-lists') &&
+              !session.can(ZxPermission.managePriceLists.code)) {
+            return '/access-denied';
+          }
+          if (location.startsWith('/stock-counts') &&
+              !session.can(ZxPermission.manageStockCounts.code)) {
             return '/access-denied';
           }
           if (location.startsWith('/accounting') &&
@@ -427,6 +451,30 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: 'profit-by-supplier',
                 builder: (_, __) => const ProfitBySupplierReportPage(),
+              ),
+              GoRoute(
+                path: 'expiring-stock',
+                builder: (_, __) => const ExpiringStockReportPage(),
+              ),
+            ],
+          ),
+          GoRoute(
+            path: '/promotions',
+            builder: (_, __) => const PromotionsPage(),
+          ),
+          GoRoute(
+            path: '/price-lists',
+            builder: (_, __) => const PriceListsPage(),
+          ),
+          GoRoute(
+            path: '/stock-counts',
+            builder: (_, __) => const StockCountsPage(),
+            routes: [
+              GoRoute(
+                path: ':sheetId',
+                builder: (_, state) => StockCountDetailPage(
+                  sheetId: state.pathParameters['sheetId']!,
+                ),
               ),
             ],
           ),

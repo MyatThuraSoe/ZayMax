@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Chart colors theme extension for light and dark modes
 class ChartColors extends ThemeExtension<ChartColors> {
@@ -26,8 +26,8 @@ class ChartColors extends ThemeExtension<ChartColors> {
     required this.gridAxis,
   });
 
-  factory ChartColors.light() => ChartColors(
-        seriesPalette: const [
+  factory ChartColors.light() => const ChartColors(
+        seriesPalette: [
           Color(0xFF1976D2), // blue
           Color(0xFF2E7D32), // green
           Color(0xFFED6C02), // orange
@@ -37,25 +37,25 @@ class ChartColors extends ThemeExtension<ChartColors> {
           Color(0xFF6D4C41), // brown
           Color(0xFF455A64), // blue-grey
         ],
-        stockInPositive: const Color(0xFF2E7D32),
-        stockOutNegative: const Color(0xFFC62828),
-        sellingPrice: const Color(0xFF1976D2),
-        costPrice: const Color(0xFFF57C00),
-        profitLine: const Color(0xFF2E7D32),
-        heatmapEmpty: const Color(0xFFF5F5F5),
-        heatmapFull: const Color(0xFF0D47A1),
-        calendarScale: const [
+        stockInPositive: Color(0xFF2E7D32),
+        stockOutNegative: Color(0xFFC62828),
+        sellingPrice: Color(0xFF1976D2),
+        costPrice: Color(0xFFF57C00),
+        profitLine: Color(0xFF2E7D32),
+        heatmapEmpty: Color(0xFFF5F5F5),
+        heatmapFull: Color(0xFF0D47A1),
+        calendarScale: [
           Color(0xFFF0F4F8),
           Color(0xFFBBDEFB),
           Color(0xFF64B5F6),
           Color(0xFF1E88E5),
           Color(0xFF0D47A1),
         ],
-        gridAxis: const Color(0xFFBDBDBD), // divider at 50% alpha
+        gridAxis: Color(0xFFBDBDBD), // divider at 50% alpha
       );
 
-  factory ChartColors.dark() => ChartColors(
-        seriesPalette: const [
+  factory ChartColors.dark() => const ChartColors(
+        seriesPalette: [
           Color(0xFF64B5F6), // light blue
           Color(0xFF81C784), // light green
           Color(0xFFFFB74D), // light orange
@@ -65,21 +65,21 @@ class ChartColors extends ThemeExtension<ChartColors> {
           Color(0xFFA1887F), // light brown
           Color(0xFF90A4AE), // light blue-grey
         ],
-        stockInPositive: const Color(0xFF81C784),
-        stockOutNegative: const Color(0xFFE57373),
-        sellingPrice: const Color(0xFF64B5F6),
-        costPrice: const Color(0xFFFFB74D),
-        profitLine: const Color(0xFF81C784),
-        heatmapEmpty: const Color(0xFF2A2F33),
-        heatmapFull: const Color(0xFF42A5F5),
-        calendarScale: const [
+        stockInPositive: Color(0xFF81C784),
+        stockOutNegative: Color(0xFFE57373),
+        sellingPrice: Color(0xFF64B5F6),
+        costPrice: Color(0xFFFFB74D),
+        profitLine: Color(0xFF81C784),
+        heatmapEmpty: Color(0xFF2A2F33),
+        heatmapFull: Color(0xFF42A5F5),
+        calendarScale: [
           Color(0xFF2A2F33),
           Color(0xFF123A5C),
           Color(0xFF155A8A),
           Color(0xFF1976D2),
           Color(0xFF42A5F5),
         ],
-        gridAxis: const Color(0xFF666666), // divider at 50% alpha
+        gridAxis: Color(0xFF666666), // divider at 50% alpha
       );
 
   @override

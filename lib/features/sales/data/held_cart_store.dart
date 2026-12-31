@@ -15,9 +15,14 @@ class HeldCartLine {
     required this.unitPriceMinor,
     this.variantName,
     this.barcode,
+    this.productId,
+    this.categoryId,
+    this.baseUnitPriceMinor,
   });
 
   final String variantId;
+  final String? productId;
+  final String? categoryId;
   final String productName;
   final String? variantName;
   final String sku;
@@ -26,9 +31,12 @@ class HeldCartLine {
   final int quantityOnHand;
   final int quantity;
   final int unitPriceMinor;
+  final int? baseUnitPriceMinor;
 
   Map<String, Object?> toJson() => {
         'variant_id': variantId,
+        'product_id': productId,
+        'category_id': categoryId,
         'product_name': productName,
         'variant_name': variantName,
         'sku': sku,
@@ -37,10 +45,13 @@ class HeldCartLine {
         'quantity_on_hand': quantityOnHand,
         'quantity': quantity,
         'unit_price_minor': unitPriceMinor,
+        'base_unit_price_minor': baseUnitPriceMinor,
       };
 
   factory HeldCartLine.fromJson(Map<String, dynamic> json) => HeldCartLine(
         variantId: json['variant_id'] as String,
+        productId: json['product_id'] as String?,
+        categoryId: json['category_id'] as String?,
         productName: json['product_name'] as String,
         variantName: json['variant_name'] as String?,
         sku: json['sku'] as String,
@@ -49,6 +60,7 @@ class HeldCartLine {
         quantityOnHand: json['quantity_on_hand'] as int? ?? 0,
         quantity: json['quantity'] as int,
         unitPriceMinor: json['unit_price_minor'] as int,
+        baseUnitPriceMinor: json['base_unit_price_minor'] as int?,
       );
 }
 
@@ -62,6 +74,7 @@ class HeldPosCart {
     this.customer,
     this.discount,
     this.note,
+    this.priceListId,
   });
 
   final String id;
@@ -72,6 +85,7 @@ class HeldPosCart {
   final CustomerSummary? customer;
   final SaleDiscountDraft? discount;
   final String? note;
+  final String? priceListId;
 
   int get totalMinor => lines.fold(
         0,
@@ -101,6 +115,7 @@ class HeldPosCart {
                 'reason': discount!.reason,
               },
         'note': note,
+        'price_list_id': priceListId,
       };
 
   factory HeldPosCart.fromJson(Map<String, dynamic> json) {
@@ -140,6 +155,7 @@ class HeldPosCart {
               reason: discountJson['reason'] as String?,
             ),
       note: json['note'] as String?,
+      priceListId: json['price_list_id'] as String?,
     );
   }
 }

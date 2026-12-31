@@ -27,9 +27,11 @@ class OrganizationSettingsRepositoryImpl
       (_database.select(_database.organizationSettings)
             ..where((row) => row.organizationId.equals(organizationId)))
           .watch()
-          .map((rows) => OrganizationSettings.fromRows({
-                for (final row in rows) row.key: row.value,
-              }));
+          .map(
+            (rows) => OrganizationSettings.fromRows({
+              for (final row in rows) row.key: row.value,
+            }),
+          );
 
   @override
   Future<OrganizationSettings> read(String organizationId) async {

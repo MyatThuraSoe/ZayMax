@@ -67,22 +67,25 @@ class AuditLogRepositoryImpl {
     if (through != null) {
       query.where(_database.auditEvents.occurredAt.isSmallerThanValue(through));
     }
-    return query.watch().map((rows) => [
-          for (final row in rows)
-            AuditLogEntry(
-              id: row.readTable(_database.auditEvents).id,
-              actorUserId: row.readTable(_database.auditEvents).actorUserId,
-              actorName: row.readTable(_database.users).displayName,
-              action: row.readTable(_database.auditEvents).action,
-              entityType: row.readTable(_database.auditEvents).entityType,
-              entityId: row.readTable(_database.auditEvents).entityId,
-              occurredAt: row.readTable(_database.auditEvents).occurredAt,
-              detailsJson: row.readTable(_database.auditEvents).detailsJson,
-              branchId: row.readTable(_database.auditEvents).branchId,
-              referenceType: row.readTable(_database.auditEvents).referenceType,
-              referenceId: row.readTable(_database.auditEvents).referenceId,
-            ),
-        ]);
+    return query.watch().map(
+          (rows) => [
+            for (final row in rows)
+              AuditLogEntry(
+                id: row.readTable(_database.auditEvents).id,
+                actorUserId: row.readTable(_database.auditEvents).actorUserId,
+                actorName: row.readTable(_database.users).displayName,
+                action: row.readTable(_database.auditEvents).action,
+                entityType: row.readTable(_database.auditEvents).entityType,
+                entityId: row.readTable(_database.auditEvents).entityId,
+                occurredAt: row.readTable(_database.auditEvents).occurredAt,
+                detailsJson: row.readTable(_database.auditEvents).detailsJson,
+                branchId: row.readTable(_database.auditEvents).branchId,
+                referenceType:
+                    row.readTable(_database.auditEvents).referenceType,
+                referenceId: row.readTable(_database.auditEvents).referenceId,
+              ),
+          ],
+        );
   }
 
   Future<Result<int>> purgeOlderThan({
@@ -152,8 +155,11 @@ END
         return Success(count);
       });
     } catch (error, stack) {
-      AppLogger.error('Audit log purge failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Audit log purge failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
         DatabaseFailure('Could not purge the audit logs.'),
       );

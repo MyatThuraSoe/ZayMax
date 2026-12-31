@@ -26,10 +26,14 @@ abstract final class OrderRules {
   }
 
   static bool canTransition(OrderStatus from, OrderStatus to) => switch (from) {
-        OrderStatus.draft => to == OrderStatus.confirmed || to == OrderStatus.cancelled,
-        OrderStatus.confirmed => to == OrderStatus.preparing || to == OrderStatus.cancelled,
-        OrderStatus.preparing => to == OrderStatus.ready || to == OrderStatus.cancelled,
-        OrderStatus.ready => to == OrderStatus.completed || to == OrderStatus.cancelled,
+        OrderStatus.draft =>
+          to == OrderStatus.confirmed || to == OrderStatus.cancelled,
+        OrderStatus.confirmed =>
+          to == OrderStatus.preparing || to == OrderStatus.cancelled,
+        OrderStatus.preparing =>
+          to == OrderStatus.ready || to == OrderStatus.cancelled,
+        OrderStatus.ready =>
+          to == OrderStatus.completed || to == OrderStatus.cancelled,
         OrderStatus.completed || OrderStatus.cancelled => false,
       };
 }

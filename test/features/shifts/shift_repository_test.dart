@@ -103,7 +103,9 @@ void main() {
     final actions = (await database.select(database.auditEvents).get())
         .map((event) => event.action)
         .toSet();
-    expect(actions,
-        containsAll({'SHIFT_OPEN', 'DRAWER_PAY_IN', 'DRAWER_PAY_OUT'}));
+    expect(
+      actions,
+      containsAll({'SHIFT_OPEN', 'DRAWER_PAY_IN', 'DRAWER_PAY_OUT'}),
+    );
   });
 }

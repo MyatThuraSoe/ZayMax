@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:zaymax/core/theme/chart_colors.dart';
 
 /// Data point for trend chart
@@ -30,7 +30,7 @@ class AppTrendChart extends StatelessWidget {
   final String Function(DateTime)? xAxisFormatter;
 
   const AppTrendChart({
-    Key? key,
+    super.key,
     required this.data,
     required this.title,
     this.isLoading = false,
@@ -42,7 +42,7 @@ class AppTrendChart extends StatelessWidget {
     this.secondaryColor,
     this.yAxisFormatter,
     this.xAxisFormatter,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:zaymax/core/theme/chart_colors.dart';
 
 /// Data point for donut chart
@@ -26,7 +26,7 @@ class AppDonutChart extends StatefulWidget {
   final String Function(double)? valueFormatter;
 
   const AppDonutChart({
-    Key? key,
+    super.key,
     required this.data,
     required this.title,
     this.centerLabel,
@@ -34,7 +34,7 @@ class AppDonutChart extends StatefulWidget {
     this.errorMessage,
     this.onRetry,
     this.valueFormatter,
-  }) : super(key: key);
+  });
 
   @override
   State<AppDonutChart> createState() => _AppDonutChartState();
@@ -131,10 +131,12 @@ class _AppDonutChartState extends State<AppDonutChart> {
     final colorPalette = widget.data
         .asMap()
         .entries
-        .map((entry) =>
-            entry.value.color ??
-            chartColors
-                .seriesPalette[entry.key % chartColors.seriesPalette.length])
+        .map(
+          (entry) =>
+              entry.value.color ??
+              chartColors
+                  .seriesPalette[entry.key % chartColors.seriesPalette.length],
+        )
         .toList();
 
     return Padding(
@@ -209,7 +211,7 @@ class _AppDonutChartState extends State<AppDonutChart> {
                                     '${widget.valueFormatter?.call(data.value) ?? data.value.toStringAsFixed(0)} (${percentage.toStringAsFixed(1)}%)',
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       color: theme.textTheme.labelSmall?.color
-                                          ?.withOpacity(0.7),
+                                          ?.withValues(alpha: 0.7),
                                     ),
                                   ),
                                 ],

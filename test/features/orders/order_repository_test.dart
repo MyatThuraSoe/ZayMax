@@ -298,12 +298,14 @@ void main() {
     expect(await customerBalance(), 0);
     final ledgerRefund = await (database.select(database.customerTransactions)
           ..where(
-              (row) => row.transactionType.equals('order_cancelled_refund')))
+            (row) => row.transactionType.equals('order_cancelled_refund'),
+          ))
         .getSingle();
     expect(ledgerRefund.amountMinor, 3000);
     final refund = await (database.select(database.financialTransactions)
           ..where(
-              (row) => row.transactionType.equals('order_cancelled_refund')))
+            (row) => row.transactionType.equals('order_cancelled_refund'),
+          ))
         .getSingle();
     expect(refund.amountMinor, -3000);
     expect(refund.referenceId, id);

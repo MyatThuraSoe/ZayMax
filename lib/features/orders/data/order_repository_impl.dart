@@ -337,7 +337,8 @@ class OrderRepositoryImpl implements OrderRepository {
     } catch (error, stack) {
       AppLogger.error('Order creation failed', error: error, stackTrace: stack);
       return const FailureResult(
-          DatabaseFailure('Could not create the order.'));
+        DatabaseFailure('Could not create the order.'),
+      );
     }
   }
 
@@ -458,7 +459,8 @@ class OrderRepositoryImpl implements OrderRepository {
                     amountMinor: -order.amountPaidMinor,
                     paymentMethod: const Value('cash'),
                     note: Value(
-                        'Refund for cancelled order ${order.orderNumber}'),
+                      'Refund for cancelled order ${order.orderNumber}',
+                    ),
                     idempotencyKey: 'order:$orderId:cancelled-refund',
                     createdBy: Value(userId),
                     occurredAt: now,
@@ -504,10 +506,14 @@ class OrderRepositoryImpl implements OrderRepository {
     } on StateError catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Order transition failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Order transition failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
-          DatabaseFailure('Could not update the order.'));
+        DatabaseFailure('Could not update the order.'),
+      );
     }
   }
 
@@ -609,7 +615,8 @@ class OrderRepositoryImpl implements OrderRepository {
     } catch (error, stack) {
       AppLogger.error('Order payment failed', error: error, stackTrace: stack);
       return const FailureResult(
-          DatabaseFailure('Could not record the payment.'));
+        DatabaseFailure('Could not record the payment.'),
+      );
     }
   }
 

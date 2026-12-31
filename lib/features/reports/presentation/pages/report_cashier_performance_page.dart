@@ -11,15 +11,12 @@ class CashierPerformanceReportPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = Localizations.localeOf(context);
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PageHeader(
+        const PageHeader(
           title: 'Cashier Performance',
           subtitle: 'Per-cashier sales metrics and performance',
-          onBack: () => Navigator.of(context).pop(),
         ),
         const SizedBox(height: AppSpacing.lg),
         Expanded(
@@ -27,7 +24,7 @@ class CashierPerformanceReportPage extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _CashierPerformanceTable(),
+                const _CashierPerformanceTable(),
                 const SizedBox(height: AppSpacing.lg),
                 ZxCard(
                   child: Column(
@@ -40,7 +37,7 @@ class CashierPerformanceReportPage extends ConsumerWidget {
                       const SizedBox(height: AppSpacing.lg),
                       AppBarChart(
                         title: 'Revenue by Cashier',
-                        dataPoints: [
+                        data: [
                           BarDataPoint(label: 'Alice', value: 15000000),
                           BarDataPoint(label: 'Bob', value: 12500000),
                           BarDataPoint(label: 'Charlie', value: 10200000),
@@ -52,7 +49,7 @@ class CashierPerformanceReportPage extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                _ExportCsvButton(),
+                const _ExportCsvButton(),
               ],
             ),
           ),
@@ -71,42 +68,42 @@ class _CashierPerformanceTable extends StatelessWidget {
       (
         name: 'Alice Johnson',
         sales: 125,
-        revenue: Money(15000000).format(),
-        avgBasket: Money(120000).format(),
+        revenue: const Money(15000000).format(),
+        avgBasket: const Money(120000).format(),
         returns: 3,
-        discounts: Money(450000).format()
+        discounts: const Money(450000).format()
       ),
       (
         name: 'Bob Smith',
         sales: 98,
-        revenue: Money(12500000).format(),
-        avgBasket: Money(127551).format(),
+        revenue: const Money(12500000).format(),
+        avgBasket: const Money(127551).format(),
         returns: 2,
-        discounts: Money(375000).format()
+        discounts: const Money(375000).format()
       ),
       (
         name: 'Charlie Brown',
         sales: 82,
-        revenue: Money(10200000).format(),
-        avgBasket: Money(124390).format(),
+        revenue: const Money(10200000).format(),
+        avgBasket: const Money(124390).format(),
         returns: 1,
-        discounts: Money(306000).format()
+        discounts: const Money(306000).format()
       ),
       (
         name: 'Diana Prince',
         sales: 119,
-        revenue: Money(14800000).format(),
-        avgBasket: Money(124369).format(),
+        revenue: const Money(14800000).format(),
+        avgBasket: const Money(124369).format(),
         returns: 4,
-        discounts: Money(444000).format()
+        discounts: const Money(444000).format()
       ),
       (
         name: 'Eve Wilson',
         sales: 92,
-        revenue: Money(11500000).format(),
-        avgBasket: Money(125000).format(),
+        revenue: const Money(11500000).format(),
+        avgBasket: const Money(125000).format(),
         returns: 2,
-        discounts: Money(345000).format()
+        discounts: const Money(345000).format()
       ),
     ];
 
@@ -152,7 +149,8 @@ class _ExportCsvButton extends StatelessWidget {
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('CSV export (requires fl_csv implementation)')),
+              content: Text('CSV export (requires fl_csv implementation)'),
+            ),
           );
         },
         icon: const Icon(Icons.download),

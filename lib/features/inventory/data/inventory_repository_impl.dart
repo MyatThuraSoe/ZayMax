@@ -88,6 +88,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
           lowStockThreshold: variant.lowStockThreshold,
           costPriceMinor: variant.costPriceMinor,
           sellingPriceMinor: variant.sellingPriceMinor,
+          hasExpiry: variant.hasExpiry,
+          expiryDate: variant.expiryDate,
         );
         if (!lowStockOnly || item.isLowStock) items.add(item);
       }
@@ -154,6 +156,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
               referenceType: movement.referenceType,
               referenceId: movement.referenceId,
               reason: movement.reason,
+              reasonCode: movement.reasonCode,
               note: movement.note,
               createdByName:
                   result.readTableOrNull(_database.users)?.displayName,
@@ -202,6 +205,22 @@ class InventoryRepositoryImpl implements InventoryRepository {
         ValidationFailure('An adjustment reason is required.'),
       );
     }
+    final reasonCode = draft.reasonCode?.trim();
+    if (reasonCode != null && reasonCode.isNotEmpty) {
+      final valid = StockAdjustmentReasonCode.values
+          .any((value) => value.code == reasonCode);
+      if (!valid) {
+        return const FailureResult(
+          ValidationFailure('Choose a valid adjustment reason code.'),
+        );
+      }
+      if (reasonCode == StockAdjustmentReasonCode.other.code &&
+          (draft.note ?? '').trim().isEmpty) {
+        return const FailureResult(
+          ValidationFailure('A note is required when the reason is Other.'),
+        );
+      }
+    }
     if (draft.countedQuantity < 0) {
       return const FailureResult(
         ValidationFailure('Counted stock cannot be negative.'),
@@ -212,6 +231,8 @@ class InventoryRepositoryImpl implements InventoryRepository {
       await _validateBranch(organizationId, draft.branchId);
       await _validateVariant(organizationId, draft.variantId);
       final adjustmentId = _uuid.v4();
+      final resolvedReasonCode =
+          reasonCode == null || reasonCode.isEmpty ? 'other' : reasonCode;
 
       await _database.transaction(() async {
         await _branchAccess.require(
@@ -237,6 +258,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
                 organizationId: organizationId,
                 branchId: draft.branchId,
                 reason: reason,
+                reasonCode: Value(resolvedReasonCode),
                 note: Value(_nullableTrim(draft.note)),
                 createdBy: Value(userId),
               ),
@@ -262,6 +284,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
           referenceType: 'stock_adjustment',
           referenceId: adjustmentId,
           reason: reason,
+          reasonCode: resolvedReasonCode,
           note: draft.note,
           userId: userId,
           deviceId: deviceId,
@@ -276,8 +299,11 @@ class InventoryRepositoryImpl implements InventoryRepository {
     } on ArgumentError catch (error) {
       return FailureResult(ValidationFailure(error.message.toString()));
     } catch (error, stack) {
-      AppLogger.error('Stock adjustment failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Stock adjustment failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
         DatabaseFailure('Could not save the stock adjustment.'),
       );
@@ -410,6 +436,26 @@ class InventoryRepositoryImpl implements InventoryRepository {
     }
   }
 
+  @override
+  Future<List<InventoryItem>> expiringStock({
+    required String organizationId,
+    required String branchId,
+    int withinDays = 30,
+  }) async {
+    final items = await watchInventory(
+      organizationId: organizationId,
+      branchId: branchId,
+    ).first;
+    final cutoff = DateTime.now().add(Duration(days: withinDays));
+    final cutoffDate = DateTime(cutoff.year, cutoff.month, cutoff.day + 1);
+    return items.where((item) {
+      if (!item.hasExpiry || item.expiryDate == null) return false;
+      if (item.quantityOnHand <= 0) return false;
+      return item.expiryDate!.isBefore(cutoffDate);
+    }).toList()
+      ..sort((a, b) => a.expiryDate!.compareTo(b.expiryDate!));
+  }
+
   Future<void> _applyMovement({
     required String organizationId,
     required String branchId,
@@ -422,6 +468,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
     required String deviceId,
     required String idempotencyKey,
     String? reason,
+    String reasonCode = 'other',
     String? note,
   }) async {
     final duplicate = await (_database.select(_database.stockMovements)
@@ -477,6 +524,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
             referenceType: Value(referenceType),
             referenceId: Value(referenceId),
             reason: Value(_nullableTrim(reason)),
+            reasonCode: Value(reasonCode),
             note: Value(_nullableTrim(note)),
             createdBy: Value(userId),
             deviceId: Value(deviceId),

@@ -2,7 +2,11 @@ import 'package:flutter/foundation.dart';
 
 @immutable
 class ExpenseCategorySummary {
-  const ExpenseCategorySummary({required this.id, required this.name, required this.isActive});
+  const ExpenseCategorySummary({
+    required this.id,
+    required this.name,
+    required this.isActive,
+  });
   final String id;
   final String name;
   final bool isActive;

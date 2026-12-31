@@ -62,7 +62,8 @@ class BranchAccess {
     final managesBranches = _database.select(_database.memberRoles).join([
       innerJoin(
         _database.rolePermissions,
-        _database.rolePermissions.roleId.equalsExp(_database.memberRoles.roleId),
+        _database.rolePermissions.roleId
+            .equalsExp(_database.memberRoles.roleId),
       ),
     ])
       ..where(

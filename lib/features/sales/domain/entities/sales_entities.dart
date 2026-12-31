@@ -11,9 +11,14 @@ class PosProduct {
     required this.unitPriceMinor,
     this.variantName,
     this.barcode,
+    this.productId = '',
+    this.categoryId,
+    this.baseUnitPriceMinor,
   });
 
   final String variantId;
+  final String productId;
+  final String? categoryId;
   final String productName;
   final String? variantName;
   final String sku;
@@ -21,6 +26,24 @@ class PosProduct {
   final String unitSymbol;
   final int quantityOnHand;
   final int unitPriceMinor;
+
+  /// Variant selling price before any active price list override.
+  final int? baseUnitPriceMinor;
+  int get basePriceMinor => baseUnitPriceMinor ?? unitPriceMinor;
+
+  PosProduct withUnitPrice(int priceMinor) => PosProduct(
+        variantId: variantId,
+        productId: productId,
+        categoryId: categoryId,
+        productName: productName,
+        variantName: variantName,
+        sku: sku,
+        barcode: barcode,
+        unitSymbol: unitSymbol,
+        quantityOnHand: quantityOnHand,
+        baseUnitPriceMinor: basePriceMinor,
+        unitPriceMinor: priceMinor,
+      );
 
   String get displayName => variantName == null || variantName!.trim().isEmpty
       ? productName
@@ -120,6 +143,7 @@ class SaleDraft {
     this.discount,
     this.note,
     this.payments = const [],
+    this.priceListId,
   });
 
   final String branchId;
@@ -130,6 +154,7 @@ class SaleDraft {
   final SaleDiscountDraft? discount;
   final String? note;
   final List<SalePaymentDraft> payments;
+  final String? priceListId;
 }
 
 @immutable
@@ -190,6 +215,9 @@ class SaleReceiptLine {
     required this.lineTotalMinor,
     this.variantName,
     this.barcode,
+    this.promotionId,
+    this.promotionName,
+    this.promotionSavingMinor = 0,
   });
 
   final String productName;
@@ -199,6 +227,9 @@ class SaleReceiptLine {
   final int quantity;
   final int unitPriceMinor;
   final int lineTotalMinor;
+  final String? promotionId;
+  final String? promotionName;
+  final int promotionSavingMinor;
 
   String get displayName => variantName == null || variantName!.trim().isEmpty
       ? productName
@@ -230,6 +261,11 @@ class SaleReceipt {
   final String? note;
 
   bool get isVoided => status == 'voided';
+
+  int get promotionSavingsMinor => lines.fold(
+        0,
+        (total, line) => total + line.promotionSavingMinor,
+      );
 }
 
 @immutable

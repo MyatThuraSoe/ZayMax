@@ -14,6 +14,9 @@ import '../../../core/sync/domain/sync_entities.dart';
 import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
+import '../../pricing/domain/services/price_resolver.dart';
+import '../../promotions/domain/entities/promotion_entities.dart';
+import '../../promotions/domain/services/promotion_rules.dart';
 import '../../settings/data/organization_settings_repository_impl.dart';
 import '../../shifts/domain/services/shift_attribution.dart';
 import '../domain/entities/sales_entities.dart';
@@ -89,6 +92,8 @@ class SalesRepositoryImpl implements SalesRepository {
         products.add(
           PosProduct(
             variantId: variant.id,
+            productId: product.id,
+            categoryId: product.categoryId,
             productName: product.name,
             variantName: variant.name,
             sku: variant.sku,
@@ -96,6 +101,7 @@ class SalesRepositoryImpl implements SalesRepository {
             unitSymbol: result.readTable(_database.units).symbol,
             quantityOnHand: level?.quantityOnHand ?? 0,
             unitPriceMinor: variant.sellingPriceMinor,
+            baseUnitPriceMinor: variant.sellingPriceMinor,
           ),
         );
       }
@@ -121,24 +127,23 @@ class SalesRepositoryImpl implements SalesRepository {
           readsFrom: {_database.customers, _database.customerTransactions},
         )
         .watch()
-        .map((rows) => [
-              for (final row in rows)
-                if (normalized.isEmpty ||
-                    row
-                        .read<String>('name')
-                        .toLowerCase()
-                        .contains(normalized) ||
-                    (row.read<String?>('phone') ?? '')
-                        .toLowerCase()
-                        .contains(normalized))
-                  CustomerSummary(
-                    id: row.read<String>('id'),
-                    name: row.read<String>('name'),
-                    phone: row.read<String?>('phone'),
-                    balanceMinor: row.read<int>('balance_minor'),
-                    creditLimitMinor: row.read<int>('credit_limit_minor'),
-                  ),
-            ]);
+        .map(
+          (rows) => [
+            for (final row in rows)
+              if (normalized.isEmpty ||
+                  row.read<String>('name').toLowerCase().contains(normalized) ||
+                  (row.read<String?>('phone') ?? '')
+                      .toLowerCase()
+                      .contains(normalized))
+                CustomerSummary(
+                  id: row.read<String>('id'),
+                  name: row.read<String>('name'),
+                  phone: row.read<String?>('phone'),
+                  balanceMinor: row.read<int>('balance_minor'),
+                  creditLimitMinor: row.read<int>('credit_limit_minor'),
+                ),
+          ],
+        );
   }
 
   @override
@@ -165,8 +170,11 @@ class SalesRepositoryImpl implements SalesRepository {
           );
       return Success(id);
     } catch (error, stack) {
-      AppLogger.error('Customer creation failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Customer creation failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
         DatabaseFailure('Could not create the customer.'),
       );
@@ -216,9 +224,20 @@ class SalesRepositoryImpl implements SalesRepository {
       final organization = await (_database.select(_database.organizations)
             ..where((row) => row.id.equals(organizationId)))
           .getSingle();
+      final now = DateTime.now();
+      final priceListPrices = draft.priceListId == null
+          ? const <String, int>{}
+          : await _priceListPrices(organizationId, draft.priceListId!);
+      final promotions = await _activePromotions(organizationId);
       final lineData = <_CheckedSaleLine>[];
       for (final line in draft.lines) {
-        final checked = await _loadSaleLine(organizationId, line);
+        final checked = await _loadSaleLine(
+          organizationId,
+          line,
+          now: now,
+          priceListPrices: priceListPrices,
+          promotions: promotions,
+        );
         lineData.add(checked);
       }
       final normalizedLines = [
@@ -230,6 +249,10 @@ class SalesRepositoryImpl implements SalesRepository {
           ),
       ];
       final subtotal = SaleRules.subtotal(normalizedLines);
+      final promoTotal = lineData.fold<int>(
+        0,
+        (sum, line) => sum + line.promotionSavingMinor,
+      );
       final configuredDiscount = organization.discountEnabled &&
               organization.discountValue > 0 &&
               (organization.discountType == 'PERCENTAGE' || subtotal > 0)
@@ -250,10 +273,9 @@ class SalesRepositoryImpl implements SalesRepository {
         subtotalMinor: subtotal,
         discount: effectiveDiscount,
       );
-      final taxableMinor = SaleRules.total(
-        subtotalMinor: subtotal,
-        discountMinor: discount,
-      );
+      final taxableMinor = subtotal - discount - promoTotal < 0
+          ? 0
+          : subtotal - discount - promoTotal;
       final tax = SaleRules.taxAmount(
         taxableMinor: taxableMinor,
         taxBasisPoints: organization.taxPercentageBasisPoints,
@@ -322,7 +344,6 @@ class SalesRepositoryImpl implements SalesRepository {
         ],
         discountMinor: discount,
       );
-      final now = DateTime.now();
       final saleId = _uuid.v4();
       final receiptNumber = _receiptNumber(now, saleId);
 
@@ -383,7 +404,8 @@ class SalesRepositoryImpl implements SalesRepository {
               .getSingleOrNull();
           if (customer == null) {
             throw const _SaleRuleException(
-                'Select an active customer for credit.');
+              'Select an active customer for credit.',
+            );
           }
           if (customer.creditLimitMinor <= 0) {
             throw const _SaleRuleException(
@@ -429,6 +451,7 @@ class SalesRepositoryImpl implements SalesRepository {
                 createdBy: userId,
                 deviceId: Value(deviceId),
                 shiftId: Value(shiftId),
+                priceListId: Value(draft.priceListId),
                 completedAt: Value(now),
                 createdAt: Value(now),
                 updatedAt: Value(now),
@@ -474,6 +497,8 @@ class SalesRepositoryImpl implements SalesRepository {
                   unitPriceMinor: line.unitPriceMinor,
                   unitCostMinor: line.variant.costPriceMinor,
                   lineDiscountMinor: Value(lineDiscounts[index]),
+                  promotionId: Value(line.promotionId),
+                  promotionSavingMinor: Value(line.promotionSavingMinor),
                   lineTotalMinor: lineTotal,
                 ),
               );
@@ -786,6 +811,19 @@ class SalesRepositoryImpl implements SalesRepository {
     final rows = await (_database.select(_database.saleItems)
           ..where((item) => item.saleId.equals(saleId)))
         .get();
+    final promoIds = {
+      for (final row in rows)
+        if (row.promotionId != null) row.promotionId!,
+    };
+    final promoNames = <String, String>{};
+    if (promoIds.isNotEmpty) {
+      final promos = await (_database.select(_database.promotions)
+            ..where((row) => row.id.isIn(promoIds)))
+          .get();
+      for (final promo in promos) {
+        promoNames[promo.id] = promo.name;
+      }
+    }
     return SaleReceipt(
       sale: _mapCompleted(sale),
       organizationName: result.readTable(_database.organizations).name,
@@ -805,6 +843,10 @@ class SalesRepositoryImpl implements SalesRepository {
             quantity: row.quantity,
             unitPriceMinor: row.unitPriceMinor,
             lineTotalMinor: row.lineTotalMinor,
+            promotionId: row.promotionId,
+            promotionName:
+                row.promotionId == null ? null : promoNames[row.promotionId],
+            promotionSavingMinor: row.promotionSavingMinor,
           ),
       ],
     );
@@ -1135,10 +1177,76 @@ class SalesRepositoryImpl implements SalesRepository {
             ..where((sale) => sale.idempotencyKey.equals(key)))
           .getSingleOrNull();
 
+  Future<Map<String, int>> _priceListPrices(
+    String organizationId,
+    String priceListId,
+  ) async {
+    final list = await (_database.select(_database.priceLists)
+          ..where(
+            (row) =>
+                row.id.equals(priceListId) &
+                row.organizationId.equals(organizationId) &
+                row.deletedAt.isNull(),
+          ))
+        .getSingleOrNull();
+    if (list == null) {
+      throw const _SaleRuleException(
+        'The selected price list is no longer available.',
+      );
+    }
+    final items = await (_database.select(_database.priceListItems)
+          ..where((row) => row.priceListId.equals(priceListId)))
+        .get();
+    return {for (final item in items) item.variantId: item.priceMinor};
+  }
+
+  Future<List<Promotion>> _activePromotions(String organizationId) async {
+    final promoRows = await (_database.select(_database.promotions)
+          ..where(
+            (row) =>
+                row.organizationId.equals(organizationId) &
+                row.isActive.equals(true) &
+                row.deletedAt.isNull(),
+          ))
+        .get();
+    final promotions = <Promotion>[];
+    for (final row in promoRows) {
+      final tierRows = await (_database.select(_database.promotionTiers)
+            ..where((tier) => tier.promotionId.equals(row.id))
+            ..orderBy([(tier) => OrderingTerm.asc(tier.minQty)]))
+          .get();
+      promotions.add(
+        Promotion(
+          id: row.id,
+          name: row.name,
+          type: PromotionType.fromCode(row.type),
+          scope: PromotionScope.fromCode(row.scope),
+          scopeId: row.scopeId,
+          startsAt: row.startsAt,
+          endsAt: row.endsAt,
+          isActive: row.isActive,
+          priority: row.priority,
+          tiers: [
+            for (final tier in tierRows)
+              PromotionTier(
+                id: tier.id,
+                minQty: tier.minQty,
+                value: tier.value,
+              ),
+          ],
+        ),
+      );
+    }
+    return promotions;
+  }
+
   Future<_CheckedSaleLine> _loadSaleLine(
     String organizationId,
-    SaleLineDraft draft,
-  ) async {
+    SaleLineDraft draft, {
+    required DateTime now,
+    required Map<String, int> priceListPrices,
+    required List<Promotion> promotions,
+  }) async {
     if (draft.quantity <= 0) {
       throw const _SaleRuleException(
         'Sale quantities must be greater than zero.',
@@ -1172,18 +1280,33 @@ class SalesRepositoryImpl implements SalesRepository {
       );
     }
     final variant = result.readTable(_database.productVariants);
-    if (draft.unitPriceMinor != variant.sellingPriceMinor) {
+    final product = result.readTable(_database.products);
+    final resolvedPrice = PriceResolver.resolve(
+      baseSellingPriceMinor: variant.sellingPriceMinor,
+      listItemPriceMinor: priceListPrices[variant.id],
+    );
+    if (draft.unitPriceMinor != resolvedPrice) {
       throw _SaleRuleException(
-        '${result.readTable(_database.products).name} has a new price. '
+        '${product.name} has a new price. '
         'Refresh the cart and try again.',
       );
     }
+    final promotion = PromotionRules.bestPromotion(
+      promotions: promotions,
+      productId: product.id,
+      categoryId: product.categoryId,
+      quantity: draft.quantity,
+      unitPriceMinor: resolvedPrice,
+      now: now,
+    );
     return _CheckedSaleLine(
       variant: variant,
-      product: result.readTable(_database.products),
+      product: product,
       barcode: result.readTableOrNull(_database.barcodes)?.code,
       quantity: draft.quantity,
-      unitPriceMinor: variant.sellingPriceMinor,
+      unitPriceMinor: resolvedPrice,
+      promotionId: promotion?.promotionId,
+      promotionSavingMinor: promotion?.savingMinor ?? 0,
     );
   }
 
@@ -1268,6 +1391,8 @@ class _CheckedSaleLine {
     required this.quantity,
     required this.unitPriceMinor,
     this.barcode,
+    this.promotionId,
+    this.promotionSavingMinor = 0,
   });
 
   final ProductVariantRow variant;
@@ -1275,6 +1400,8 @@ class _CheckedSaleLine {
   final int quantity;
   final int unitPriceMinor;
   final String? barcode;
+  final String? promotionId;
+  final int promotionSavingMinor;
 
   String get displayName => variant.name == null || variant.name!.trim().isEmpty
       ? product.name

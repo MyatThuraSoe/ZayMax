@@ -66,7 +66,9 @@ class CustomersPage extends ConsumerWidget {
                             DataColumn(label: Text(l10n.phone)),
                             DataColumn(label: Text(l10n.orders), numeric: true),
                             DataColumn(
-                                label: Text(l10n.balance), numeric: true),
+                              label: Text(l10n.balance),
+                              numeric: true,
+                            ),
                             DataColumn(label: Text(l10n.status)),
                           ],
                           rows: [

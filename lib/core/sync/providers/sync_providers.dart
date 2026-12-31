@@ -25,7 +25,5 @@ final deviceIdProvider = FutureProvider<String>((ref) {
 final pendingSyncCountProvider =
     FutureProvider.family<int, String?>((ref, organizationId) {
   if (organizationId == null) return Future.value(0);
-  return ref
-      .watch(syncOutboxRepositoryProvider)
-      .pendingCount(organizationId);
+  return ref.watch(syncOutboxRepositoryProvider).pendingCount(organizationId);
 });

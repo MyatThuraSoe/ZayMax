@@ -81,7 +81,8 @@ class ShiftActions {
     if (organizationId == null || branchId == null || userId == null) {
       return const FailureResult(
         PermissionFailure(
-            'Select a business and branch before opening a shift.'),
+          'Select a business and branch before opening a shift.',
+        ),
       );
     }
     return _ref.read(shiftRepositoryProvider).openShift(

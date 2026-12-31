@@ -10,22 +10,21 @@ class DrawerSessionsReportPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
+    return const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
           title: 'Drawer Sessions Report',
           subtitle: 'Cash drawer reconciliation by shift',
-          onBack: () => Navigator.of(context).pop(),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        SizedBox(height: AppSpacing.lg),
         Expanded(
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _DrawerSessionsTable(),
-                const SizedBox(height: AppSpacing.lg),
+                SizedBox(height: AppSpacing.lg),
                 _ExportCsvButton(),
               ],
             ),
@@ -44,46 +43,46 @@ class _DrawerSessionsTable extends StatelessWidget {
     final data = [
       (
         shiftId: 'SHIFT-001',
-        float: Money(500000).format(),
-        expected: Money(12500000).format(),
-        counted: Money(12498000).format(),
-        variance: Money(-2000).format(),
+        float: const Money(500000).format(),
+        expected: const Money(12500000).format(),
+        counted: const Money(12498000).format(),
+        variance: const Money(-2000).format(),
         status: 'closed',
         forceClose: 'no'
       ),
       (
         shiftId: 'SHIFT-002',
-        float: Money(500000).format(),
-        expected: Money(10200000).format(),
-        counted: Money(10215000).format(),
-        variance: Money(15000).format(),
+        float: const Money(500000).format(),
+        expected: const Money(10200000).format(),
+        counted: const Money(10215000).format(),
+        variance: const Money(15000).format(),
         status: 'closed',
         forceClose: 'no'
       ),
       (
         shiftId: 'SHIFT-003',
-        float: Money(500000).format(),
-        expected: Money(14800000).format(),
-        counted: Money(14812500).format(),
-        variance: Money(12500).format(),
+        float: const Money(500000).format(),
+        expected: const Money(14800000).format(),
+        counted: const Money(14812500).format(),
+        variance: const Money(12500).format(),
         status: 'closed',
         forceClose: 'no'
       ),
       (
         shiftId: 'SHIFT-004',
-        float: Money(500000).format(),
-        expected: Money(11500000).format(),
-        counted: Money(11485000).format(),
-        variance: Money(-15000).format(),
+        float: const Money(500000).format(),
+        expected: const Money(11500000).format(),
+        counted: const Money(11485000).format(),
+        variance: const Money(-15000).format(),
         status: 'force_closed',
         forceClose: 'Cashier unavailable'
       ),
       (
         shiftId: 'SHIFT-005',
-        float: Money(500000).format(),
-        expected: Money(13200000).format(),
-        counted: Money(null),
-        variance: Money(null).format(),
+        float: const Money(500000).format(),
+        expected: const Money(13200000).format(),
+        counted: '-',
+        variance: '-',
         status: 'open',
         forceClose: 'pending'
       ),
@@ -113,11 +112,13 @@ class _DrawerSessionsTable extends StatelessWidget {
                   DataCell(
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
                       decoration: BoxDecoration(
                         color: row.variance.startsWith('-')
-                            ? Colors.red.withOpacity(0.1)
-                            : Colors.green.withOpacity(0.1),
+                            ? Colors.red.withValues(alpha: 0.1)
+                            : Colors.green.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(row.variance),
@@ -145,7 +146,8 @@ class _ExportCsvButton extends StatelessWidget {
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('CSV export (requires fl_csv implementation)')),
+              content: Text('CSV export (requires fl_csv implementation)'),
+            ),
           );
         },
         icon: const Icon(Icons.download),

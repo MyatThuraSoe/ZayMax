@@ -402,5 +402,8 @@
   "voidSaleAction": "အရောင်းပယ်ဖျက်ရန်",
   "voidSaleReasonRequired": "အကြောင်းပြချက် (လိုအပ်သည်)",
   "saleVoidedNotice": "အရောင်းကို ပယ်ဖျက်ပြီးပါပြီ။",
-  "voidedSaleBanner": "ပယ်ဖျက်ပြီး"
+  "voidedSaleBanner": "ပယ်ဖျက်ပြီး",
+  "navPromotions": "ပရိုမိုးရှင်းများ",
+  "navPriceLists": "ဈေးနှုန်းစာရင်းများ",
+  "navStockCounts": "စာရင်းရေတွက်ခြင်း"
 }

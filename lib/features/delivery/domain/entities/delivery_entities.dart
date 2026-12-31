@@ -5,6 +5,7 @@ enum DeliveryStatus {
   dispatched('dispatched', 'Dispatched'),
   delivered('delivered', 'Delivered'),
   failed('failed', 'Failed');
+
   const DeliveryStatus(this.code, this.label);
   final String code;
   final String label;

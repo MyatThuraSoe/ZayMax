@@ -79,7 +79,8 @@ class _AuditLogPageState extends ConsumerState<AuditLogPage> {
                   controller: _days,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                      labelText: 'Purge older than (days)'),
+                    labelText: 'Purge older than (days)',
+                  ),
                 ),
               ),
             OutlinedButton.icon(
@@ -142,18 +143,26 @@ class _AuditLogPageState extends ConsumerState<AuditLogPage> {
                         ],
                         rows: [
                           for (final entry in rows.take(auditLogPageSize))
-                            DataRow(cells: [
-                              DataCell(Text(_formatDate(entry.occurredAt))),
-                              DataCell(Text(entry.actorName)),
-                              DataCell(Chip(label: Text(entry.action))),
-                              DataCell(Text(
-                                  '${entry.entityType} · ${entry.entityId}')),
-                              DataCell(IconButton(
-                                tooltip: 'Show event details',
-                                onPressed: () => _showDetails(context, entry),
-                                icon: const Icon(Icons.subject_outlined),
-                              )),
-                            ]),
+                            DataRow(
+                              cells: [
+                                DataCell(Text(_formatDate(entry.occurredAt))),
+                                DataCell(Text(entry.actorName)),
+                                DataCell(Chip(label: Text(entry.action))),
+                                DataCell(
+                                  Text(
+                                    '${entry.entityType} · ${entry.entityId}',
+                                  ),
+                                ),
+                                DataCell(
+                                  IconButton(
+                                    tooltip: 'Show event details',
+                                    onPressed: () =>
+                                        _showDetails(context, entry),
+                                    icon: const Icon(Icons.subject_outlined),
+                                  ),
+                                ),
+                              ],
+                            ),
                         ],
                       ),
                     ),
@@ -202,8 +211,9 @@ class _AuditLogPageState extends ConsumerState<AuditLogPage> {
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Close')),
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
           ],
         ),
       );
@@ -213,7 +223,8 @@ class _AuditLogPageState extends ConsumerState<AuditLogPage> {
     if (days == null || days < 1) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Enter a retention period of at least one day.')),
+          content: Text('Enter a retention period of at least one day.'),
+        ),
       );
       return;
     }
@@ -229,14 +240,17 @@ class _AuditLogPageState extends ConsumerState<AuditLogPage> {
       builder: (context) => AlertDialog(
         title: const Text('Purge audit logs?'),
         content: Text(
-            'Delete $count log entries older than $days days? This cannot be undone.'),
+          'Delete $count log entries older than $days days? This cannot be undone.',
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Purge')),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Purge'),
+          ),
         ],
       ),
     );
@@ -247,7 +261,8 @@ class _AuditLogPageState extends ConsumerState<AuditLogPage> {
       (failure) => ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(failure.message))),
       (deleted) => ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('$deleted audit log entries purged.'))),
+        SnackBar(content: Text('$deleted audit log entries purged.')),
+      ),
     );
   }
 }

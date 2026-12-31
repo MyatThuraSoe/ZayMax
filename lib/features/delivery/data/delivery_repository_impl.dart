@@ -151,7 +151,9 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
             ..where((row) => row.orderId.equals(draft.orderId)))
           .get();
       if (items.isEmpty) {
-        return const FailureResult(ValidationFailure('The order has no items.'));
+        return const FailureResult(
+          ValidationFailure('The order has no items.'),
+        );
       }
       final now = DateTime.now();
       final deliveryId = _uuid.v4();
@@ -209,7 +211,11 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     } on _DeliveryRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Delivery creation failed', error: error, stackTrace: stack);
+      AppLogger.error(
+        'Delivery creation failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
         DatabaseFailure('Could not create the delivery.'),
       );
@@ -253,8 +259,7 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
             .write(
           DeliveriesCompanion(
             status: Value(status.code),
-            deliveredAt:
-                Value(status == DeliveryStatus.delivered ? now : null),
+            deliveredAt: Value(status == DeliveryStatus.delivered ? now : null),
             updatedAt: Value(now),
             version: Value(delivery.version + 1),
           ),
@@ -266,7 +271,11 @@ class DeliveryRepositoryImpl implements DeliveryRepository {
     } on _DeliveryRuleException catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Delivery update failed', error: error, stackTrace: stack);
+      AppLogger.error(
+        'Delivery update failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
         DatabaseFailure('Could not update the delivery.'),
       );

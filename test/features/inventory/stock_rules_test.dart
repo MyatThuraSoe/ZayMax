@@ -20,7 +20,8 @@ void main() {
 
     test('rejects negative physical counts', () {
       expect(
-        () => StockRules.adjustmentDelta(currentQuantity: 5, countedQuantity: -1),
+        () =>
+            StockRules.adjustmentDelta(currentQuantity: 5, countedQuantity: -1),
         throwsArgumentError,
       );
     });
@@ -29,7 +30,10 @@ void main() {
   group('StockRules.quantityAfter', () {
     test('applies signed deltas', () {
       expect(StockRules.quantityAfter(currentQuantity: 5, quantityDelta: 3), 8);
-      expect(StockRules.quantityAfter(currentQuantity: 5, quantityDelta: -5), 0);
+      expect(
+        StockRules.quantityAfter(currentQuantity: 5, quantityDelta: -5),
+        0,
+      );
     });
 
     test('refuses to drive stock below zero by default', () {

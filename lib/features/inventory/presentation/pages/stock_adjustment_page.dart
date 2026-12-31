@@ -20,9 +20,10 @@ class StockAdjustmentPage extends ConsumerStatefulWidget {
 class _StockAdjustmentPageState extends ConsumerState<StockAdjustmentPage> {
   final _formKey = GlobalKey<FormState>();
   final _counted = TextEditingController();
-  final _reason = TextEditingController();
   final _note = TextEditingController();
   String? _variantId;
+  StockAdjustmentReasonCode _reasonCode =
+      StockAdjustmentReasonCode.countCorrection;
   bool _saving = false;
 
   @override
@@ -34,7 +35,6 @@ class _StockAdjustmentPageState extends ConsumerState<StockAdjustmentPage> {
   @override
   void dispose() {
     _counted.dispose();
-    _reason.dispose();
     _note.dispose();
     super.dispose();
   }
@@ -147,26 +147,43 @@ class _StockAdjustmentPageState extends ConsumerState<StockAdjustmentPage> {
                           },
                         ),
                         const SizedBox(height: AppSpacing.lg),
-                        TextFormField(
-                          controller: _reason,
+                        DropdownButtonFormField<StockAdjustmentReasonCode>(
+                          initialValue: _reasonCode,
                           decoration: const InputDecoration(
                             labelText: 'Reason',
                             prefixIcon: Icon(Icons.fact_check_outlined),
-                            hintText: 'Opening balance, stock take, damage…',
                           ),
-                          validator: (value) =>
-                              value == null || value.trim().isEmpty
-                                  ? 'Explain why stock is changing.'
-                                  : null,
+                          items: [
+                            for (final code in StockAdjustmentReasonCode.values)
+                              DropdownMenuItem(
+                                value: code,
+                                child: Text(code.label),
+                              ),
+                          ],
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setState(() => _reasonCode = value);
+                          },
                         ),
                         const SizedBox(height: AppSpacing.lg),
                         TextFormField(
                           controller: _note,
                           maxLines: 3,
-                          decoration: const InputDecoration(
-                            labelText: 'Note (optional)',
+                          decoration: InputDecoration(
+                            labelText:
+                                _reasonCode == StockAdjustmentReasonCode.other
+                                    ? 'Note (required)'
+                                    : 'Note (optional)',
                             alignLabelWithHint: true,
                           ),
+                          validator: (value) {
+                            if (_reasonCode ==
+                                    StockAdjustmentReasonCode.other &&
+                                (value ?? '').trim().isEmpty) {
+                              return 'Explain the reason when selecting Other.';
+                            }
+                            return null;
+                          },
                         ),
                         const SizedBox(height: AppSpacing.xl),
                         Align(
@@ -211,7 +228,8 @@ class _StockAdjustmentPageState extends ConsumerState<StockAdjustmentPage> {
             branchId: branchId,
             variantId: variantId,
             countedQuantity: int.parse(_counted.text.trim()),
-            reason: _reason.text,
+            reason: _reasonCode.label,
+            reasonCode: _reasonCode.code,
             note: _note.text,
           ),
         );

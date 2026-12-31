@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:zaymax/core/theme/chart_colors.dart';
 
 /// Data point for bar chart
@@ -29,7 +29,7 @@ class AppBarChart extends StatelessWidget {
   final String Function(double)? yAxisFormatter;
 
   const AppBarChart({
-    Key? key,
+    super.key,
     required this.data,
     required this.title,
     this.isLoading = false,
@@ -38,7 +38,7 @@ class AppBarChart extends StatelessWidget {
     this.isGrouped = false,
     this.yAxisLabel,
     this.yAxisFormatter,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

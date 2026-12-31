@@ -179,6 +179,23 @@ class ProductRepositoryImpl implements ProductRepository {
   }
 
   @override
+  Future<ProductDetail?> productByVariantId(
+    String organizationId,
+    String variantId,
+  ) async {
+    final variant = await (_database.select(_database.productVariants)
+          ..where(
+            (t) =>
+                t.id.equals(variantId) &
+                t.organizationId.equals(organizationId) &
+                t.deletedAt.isNull(),
+          ))
+        .getSingleOrNull();
+    if (variant == null) return null;
+    return productById(organizationId, variant.productId);
+  }
+
+  @override
   Future<ProductVariantDetail?> variantByBarcode(
     String organizationId,
     String barcode,
@@ -209,11 +226,13 @@ class ProductRepositoryImpl implements ProductRepository {
     final name = draft.name.trim();
     if (name.isEmpty) {
       return const FailureResult(
-          ValidationFailure('Product name is required.'));
+        ValidationFailure('Product name is required.'),
+      );
     }
     if (draft.unitId.isEmpty) {
       return const FailureResult(
-          ValidationFailure('Select a unit of measure.'));
+        ValidationFailure('Select a unit of measure.'),
+      );
     }
     if (draft.variants.isEmpty) {
       return const FailureResult(
@@ -223,7 +242,8 @@ class ProductRepositoryImpl implements ProductRepository {
     for (final variant in draft.variants) {
       if (variant.sku.trim().isEmpty) {
         return const FailureResult(
-            ValidationFailure('Every variant needs a SKU.'));
+          ValidationFailure('Every variant needs a SKU.'),
+        );
       }
       if (variant.sellingPriceMinor < 0 || variant.costPriceMinor < 0) {
         return const FailureResult(
@@ -244,7 +264,8 @@ class ProductRepositoryImpl implements ProductRepository {
       if (!seenBarcodes.add(code)) {
         return FailureResult(
           ValidationFailure(
-              'Barcode $code is already used by another variant.'),
+            'Barcode $code is already used by another variant.',
+          ),
         );
       }
       final barcodeConflict = await _findBarcodeConflict(
@@ -255,7 +276,8 @@ class ProductRepositoryImpl implements ProductRepository {
       if (barcodeConflict != null) {
         return FailureResult(
           ValidationFailure(
-              'Barcode $code is already used by SKU $barcodeConflict.'),
+            'Barcode $code is already used by SKU $barcodeConflict.',
+          ),
         );
       }
     }
@@ -350,6 +372,10 @@ class ProductRepositoryImpl implements ProductRepository {
             sellingPriceMinor: variant.sellingPriceMinor,
             wholesalePriceMinor: Value(variant.wholesalePriceMinor),
             lowStockThreshold: Value(variant.lowStockThreshold),
+            hasExpiry: Value(variant.hasExpiry),
+            expiryDate: Value(
+              variant.hasExpiry ? variant.expiryDate : null,
+            ),
           );
           await _database
               .into(_database.productVariants)
@@ -359,14 +385,16 @@ class ProductRepositoryImpl implements ProductRepository {
 
         final existing = await (_database.select(_database.productVariants)
               ..where(
-                  (t) => t.productId.equals(productId) & t.deletedAt.isNull()))
+                (t) => t.productId.equals(productId) & t.deletedAt.isNull(),
+              ))
             .get();
         for (final row in existing) {
           if (keptIds.contains(row.id)) continue;
           await (_database.update(_database.productVariants)
                 ..where((t) => t.id.equals(row.id)))
               .write(
-                  ProductVariantsCompanion(deletedAt: Value(DateTime.now())));
+            ProductVariantsCompanion(deletedAt: Value(DateTime.now())),
+          );
         }
       });
       return Success(productId);
@@ -377,7 +405,8 @@ class ProductRepositoryImpl implements ProductRepository {
     } catch (error, stack) {
       AppLogger.error('Saving product failed', error: error, stackTrace: stack);
       return const FailureResult(
-          DatabaseFailure('Could not save the product.'));
+        DatabaseFailure('Could not save the product.'),
+      );
     }
   }
 
@@ -529,18 +558,26 @@ class ProductRepositoryImpl implements ProductRepository {
                     t.id.equals(productId) &
                     t.organizationId.equals(organizationId),
               ))
-            .write(ProductsCompanion(
-                deletedAt: Value(now), isActive: const Value(false)));
+            .write(
+          ProductsCompanion(
+            deletedAt: Value(now),
+            isActive: const Value(false),
+          ),
+        );
         await (_database.update(_database.productVariants)
               ..where((t) => t.productId.equals(productId)))
             .write(ProductVariantsCompanion(deletedAt: Value(now)));
       });
       return const Success(null);
     } catch (error, stack) {
-      AppLogger.error('Archiving product failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Archiving product failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
-          DatabaseFailure('Could not archive the product.'));
+        DatabaseFailure('Could not archive the product.'),
+      );
     }
   }
 
@@ -599,7 +636,8 @@ class ProductRepositoryImpl implements ProductRepository {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
       return const FailureResult(
-          ValidationFailure('Category name is required.'));
+        ValidationFailure('Category name is required.'),
+      );
     }
     final categoryId = id ?? _uuid.v4();
     await _database.into(_database.categories).insertOnConflictUpdate(
@@ -729,5 +767,7 @@ class ProductRepositoryImpl implements ProductRepository {
         lowStockThreshold: row.lowStockThreshold,
         isActive: row.isActive,
         barcode: barcode,
+        hasExpiry: row.hasExpiry,
+        expiryDate: row.expiryDate,
       );
 }

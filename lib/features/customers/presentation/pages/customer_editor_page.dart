@@ -49,7 +49,8 @@ class _CustomerEditorPageState extends ConsumerState<CustomerEditorPage> {
     if (creditLimitMinor == null || creditLimitMinor < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Enter a non-negative whole-number credit limit.')),
+          content: Text('Enter a non-negative whole-number credit limit.'),
+        ),
       );
       return;
     }

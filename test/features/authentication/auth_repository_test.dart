@@ -54,10 +54,14 @@ void main() {
 
     expect(result, isA<Success<AppUser>>());
     final employee = (result as Success<AppUser>).value;
-    expect(await repository.authenticate('cashier', 'cashier-password'),
-        isA<Success<AppUser>>());
-    expect(await repository.branchesFor(employee.id, organizationId),
-        hasLength(1));
+    expect(
+      await repository.authenticate('cashier', 'cashier-password'),
+      isA<Success<AppUser>>(),
+    );
+    expect(
+      await repository.branchesFor(employee.id, organizationId),
+      hasLength(1),
+    );
     expect(
       await repository.permissionsFor(employee.id, organizationId),
       contains('process_sales'),
@@ -148,10 +152,14 @@ void main() {
       newPassword: 'new-cashier-password',
     );
     expect(reset, isA<Success<void>>());
-    expect(await repository.authenticate('cashier2', 'new-cashier-password'),
-        isA<Success<AppUser>>());
-    expect(await repository.authenticateWithPin('cashier2', '7412'),
-        isA<FailureResult<AppUser>>());
+    expect(
+      await repository.authenticate('cashier2', 'new-cashier-password'),
+      isA<Success<AppUser>>(),
+    );
+    expect(
+      await repository.authenticateWithPin('cashier2', '7412'),
+      isA<FailureResult<AppUser>>(),
+    );
 
     final deactivated = await repository.deactivateEmployee(
       callerUserId: owner.id,
@@ -161,7 +169,9 @@ void main() {
     expect(deactivated, isA<Success<void>>());
     expect(await repository.businessesFor(employee.id), isEmpty);
     expect(
-        await repository.permissionsFor(employee.id, organizationId), isEmpty);
+      await repository.permissionsFor(employee.id, organizationId),
+      isEmpty,
+    );
     final auditActions = (await database.select(database.auditEvents).get())
         .map((row) => row.action)
         .toSet();
@@ -183,10 +193,14 @@ void main() {
       recoveryCode: 'changed-recovery-code',
     );
     expect(changed, isA<Success<void>>());
-    expect(await repository.authenticate('owner', 'owner-password'),
-        isA<FailureResult<AppUser>>());
-    expect(await repository.authenticate('owner', 'changed-password'),
-        isA<Success<AppUser>>());
+    expect(
+      await repository.authenticate('owner', 'owner-password'),
+      isA<FailureResult<AppUser>>(),
+    );
+    expect(
+      await repository.authenticate('owner', 'changed-password'),
+      isA<Success<AppUser>>(),
+    );
 
     await repository.setQuickPin(
       userId: owner.id,
@@ -199,10 +213,14 @@ void main() {
       newPassword: 'recovered-password',
     );
     expect(recovered, isA<Success<void>>());
-    expect(await repository.authenticate('owner', 'recovered-password'),
-        isA<Success<AppUser>>());
-    expect(await repository.authenticateWithPin('owner', '3691'),
-        isA<FailureResult<AppUser>>());
+    expect(
+      await repository.authenticate('owner', 'recovered-password'),
+      isA<Success<AppUser>>(),
+    );
+    expect(
+      await repository.authenticateWithPin('owner', '3691'),
+      isA<FailureResult<AppUser>>(),
+    );
   });
 
   test('quick PIN is verified and permits quick account switching', () async {
@@ -212,10 +230,14 @@ void main() {
       pin: '2580',
     );
     expect(saved, isA<Success<void>>());
-    expect(await repository.authenticateWithPin('owner', '2580'),
-        isA<Success<AppUser>>());
-    expect(await repository.authenticateWithPin('owner', '0000'),
-        isA<FailureResult<AppUser>>());
+    expect(
+      await repository.authenticateWithPin('owner', '2580'),
+      isA<Success<AppUser>>(),
+    );
+    expect(
+      await repository.authenticateWithPin('owner', '0000'),
+      isA<FailureResult<AppUser>>(),
+    );
     expect(
       await repository.setQuickPin(
         userId: owner.id,

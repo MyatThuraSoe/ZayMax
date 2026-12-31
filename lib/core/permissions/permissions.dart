@@ -25,7 +25,10 @@ enum ZxPermission {
   manageSettings('manage_settings', 'Manage settings'),
   manageShifts('manage_shifts', 'Manage cash shifts'),
   voidSales('void_sales', 'Void sales'),
-  viewAuditLogs('view_audit_logs', 'View audit logs');
+  viewAuditLogs('view_audit_logs', 'View audit logs'),
+  managePromotions('manage_promotions', 'Manage promotions'),
+  managePriceLists('manage_price_lists', 'Manage price lists'),
+  manageStockCounts('manage_stock_counts', 'Manage stock counts');
 
   const ZxPermission(this.code, this.label);
   final String code;
@@ -72,6 +75,9 @@ abstract final class DefaultRoles {
       ZxPermission.manageShifts,
       ZxPermission.voidSales,
       ZxPermission.viewAuditLogs,
+      ZxPermission.managePromotions,
+      ZxPermission.managePriceLists,
+      ZxPermission.manageStockCounts,
     },
     cashier: {
       ZxPermission.viewProducts,
@@ -86,6 +92,7 @@ abstract final class DefaultRoles {
       ZxPermission.viewInventory,
       ZxPermission.manageInventory,
       ZxPermission.viewCostPrices,
+      ZxPermission.manageStockCounts,
     },
     salesStaff: {
       ZxPermission.viewProducts,
@@ -150,6 +157,17 @@ abstract final class DefaultRoles {
       ZxPermission.manageShifts,
       ZxPermission.voidSales,
       ZxPermission.viewAuditLogs,
+    },
+  };
+
+  static const Map<String, Set<ZxPermission>> backfillV25 = {
+    branchManager: {
+      ZxPermission.managePromotions,
+      ZxPermission.managePriceLists,
+      ZxPermission.manageStockCounts,
+    },
+    inventoryStaff: {
+      ZxPermission.manageStockCounts,
     },
   };
 }

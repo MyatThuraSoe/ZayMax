@@ -196,7 +196,11 @@ class _SettingsGroup extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                    AppSpacing.lg, AppSpacing.md, AppSpacing.lg, 0),
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                  0,
+                ),
                 child:
                     Text(title, style: Theme.of(context).textTheme.titleLarge),
               ),
@@ -342,10 +346,12 @@ class _SettingTextState extends ConsumerState<_SettingText> {
 
   @override
   Widget build(BuildContext context) => ListTile(
-        title: Row(children: [
-          Expanded(child: Text(widget.title)),
-          HelpTip(widget.help),
-        ]),
+        title: Row(
+          children: [
+            Expanded(child: Text(widget.title)),
+            HelpTip(widget.help),
+          ],
+        ),
         subtitle: TextField(
           controller: _controller,
           enabled: !_saving,
@@ -406,9 +412,12 @@ class _SettingNumberState extends ConsumerState<_SettingNumber> {
         (widget.maximum != null && value > widget.maximum!)) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text(widget.maximum == null
+          content: Text(
+            widget.maximum == null
                 ? 'Enter a whole number greater than or equal to zero.'
-                : 'Enter a value between zero and ${widget.maximum}.')),
+                : 'Enter a value between zero and ${widget.maximum}.',
+          ),
+        ),
       );
       _controller.text = '${widget.value}';
       return;
@@ -433,10 +442,12 @@ class _SettingNumberState extends ConsumerState<_SettingNumber> {
 
   @override
   Widget build(BuildContext context) => ListTile(
-        title: Row(children: [
-          Expanded(child: Text(widget.title)),
-          HelpTip(widget.help)
-        ]),
+        title: Row(
+          children: [
+            Expanded(child: Text(widget.title)),
+            HelpTip(widget.help),
+          ],
+        ),
         subtitle: TextField(
           controller: _controller,
           enabled: !_saving,
@@ -449,9 +460,10 @@ class _SettingNumberState extends ConsumerState<_SettingNumber> {
                 ? const Padding(
                     padding: EdgeInsets.all(12),
                     child: SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2)),
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
                   )
                 : null,
           ),

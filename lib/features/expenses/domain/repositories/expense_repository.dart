@@ -2,7 +2,9 @@ import '../../../../core/utils/result.dart';
 import '../entities/expense_entities.dart';
 
 abstract interface class ExpenseRepository {
-  Stream<List<ExpenseCategorySummary>> watchCategories({required String organizationId});
+  Stream<List<ExpenseCategorySummary>> watchCategories({
+    required String organizationId,
+  });
 
   Future<Result<String>> createCategory({
     required String organizationId,

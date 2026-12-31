@@ -7,8 +7,11 @@ import '../../../../core/permissions/permissions.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../core/widgets/charts/charts.dart';
-import '../../../products/domain/entities/product_entities.dart';
+import '../../../../core/theme/chart_colors.dart';
+import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../domain/entities/catalog_entities.dart';
 import '../providers/product_providers.dart';
+import '../widgets/expiry_chip.dart';
 
 class ProductDetailPage extends ConsumerWidget {
   final String variantId;
@@ -50,7 +53,9 @@ class ProductDetailPage extends ConsumerWidget {
           const SizedBox(height: AppSpacing.xl),
           // Unified price history
           _PriceHistoryCard(
-              variantId: variantId, canViewCostPrices: canViewCostPrices),
+            variantId: variantId,
+            canViewCostPrices: canViewCostPrices,
+          ),
           const SizedBox(height: AppSpacing.xl),
           // Stock ledger
           _StockLedgerCard(variantId: variantId),
@@ -74,6 +79,27 @@ class _ProductProfileCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final product = ref.watch(productByVariantIdProvider(variantId)).value;
+    ProductVariantDetail? variant;
+    if (product != null) {
+      for (final item in product.variants) {
+        if (item.id == variantId) {
+          variant = item;
+          break;
+        }
+      }
+    }
+    final chips = <Widget>[
+      if (product?.categoryName != null)
+        Chip(label: Text(product!.categoryName!)),
+      if (product?.brandName != null) Chip(label: Text(product!.brandName!)),
+      if (product != null) Chip(label: Text(product.unitName)),
+      if (variant != null && variant.hasExpiry)
+        ExpiryStatusChip(
+          status: variant.expiryStatus,
+          expiryDate: variant.expiryDate,
+        ),
+    ];
     return Padding(
       padding: const EdgeInsets.all(AppSpacing.lg),
       child: ZxCard(
@@ -98,18 +124,28 @@ class _ProductProfileCard extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Product Name',
+                        product?.name ?? 'Product Name',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
+                      if (variant?.name != null &&
+                          variant!.name!.isNotEmpty) ...[
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          variant.name!,
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.sm),
                       Wrap(
                         spacing: AppSpacing.sm,
                         runSpacing: AppSpacing.sm,
-                        children: [
-                          Chip(label: const Text('Category')),
-                          Chip(label: const Text('Brand')),
-                          Chip(label: const Text('Unit')),
-                        ],
+                        children: chips.isEmpty
+                            ? [
+                                const Chip(label: Text('Category')),
+                                const Chip(label: Text('Brand')),
+                                const Chip(label: Text('Unit')),
+                              ]
+                            : chips,
                       ),
                       const SizedBox(height: AppSpacing.md),
                       Row(
@@ -122,7 +158,7 @@ class _ProductProfileCard extends ConsumerWidget {
                                   'SKU',
                                   style: Theme.of(context).textTheme.labelSmall,
                                 ),
-                                const Text('SKU-12345'),
+                                Text(variant?.sku ?? 'SKU-12345'),
                               ],
                             ),
                           ),
@@ -134,7 +170,12 @@ class _ProductProfileCard extends ConsumerWidget {
                                   'Selling Price',
                                   style: Theme.of(context).textTheme.labelSmall,
                                 ),
-                                const Text('50,000 Ks'),
+                                Text(
+                                  variant == null
+                                      ? '50,000 Ks'
+                                      : Money(variant.sellingPriceMinor)
+                                          .format(),
+                                ),
                               ],
                             ),
                           ),
@@ -247,8 +288,7 @@ class _RevenueTrendChart extends ConsumerWidget {
                 (2000000 + (i * 100000 * (i % 2 == 0 ? 1 : -0.5))).toDouble(),
           ),
         ),
-        yAxisFormatter: (value) =>
-            Money(value.toInt()).format(withSymbol: false),
+        yAxisFormatter: (value) => Money(value.toInt()).format(),
       ),
     );
   }
@@ -289,7 +329,7 @@ class _SalesHeatmapCardState extends State<_SalesHeatmapCard> {
                     ButtonSegment<String>(value: 'all', label: Text('All')),
                   ],
                   selected: {selectedRange},
-                  onChanged: (Set<String> newSelection) {
+                  onSelectionChanged: (Set<String> newSelection) {
                     setState(() {
                       selectedRange = newSelection.first;
                     });
@@ -344,7 +384,7 @@ class _PriceHistoryCard extends ConsumerWidget {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: 5,
-              separatorBuilder: (_, __) => Divider(),
+              separatorBuilder: (_, __) => const Divider(),
               itemBuilder: (context, index) {
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
@@ -405,7 +445,7 @@ class _StockLedgerCard extends ConsumerWidget {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: 5,
-              separatorBuilder: (_, __) => Divider(),
+              separatorBuilder: (_, __) => const Divider(),
               itemBuilder: (context, index) {
                 final isIncoming = index % 2 == 0;
                 return ListTile(

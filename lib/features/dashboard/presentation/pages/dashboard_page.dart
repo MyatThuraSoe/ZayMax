@@ -5,15 +5,16 @@ import 'package:go_router/go_router.dart';
 import '../../../../app/config/app_config.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
-import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../core/widgets/charts/charts.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../../inventory/presentation/providers/inventory_providers.dart';
 import '../../../maintenance/presentation/providers/maintenance_providers.dart';
 import '../../../products/presentation/providers/product_providers.dart';
-import '../../../sales/domain/entities/sales_entities.dart';
-import '../../../sales/presentation/providers/sales_providers.dart';
+import '../../../products/presentation/widgets/expiry_chip.dart';
+import '../../../reports/presentation/providers/report_providers.dart';
+import '../../../products/domain/services/expiry_status.dart';
+import '../../../../core/utils/money.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -70,6 +71,9 @@ class DashboardPage extends ConsumerWidget {
             // Low stock watchlist
             _LowStockWatchlistCard(),
             const SizedBox(height: AppSpacing.xl),
+            // Expiring soon
+            const _ExpiringSoonCard(),
+            const SizedBox(height: AppSpacing.xl),
           ],
           if (session.can(ZxPermission.manageSettings.code)) ...[
             _BackupStatusCard(
@@ -85,8 +89,10 @@ class DashboardPage extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Workspace',
-                    style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Workspace',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 const SizedBox(height: AppSpacing.md),
                 Text('Business: ${session.business?.name ?? '-'}'),
                 Text('Branch: ${session.branch?.name ?? '-'}'),
@@ -105,7 +111,6 @@ class DashboardPage extends ConsumerWidget {
 class _SetupChecklistCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final session = ref.watch(sessionControllerProvider);
     return ZxCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -113,8 +118,10 @@ class _SetupChecklistCard extends ConsumerWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Setup Checklist',
-                  style: Theme.of(context).textTheme.titleMedium),
+              Text(
+                'Setup Checklist',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
               TextButton(
                 onPressed: () {},
                 child: const Text('Dismiss'),
@@ -212,7 +219,7 @@ class _PeriodToggleState extends State<_PeriodToggle> {
           ),
         ],
         selected: <String>{selectedPeriod},
-        onChanged: (Set<String> newSelection) {
+        onSelectionChanged: (Set<String> newSelection) {
           setState(() {
             selectedPeriod = newSelection.first;
           });
@@ -335,10 +342,10 @@ class _StatCardsRow extends ConsumerWidget {
 class _ChartsRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
+    return const Column(
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          padding: EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Row(
             children: [
               Expanded(
@@ -348,7 +355,7 @@ class _ChartsRow extends ConsumerWidget {
                   isLoading: false,
                 ),
               ),
-              const SizedBox(width: AppSpacing.lg),
+              SizedBox(width: AppSpacing.lg),
               Expanded(
                 child: AppBarChart(
                   title: '14-day Stock Movement',
@@ -376,8 +383,10 @@ class _TopProductsCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Top 5 Products',
-                    style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Top 5 Products',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 TextButton(
                   onPressed: () {},
                   child: const Text('View all'),
@@ -417,8 +426,10 @@ class _RecentActivityCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Recent Activity',
-                    style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Recent Activity',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 TextButton(
                   onPressed: () {},
                   child: const Text('View all'),
@@ -433,7 +444,7 @@ class _RecentActivityCard extends StatelessWidget {
               itemBuilder: (context, index) {
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
+                  leading: const CircleAvatar(
                     child: Icon(Icons.receipt_long_outlined),
                   ),
                   title: Text('Receipt #RCP-${1000 + index}'),
@@ -461,8 +472,10 @@ class _LowStockWatchlistCard extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Low Stock Watchlist',
-                    style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  'Low Stock Watchlist',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 TextButton(
                   onPressed: () {},
                   child: const Text('Manage'),
@@ -494,13 +507,98 @@ class _LowStockWatchlistCard extends StatelessWidget {
   }
 }
 
+class _ExpiringSoonCard extends ConsumerWidget {
+  const _ExpiringSoonCard();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final session = ref.watch(sessionControllerProvider);
+    if (!session.can(ZxPermission.viewInventory.code)) {
+      return const SizedBox.shrink();
+    }
+    final rows = ref.watch(expiringStockReportProvider(30));
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+      child: ZxCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Expiring soon',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                TextButton(
+                  onPressed: () => context.go('/reports/expiring-stock'),
+                  child: const Text('View all'),
+                ),
+              ],
+            ),
+            rows.when(
+              loading: () => const Padding(
+                padding: EdgeInsets.symmetric(vertical: AppSpacing.md),
+                child: LinearProgressIndicator(),
+              ),
+              error: (error, _) => Text(
+                'Could not load expiring stock: $error',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              data: (items) {
+                if (items.isEmpty) {
+                  return const Padding(
+                    padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                    child: Text('Nothing expires in the next 30 days.'),
+                  );
+                }
+                final totalValue = items.fold<int>(
+                  0,
+                  (sum, item) => sum + item.stockValueMinor,
+                );
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${items.length} item(s) expiring within 30 days • '
+                      '${Money(totalValue).format()} at risk',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    for (final item in items.take(5))
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(item.displayName),
+                        subtitle: Text(
+                          '${item.quantityOnHand} on hand • '
+                          '${item.expiryDate.year}-'
+                          '${item.expiryDate.month.toString().padLeft(2, '0')}-'
+                          '${item.expiryDate.day.toString().padLeft(2, '0')}',
+                        ),
+                        trailing: ExpiryStatusChip(
+                          status: ExpiryRules.statusFor(item.expiryDate),
+                          expiryDate: item.expiryDate,
+                        ),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _QuickActionsRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final session = ref.watch(sessionControllerProvider);
     final canSell = session.can(ZxPermission.processSales.code);
     final canCreateProduct = session.can(ZxPermission.createProducts.code);
-    final canCreateCustomer = session.can(ZxPermission.createCustomers.code);
+    final canCreateCustomer = session.can(ZxPermission.manageCustomers.code);
     final canCreatePurchase = session.can(ZxPermission.managePurchases.code);
 
     return Padding(

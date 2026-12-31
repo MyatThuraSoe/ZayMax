@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
+// ignore: depend_on_referenced_packages
 import 'package:intl/intl.dart';
 
 import '../../../../app/theme/app_theme.dart';
@@ -118,36 +119,36 @@ class _CustomerKpiRow extends StatelessWidget {
     return KpiRow(
       cards: [
         KpiCard(
-          label: 'Spent (all-time)',
-          value: Money(45000000).format(),
-          subtitle: 'Mock data',
+          caption: 'Spent (all-time)',
+          value: const Money(45000000).format(),
+          unit: 'Mock data',
         ),
         KpiCard(
-          label: 'Spent (this year)',
-          value: Money(12500000).format(),
-          subtitle: 'YTD',
+          caption: 'Spent (this year)',
+          value: const Money(12500000).format(),
+          unit: 'YTD',
         ),
         KpiCard(
-          label: 'Spent (this month)',
-          value: Money(3200000).format(),
-          subtitle: 'MTD',
+          caption: 'Spent (this month)',
+          value: const Money(3200000).format(),
+          unit: 'MTD',
         ),
-        KpiCard(
-          label: 'Visit count',
+        const KpiCard(
+          caption: 'Visit count',
           value: '24',
-          subtitle: 'Total orders',
+          unit: 'Total orders',
         ),
         KpiCard(
-          label: 'Last purchase',
+          caption: 'Last purchase',
           value: '3 days ago',
-          subtitle: DateFormat.yMMMd()
+          unit: DateFormat.yMMMd()
               .format(DateTime.now().subtract(const Duration(days: 3))),
         ),
         KpiCard(
-          label: 'Available credit',
+          caption: 'Available credit',
           value: Money(availableCredit.abs()).format(),
-          subtitle: isOverCredit ? 'Over limit' : 'Remaining',
-          highlight: isOverCredit,
+          unit: isOverCredit ? 'Over limit' : 'Remaining',
+          isHighlighted: isOverCredit,
         ),
       ],
     );
@@ -240,7 +241,7 @@ class _MonthlySpendTrend extends ConsumerWidget {
           const SizedBox(height: AppSpacing.lg),
           AppBarChart(
             title: 'Monthly Spend',
-            dataPoints: [
+            data: [
               BarDataPoint(label: 'Jan', value: 2500000),
               BarDataPoint(label: 'Feb', value: 3100000),
               BarDataPoint(label: 'Mar', value: 2800000),
@@ -268,11 +269,11 @@ class _TopProductsBought extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final items = [
-      ('Coffee Beans - Premium', 25, Money(750000).format()),
-      ('Espresso Cups', 12, Money(180000).format()),
-      ('Coffee Filters', 48, Money(72000).format()),
-      ('Milk Frother', 8, Money(240000).format()),
-      ('Coffee Grinder', 3, Money(450000).format()),
+      ('Coffee Beans - Premium', 25, const Money(750000).format()),
+      ('Espresso Cups', 12, const Money(180000).format()),
+      ('Coffee Filters', 48, const Money(72000).format()),
+      ('Milk Frother', 8, const Money(240000).format()),
+      ('Coffee Grinder', 3, const Money(450000).format()),
     ];
 
     return ZxCard(
@@ -292,15 +293,19 @@ class _TopProductsBought extends ConsumerWidget {
             itemBuilder: (_, index) {
               final (name, qty, total) = items[index];
               return ListTile(
-                leading: Text('${index + 1}',
-                    style: Theme.of(context).textTheme.bodySmall),
+                leading: Text(
+                  '${index + 1}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
                 title: Text(name),
                 subtitle: Text('$qty units'),
-                trailing: Text(total,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
-                        ?.copyWith(fontWeight: FontWeight.bold)),
+                trailing: Text(
+                  total,
+                  style: Theme.of(context)
+                      .textTheme
+                      .bodyMedium
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
                 onTap: () {}, // Link to product detail
               );
             },
@@ -318,16 +323,56 @@ class _RecentSales extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final sales = [
-      (time: '14:30', receipt: 'RCP-2024-001', total: Money(145000).format()),
-      (time: '10:15', receipt: 'RCP-2024-002', total: Money(89000).format()),
-      (time: '16:45', receipt: 'RCP-2024-003', total: Money(234000).format()),
-      (time: '09:20', receipt: 'RCP-2024-004', total: Money(76500).format()),
-      (time: '13:00', receipt: 'RCP-2024-005', total: Money(120000).format()),
-      (time: '17:30', receipt: 'RCP-2024-006', total: Money(198000).format()),
-      (time: '11:45', receipt: 'RCP-2024-007', total: Money(87500).format()),
-      (time: '15:20', receipt: 'RCP-2024-008', total: Money(156000).format()),
-      (time: '08:30', receipt: 'RCP-2024-009', total: Money(92000).format()),
-      (time: '12:50', receipt: 'RCP-2024-010', total: Money(167500).format()),
+      (
+        time: '14:30',
+        receipt: 'RCP-2024-001',
+        total: const Money(145000).format()
+      ),
+      (
+        time: '10:15',
+        receipt: 'RCP-2024-002',
+        total: const Money(89000).format()
+      ),
+      (
+        time: '16:45',
+        receipt: 'RCP-2024-003',
+        total: const Money(234000).format()
+      ),
+      (
+        time: '09:20',
+        receipt: 'RCP-2024-004',
+        total: const Money(76500).format()
+      ),
+      (
+        time: '13:00',
+        receipt: 'RCP-2024-005',
+        total: const Money(120000).format()
+      ),
+      (
+        time: '17:30',
+        receipt: 'RCP-2024-006',
+        total: const Money(198000).format()
+      ),
+      (
+        time: '11:45',
+        receipt: 'RCP-2024-007',
+        total: const Money(87500).format()
+      ),
+      (
+        time: '15:20',
+        receipt: 'RCP-2024-008',
+        total: const Money(156000).format()
+      ),
+      (
+        time: '08:30',
+        receipt: 'RCP-2024-009',
+        total: const Money(92000).format()
+      ),
+      (
+        time: '12:50',
+        receipt: 'RCP-2024-010',
+        total: const Money(167500).format()
+      ),
     ];
 
     return ZxCard(
@@ -368,11 +413,21 @@ class _ArHistory extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final buckets = [
-      (bucket: 'Current', days: '0–30', amount: Money(2500000), items: 3),
-      (bucket: '1–30 days', days: 'Overdue', amount: Money(1200000), items: 2),
-      (bucket: '31–60 days', days: 'Overdue', amount: Money(500000), items: 1),
-      (bucket: '61–90 days', days: 'Overdue', amount: Money(0), items: 0),
-      (bucket: '90+ days', days: 'Overdue', amount: Money(0), items: 0),
+      (bucket: 'Current', days: '0–30', amount: const Money(2500000), items: 3),
+      (
+        bucket: '1–30 days',
+        days: 'Overdue',
+        amount: const Money(1200000),
+        items: 2
+      ),
+      (
+        bucket: '31–60 days',
+        days: 'Overdue',
+        amount: const Money(500000),
+        items: 1
+      ),
+      (bucket: '61–90 days', days: 'Overdue', amount: const Money(0), items: 0),
+      (bucket: '90+ days', days: 'Overdue', amount: const Money(0), items: 0),
     ];
 
     return ZxCard(
@@ -404,12 +459,12 @@ class _ArHistory extends ConsumerWidget {
                       ),
                       decoration: BoxDecoration(
                         color: index == 0
-                            ? Colors.green.withOpacity(0.2)
-                            : Colors.orange.withOpacity(0.2),
+                            ? Colors.green.withValues(alpha: 0.2)
+                            : Colors.orange.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
-                        b.amount.toString().isEmpty ? b.days : b.amount,
+                        b.amount.format(),
                         style: Theme.of(context).textTheme.labelSmall,
                       ),
                     ),
@@ -505,7 +560,8 @@ class _CustomerPaymentDialogState extends State<_CustomerPaymentDialog> {
     if (amount == null || amount <= 0 || amount > widget.balanceMinor) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Enter an amount within the outstanding balance.')),
+          content: Text('Enter an amount within the outstanding balance.'),
+        ),
       );
       return;
     }
@@ -542,9 +598,13 @@ class _CustomerPaymentDialogState extends State<_CustomerPaymentDialog> {
                 DropdownMenuItem(value: 'wavepay', child: Text('WavePay')),
                 DropdownMenuItem(value: 'ayapay', child: Text('AYA Pay')),
                 DropdownMenuItem(
-                    value: 'mobile_wallet', child: Text('Other wallet')),
+                  value: 'mobile_wallet',
+                  child: Text('Other wallet'),
+                ),
                 DropdownMenuItem(
-                    value: 'bank_transfer', child: Text('Bank transfer')),
+                  value: 'bank_transfer',
+                  child: Text('Bank transfer'),
+                ),
               ],
               onChanged: (value) => setState(() => _method = value ?? 'cash'),
             ),

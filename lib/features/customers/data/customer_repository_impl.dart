@@ -253,8 +253,11 @@ class CustomerRepositoryImpl implements CustomerRepository {
       }
       return Success(id);
     } catch (error, stack) {
-      AppLogger.error('Could not save customer.',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Could not save customer.',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(DatabaseFailure('Could not save customer.'));
     }
   }
@@ -308,11 +311,12 @@ class CustomerRepositoryImpl implements CustomerRepository {
           branchId: payment.branchId,
           action: 'record a payment in this branch',
         );
-        final duplicate = await (_database
-                .select(_database.financialTransactions)
-              ..where(
-                  (row) => row.idempotencyKey.equals(payment.idempotencyKey)))
-            .getSingleOrNull();
+        final duplicate =
+            await (_database.select(_database.financialTransactions)
+                  ..where(
+                    (row) => row.idempotencyKey.equals(payment.idempotencyKey),
+                  ))
+                .getSingleOrNull();
         if (duplicate != null) return;
         final customer = await (_database.select(_database.customers)
               ..where(
@@ -341,11 +345,13 @@ class CustomerRepositoryImpl implements CustomerRepository {
         final balance = balanceRow.read(balanceExpression) ?? 0;
         if (balance <= 0) {
           throw const _CustomerRuleException(
-              'This customer has no outstanding balance.');
+            'This customer has no outstanding balance.',
+          );
         }
         if (payment.amountMinor > balance) {
           throw const _CustomerRuleException(
-              'Payment exceeds the outstanding balance.');
+            'Payment exceeds the outstanding balance.',
+          );
         }
         final now = DateTime.now();
         final balanceAfter = balance - payment.amountMinor;
@@ -369,9 +375,11 @@ class CustomerRepositoryImpl implements CustomerRepository {
                 referenceId: Value(customerId),
                 amountMinor: -payment.amountMinor,
                 balanceAfterMinor: balanceAfter,
-                note: Value(_clean(payment.reference) == null
-                    ? 'Customer balance payment'
-                    : 'Customer balance payment · ${_clean(payment.reference)}'),
+                note: Value(
+                  _clean(payment.reference) == null
+                      ? 'Customer balance payment'
+                      : 'Customer balance payment · ${_clean(payment.reference)}',
+                ),
                 createdBy: Value(userId),
                 shiftId: Value(shiftId),
                 createdAt: Value(now),
@@ -418,8 +426,11 @@ class CustomerRepositoryImpl implements CustomerRepository {
     } on StateError catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Could not record customer payment.',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Could not record customer payment.',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(DatabaseFailure('Could not record payment.'));
     }
   }
@@ -459,8 +470,11 @@ class CustomerRepositoryImpl implements CustomerRepository {
       );
       return const Success(null);
     } catch (error, stack) {
-      AppLogger.error('Could not update customer.',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Could not update customer.',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(DatabaseFailure('Could not update customer.'));
     }
   }

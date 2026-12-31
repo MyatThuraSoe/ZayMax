@@ -54,6 +54,7 @@ class StockMovements extends Table {
   TextColumn get referenceId => text().nullable()();
 
   TextColumn get reason => text().nullable()();
+  TextColumn get reasonCode => text().withDefault(const Constant('other'))();
   TextColumn get note => text().nullable()();
   TextColumn get createdBy => text().nullable().references(Users, #id)();
   TextColumn get deviceId => text().nullable()();
@@ -75,12 +76,59 @@ class StockAdjustments extends Table {
   TextColumn get organizationId => text().references(Organizations, #id)();
   TextColumn get branchId => text().references(Branches, #id)();
   TextColumn get reason => text()();
+  TextColumn get reasonCode => text().withDefault(const Constant('other'))();
   TextColumn get note => text().nullable()();
   TextColumn get createdBy => text().nullable().references(Users, #id)();
   DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+@DataClassName('StockCountSheetRow')
+class StockCountSheets extends Table {
+  TextColumn get id => text()();
+  TextColumn get organizationId => text().references(Organizations, #id)();
+  TextColumn get branchId => text().references(Branches, #id)();
+  TextColumn get status => text().withDefault(const Constant('draft'))();
+  TextColumn get scopeType => text().withDefault(const Constant('all'))();
+  TextColumn get scopeValue => text().nullable()();
+  TextColumn get scopeDescription => text()();
+  TextColumn get createdBy => text().references(Users, #id)();
+  TextColumn get submittedBy => text().nullable().references(Users, #id)();
+  TextColumn get approvedBy => text().nullable().references(Users, #id)();
+  TextColumn get rejectReason => text().nullable()();
+  DateTimeColumn get submittedAt => dateTime().nullable()();
+  DateTimeColumn get approvedAt => dateTime().nullable()();
+  DateTimeColumn get rejectedAt => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
+  DateTimeColumn get updatedAt => dateTime().clientDefault(DateTime.now)();
+  DateTimeColumn get deletedAt => dateTime().nullable()();
+  IntColumn get version => integer().withDefault(const Constant(1))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+@DataClassName('StockCountLineRow')
+class StockCountLines extends Table {
+  TextColumn get id => text()();
+  TextColumn get sheetId => text().references(StockCountSheets, #id)();
+  TextColumn get variantId => text().references(ProductVariants, #id)();
+  IntColumn get systemQtySnapshot => integer()();
+  IntColumn get countedQty => integer().nullable()();
+  IntColumn get unitCostMinorSnapshot => integer()();
+  TextColumn get abcClass => text().withDefault(const Constant('C'))();
+  DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
+  DateTimeColumn get updatedAt => dateTime().clientDefault(DateTime.now)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+        {sheetId, variantId},
+      ];
 }
 
 @DataClassName('StockAdjustmentItemRow')

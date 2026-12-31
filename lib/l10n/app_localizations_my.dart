@@ -1316,4 +1316,13 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get voidedSaleBanner => 'ပယ်ဖျက်ပြီး';
+
+  @override
+  String get navPromotions => 'ပရိုမိုးရှင်းများ';
+
+  @override
+  String get navPriceLists => 'ဈေးနှုန်းစာရင်းများ';
+
+  @override
+  String get navStockCounts => 'စာရင်းရေတွက်ခြင်း';
 }

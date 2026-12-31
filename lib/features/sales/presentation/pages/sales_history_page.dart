@@ -158,9 +158,13 @@ class SalesHistoryPage extends ConsumerWidget {
                                   DataColumn(label: Text(l10n.customer)),
                                   DataColumn(label: Text(l10n.cashier)),
                                   DataColumn(
-                                      label: Text(l10n.items), numeric: true),
+                                    label: Text(l10n.items),
+                                    numeric: true,
+                                  ),
                                   DataColumn(
-                                      label: Text(l10n.total), numeric: true),
+                                    label: Text(l10n.total),
+                                    numeric: true,
+                                  ),
                                   const DataColumn(label: Text('Status')),
                                 ],
                                 rows: [
@@ -171,16 +175,26 @@ class SalesHistoryPage extends ConsumerWidget {
                                           context.go('/sales/${sale.id}'),
                                       cells: [
                                         DataCell(Text(sale.receiptNumber)),
-                                        DataCell(Text(
-                                            _formatDate(sale.completedAt))),
-                                        DataCell(Text(
-                                            sale.customerName ?? 'Walk-in')),
+                                        DataCell(
+                                          Text(
+                                            _formatDate(sale.completedAt),
+                                          ),
+                                        ),
+                                        DataCell(
+                                          Text(
+                                            sale.customerName ?? 'Walk-in',
+                                          ),
+                                        ),
                                         DataCell(Text(sale.cashierName)),
                                         DataCell(Text('${sale.itemQuantity}')),
-                                        DataCell(Text(
-                                            Money(sale.totalMinor).format())),
                                         DataCell(
-                                            Chip(label: Text(sale.status))),
+                                          Text(
+                                            Money(sale.totalMinor).format(),
+                                          ),
+                                        ),
+                                        DataCell(
+                                          Chip(label: Text(sale.status)),
+                                        ),
                                       ],
                                     ),
                                 ],
@@ -472,30 +486,36 @@ Future<void> _confirmVoidSale(
         title: Text(l10n.voidSaleAction),
         content: SizedBox(
           width: 420,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Text(
-                'This action reverses the sale and restocks its items. It cannot be undone.'),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: reason,
-              autofocus: true,
-              maxLines: 3,
-              onChanged: (_) => setState(() {}),
-              decoration:
-                  InputDecoration(labelText: l10n.voidSaleReasonRequired),
-            ),
-          ]),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'This action reverses the sale and restocks its items. It cannot be undone.',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: reason,
+                autofocus: true,
+                maxLines: 3,
+                onChanged: (_) => setState(() {}),
+                decoration:
+                    InputDecoration(labelText: l10n.voidSaleReasonRequired),
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: reason.text.trim().isEmpty
                 ? null
                 : () => Navigator.pop(dialogContext, true),
             style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(context).colorScheme.error),
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
             child: Text(l10n.voidSaleAction),
           ),
         ],
@@ -545,12 +565,16 @@ class _ReceiptBody extends StatelessWidget {
               color: Theme.of(context).colorScheme.errorContainer,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: Column(children: [
-              Text(l10n.voidedSaleBanner,
+            child: Column(
+              children: [
+                Text(
+                  l10n.voidedSaleBanner,
                   style: textTheme.titleLarge
-                      ?.copyWith(fontWeight: FontWeight.w800)),
-              if (receipt.voidReason != null) Text(receipt.voidReason!),
-            ]),
+                      ?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                if (receipt.voidReason != null) Text(receipt.voidReason!),
+              ],
+            ),
           ),
         if (config?.showShopName ?? true)
           Center(

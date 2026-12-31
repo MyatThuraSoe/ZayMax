@@ -91,12 +91,17 @@ class _OwnerSetupPageState extends ConsumerState<OwnerSetupPage> {
               _field(_name, 'Your name'),
               _field(_username, 'Username'),
               _field(_password, 'Password', obscure: true, minLength: 8),
-              _field(_recoveryCode, 'Owner recovery code',
-                  obscure: true, minLength: 8),
+              _field(
+                _recoveryCode,
+                'Owner recovery code',
+                obscure: true,
+                minLength: 8,
+              ),
               const Padding(
                 padding: EdgeInsets.only(bottom: AppSpacing.lg),
                 child: Text(
-                    'Keep this code somewhere safe. It can reset the owner password while offline.'),
+                  'Keep this code somewhere safe. It can reset the owner password while offline.',
+                ),
               ),
               _field(_business, 'Business name'),
               _field(_branch, 'Main branch name'),
@@ -162,26 +167,29 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
-                  controller: username,
-                  decoration:
-                      const InputDecoration(labelText: 'Owner username')),
+                controller: username,
+                decoration: const InputDecoration(labelText: 'Owner username'),
+              ),
               TextField(
-                  controller: recoveryCode,
-                  obscureText: true,
-                  decoration:
-                      const InputDecoration(labelText: 'Recovery code')),
+                controller: recoveryCode,
+                obscureText: true,
+                decoration: const InputDecoration(labelText: 'Recovery code'),
+              ),
               TextField(
-                  controller: newPassword,
-                  obscureText: true,
-                  decoration: const InputDecoration(
-                      labelText: 'New password (8+ characters)')),
+                controller: newPassword,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'New password (8+ characters)',
+                ),
+              ),
             ],
           ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
             onPressed: () async {
               final result =

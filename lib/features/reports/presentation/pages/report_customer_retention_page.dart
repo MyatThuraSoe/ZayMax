@@ -14,10 +14,9 @@ class CustomerRetentionReportPage extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PageHeader(
+        const PageHeader(
           title: 'Customer Retention Report',
           subtitle: 'New vs returning customers and lapsed analysis',
-          onBack: () => Navigator.of(context).pop(),
         ),
         const SizedBox(height: AppSpacing.lg),
         Expanded(
@@ -36,7 +35,7 @@ class CustomerRetentionReportPage extends ConsumerWidget {
                       const SizedBox(height: AppSpacing.lg),
                       AppBarChart(
                         title: 'Monthly Retention',
-                        dataPoints: [
+                        data: [
                           BarDataPoint(label: 'Jan', value: 45),
                           BarDataPoint(label: 'Feb', value: 52),
                           BarDataPoint(label: 'Mar', value: 38),
@@ -64,12 +63,12 @@ class CustomerRetentionReportPage extends ConsumerWidget {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      _LapsedCustomersTable(),
+                      const _LapsedCustomersTable(),
                     ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                _ExportCsvButton(),
+                const _ExportCsvButton(),
               ],
             ),
           ),
@@ -88,27 +87,27 @@ class _LapsedCustomersTable extends StatelessWidget {
       (
         name: 'Old Timer Trading',
         lastPurchase: '92 days ago',
-        totalSpend: Money(12500000).format()
+        totalSpend: const Money(12500000).format()
       ),
       (
         name: 'Dormant Cafe',
         lastPurchase: '78 days ago',
-        totalSpend: Money(8900000).format()
+        totalSpend: const Money(8900000).format()
       ),
       (
         name: 'Inactive Restaurant',
         lastPurchase: '65 days ago',
-        totalSpend: Money(6700000).format()
+        totalSpend: const Money(6700000).format()
       ),
       (
         name: 'Quiet Company',
         lastPurchase: '70 days ago',
-        totalSpend: Money(5200000).format()
+        totalSpend: const Money(5200000).format()
       ),
       (
         name: 'Silent Supplier',
         lastPurchase: '75 days ago',
-        totalSpend: Money(3400000).format()
+        totalSpend: const Money(3400000).format()
       ),
     ];
 
@@ -146,7 +145,8 @@ class _ExportCsvButton extends StatelessWidget {
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('CSV export (requires fl_csv implementation)')),
+              content: Text('CSV export (requires fl_csv implementation)'),
+            ),
           );
         },
         icon: const Icon(Icons.download),

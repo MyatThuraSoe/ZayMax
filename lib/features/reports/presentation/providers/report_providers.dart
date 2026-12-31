@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/providers/core_providers.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../../inventory/presentation/providers/inventory_providers.dart';
 import '../../data/report_csv_exporter.dart';
 import '../../data/report_repository_impl.dart';
 import '../../domain/entities/report_entities.dart';
@@ -121,3 +123,46 @@ final branchPerformanceProvider =
         ),
       );
 });
+
+final expiringStockReportProvider =
+    FutureProvider.family<List<ExpiringStockRow>, int>((ref, days) async {
+  final session = ref.watch(sessionControllerProvider);
+  final organizationId = session.business?.id;
+  final branchId = ref.watch(activeInventoryBranchIdProvider);
+  if (organizationId == null || branchId == null) return const [];
+  final items = await ref.watch(inventoryRepositoryProvider).expiringStock(
+        organizationId: organizationId,
+        branchId: branchId,
+        withinDays: days,
+      );
+  return [
+    for (final item in items)
+      ExpiringStockRow(
+        variantId: item.variantId,
+        displayName: item.displayName,
+        sku: item.sku,
+        quantityOnHand: item.quantityOnHand,
+        expiryDate: item.expiryDate!,
+        stockValueMinor: item.stockValueMinor,
+      ),
+  ];
+});
+
+@immutable
+class ExpiringStockRow {
+  const ExpiringStockRow({
+    required this.variantId,
+    required this.displayName,
+    required this.sku,
+    required this.quantityOnHand,
+    required this.expiryDate,
+    required this.stockValueMinor,
+  });
+
+  final String variantId;
+  final String displayName;
+  final String sku;
+  final int quantityOnHand;
+  final DateTime expiryDate;
+  final int stockValueMinor;
+}

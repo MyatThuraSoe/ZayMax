@@ -110,8 +110,7 @@ class ShopInfoRepositoryImpl implements ShopInfoRepository {
         );
       }
       final directory = await getApplicationSupportDirectory();
-      final logoDirectory =
-          Directory(path.join(directory.path, 'shop-logos'));
+      final logoDirectory = Directory(path.join(directory.path, 'shop-logos'));
       await logoDirectory.create(recursive: true);
       final extension = path.extension(sourcePath).toLowerCase();
       final destination = File(
@@ -205,10 +204,9 @@ class ShopInfoRepositoryImpl implements ShopInfoRepository {
         taxPercentage: row.taxPercentageBasisPoints / 10000,
         discountEnabled: row.discountEnabled,
         discountType: ShopDiscountType.fromCode(row.discountType),
-        discountValue:
-            row.discountType == ShopDiscountType.percentage.code
-                ? row.discountValue / 10000
-                : row.discountValue.toDouble(),
+        discountValue: row.discountType == ShopDiscountType.percentage.code
+            ? row.discountValue / 10000
+            : row.discountValue.toDouble(),
         logoPath: row.logoPath,
       );
 

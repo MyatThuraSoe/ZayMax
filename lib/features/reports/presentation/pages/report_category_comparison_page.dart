@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
+import '../../../../core/permissions/permissions.dart';
 import '../../../../core/widgets/charts/charts.dart';
+import '../../../authentication/presentation/providers/auth_providers.dart';
 
 class CategoryComparisonReportPage extends ConsumerWidget {
   const CategoryComparisonReportPage({super.key});
@@ -17,10 +19,9 @@ class CategoryComparisonReportPage extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PageHeader(
+        const PageHeader(
           title: 'Category Comparison Report',
           subtitle: 'Revenue and profit by product category',
-          onBack: () => Navigator.of(context).pop(),
         ),
         const SizedBox(height: AppSpacing.lg),
         Expanded(
@@ -39,7 +40,7 @@ class CategoryComparisonReportPage extends ConsumerWidget {
                       const SizedBox(height: AppSpacing.lg),
                       AppBarChart(
                         title: 'Revenue',
-                        dataPoints: [
+                        data: [
                           BarDataPoint(label: 'Coffee Beans', value: 45000000),
                           BarDataPoint(label: 'Equipment', value: 32000000),
                           BarDataPoint(label: 'Supplies', value: 18000000),
@@ -52,7 +53,7 @@ class CategoryComparisonReportPage extends ConsumerWidget {
                 const SizedBox(height: AppSpacing.lg),
                 _CategoryComparisonTable(canViewProfit: canViewProfit),
                 const SizedBox(height: AppSpacing.lg),
-                _ExportCsvButton(),
+                const _ExportCsvButton(),
               ],
             ),
           ),
@@ -71,28 +72,28 @@ class _CategoryComparisonTable extends StatelessWidget {
     final data = [
       (
         name: 'Coffee Beans',
-        revenue: Money(45000000).format(),
-        profit: Money(18000000).format()
+        revenue: const Money(45000000).format(),
+        profit: const Money(18000000).format()
       ),
       (
         name: 'Equipment',
-        revenue: Money(32000000).format(),
-        profit: Money(9600000).format()
+        revenue: const Money(32000000).format(),
+        profit: const Money(9600000).format()
       ),
       (
         name: 'Supplies',
-        revenue: Money(18000000).format(),
-        profit: Money(4500000).format()
+        revenue: const Money(18000000).format(),
+        profit: const Money(4500000).format()
       ),
       (
         name: 'Accessories',
-        revenue: Money(15000000).format(),
-        profit: Money(3000000).format()
+        revenue: const Money(15000000).format(),
+        profit: const Money(3000000).format()
       ),
       (
         name: 'Other',
-        revenue: Money(10000000).format(),
-        profit: Money(1500000).format()
+        revenue: const Money(10000000).format(),
+        profit: const Money(1500000).format()
       ),
     ];
 
@@ -132,7 +133,8 @@ class _ExportCsvButton extends StatelessWidget {
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('CSV export (requires fl_csv implementation)')),
+              content: Text('CSV export (requires fl_csv implementation)'),
+            ),
           );
         },
         icon: const Icon(Icons.download),

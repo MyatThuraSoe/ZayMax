@@ -417,7 +417,7 @@ void main() {
         branchId: branch,
         customerId: 'credit-customer',
         lines: [
-          SaleLineDraft(variantId: variantA, quantity: 2, unitPriceMinor: 5000)
+          SaleLineDraft(variantId: variantA, quantity: 2, unitPriceMinor: 5000),
         ],
         tenderedMinor: 4000,
         idempotencyKey: 'checkout-credit-partial',
@@ -427,9 +427,10 @@ void main() {
     expect(partialSale.amountPaidMinor, 4000);
     expect(partialSale.totalMinor, 10000);
     expect(
-        (await database.select(database.financialTransactions).get())
-            .map((row) => row.amountMinor),
-        [4000]);
+      (await database.select(database.financialTransactions).get())
+          .map((row) => row.amountMinor),
+      [4000],
+    );
     final firstAccountEntry =
         await (database.select(database.customerTransactions)
               ..where((row) => row.referenceId.equals(partialSale.id)))
@@ -449,7 +450,7 @@ void main() {
         branchId: branch,
         customerId: 'credit-customer',
         lines: [
-          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000)
+          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000),
         ],
         tenderedMinor: 0,
         idempotencyKey: 'checkout-credit-full',
@@ -457,8 +458,10 @@ void main() {
     );
     expect(onAccount, isA<Success<CompletedSale>>());
     expect(await database.select(database.salePayments).get(), hasLength(1));
-    expect(await database.select(database.financialTransactions).get(),
-        hasLength(1));
+    expect(
+      await database.select(database.financialTransactions).get(),
+      hasLength(1),
+    );
     final accountEntries =
         await database.select(database.customerTransactions).get();
     expect(accountEntries.map((row) => row.amountMinor), [6000, 5000]);
@@ -493,7 +496,7 @@ void main() {
         branchId: branch,
         customerId: 'limited-customer',
         lines: [
-          SaleLineDraft(variantId: variantA, quantity: 2, unitPriceMinor: 5000)
+          SaleLineDraft(variantId: variantA, quantity: 2, unitPriceMinor: 5000),
         ],
         tenderedMinor: 4000,
         idempotencyKey: 'checkout-credit-over-limit',
@@ -505,7 +508,9 @@ void main() {
     expect(await database.select(database.sales).get(), isEmpty);
     expect(await database.select(database.customerTransactions).get(), isEmpty);
     expect(
-        await database.select(database.financialTransactions).get(), isEmpty);
+      await database.select(database.financialTransactions).get(),
+      isEmpty,
+    );
   });
 
   test('customer settlement reduces debt and records one cash inflow',
@@ -578,8 +583,10 @@ void main() {
       ),
     );
     expect(overpayment, isA<FailureResult<void>>());
-    expect(await database.select(database.customerTransactions).get(),
-        hasLength(2));
+    expect(
+      await database.select(database.customerTransactions).get(),
+      hasLength(2),
+    );
   });
 
   test('tendered cash below the total is rejected', () async {
@@ -682,7 +689,7 @@ void main() {
           ),
         );
     await database.into(database.memberBranches).insert(
-          MemberBranchRow(
+          const MemberBranchRow(
             membershipId: 'membership-cashier',
             branchId: secondBranch,
           ),
@@ -794,7 +801,7 @@ void main() {
       draft: const SaleDraft(
         branchId: branch,
         lines: [
-          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000)
+          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000),
         ],
         tenderedMinor: 5000,
         idempotencyKey: 'cash-requires-shift',
@@ -809,13 +816,15 @@ void main() {
       draft: const SaleDraft(
         branchId: branch,
         lines: [
-          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000)
+          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000),
         ],
         tenderedMinor: 0,
         idempotencyKey: 'noncash-no-shift',
         payments: [
           SalePaymentDraft(
-              paymentMethod: SalePaymentMethod.card, amountMinor: 5000)
+            paymentMethod: SalePaymentMethod.card,
+            amountMinor: 5000,
+          ),
         ],
       ),
     );
@@ -836,7 +845,7 @@ void main() {
       draft: const SaleDraft(
         branchId: branch,
         lines: [
-          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000)
+          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000),
         ],
         tenderedMinor: 3000,
         idempotencyKey: 'discount-cap-rejected',
@@ -862,7 +871,7 @@ void main() {
       draft: const SaleDraft(
         branchId: branch,
         lines: [
-          SaleLineDraft(variantId: variantA, quantity: 2, unitPriceMinor: 5000)
+          SaleLineDraft(variantId: variantA, quantity: 2, unitPriceMinor: 5000),
         ],
         tenderedMinor: 10000,
         idempotencyKey: 'void-regression',

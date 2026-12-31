@@ -35,7 +35,8 @@ class Orders extends Table {
   TextColumn get customerId => text().nullable().references(Customers, #id)();
   TextColumn get source => text().withDefault(const Constant('other'))();
   TextColumn get status => text().withDefault(const Constant('draft'))();
-  TextColumn get paymentStatus => text().withDefault(const Constant('unpaid'))();
+  TextColumn get paymentStatus =>
+      text().withDefault(const Constant('unpaid'))();
   TextColumn get currencyCode => text().withDefault(const Constant('MMK'))();
   IntColumn get subtotalMinor => integer()();
   IntColumn get discountMinor => integer().withDefault(const Constant(0))();

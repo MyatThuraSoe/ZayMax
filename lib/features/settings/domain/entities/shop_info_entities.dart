@@ -14,8 +14,7 @@ enum ShopType {
   final String code;
   final String label;
 
-  static ShopType fromCode(String code) =>
-      values.firstWhere(
+  static ShopType fromCode(String code) => values.firstWhere(
         (value) => value.code == code,
         orElse: () => ShopType.other,
       );
@@ -30,8 +29,7 @@ enum ShopDiscountType {
   final String code;
   final String label;
 
-  static ShopDiscountType fromCode(String code) =>
-      values.firstWhere(
+  static ShopDiscountType fromCode(String code) => values.firstWhere(
         (value) => value.code == code,
         orElse: () => ShopDiscountType.percentage,
       );

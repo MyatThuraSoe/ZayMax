@@ -404,5 +404,8 @@
   "voidSaleAction": "Void sale",
   "voidSaleReasonRequired": "Reason (required)",
   "saleVoidedNotice": "Sale voided.",
-  "voidedSaleBanner": "VOIDED"
+  "voidedSaleBanner": "VOIDED",
+  "navPromotions": "Promotions",
+  "navPriceLists": "Price Lists",
+  "navStockCounts": "Stock Counts"
 }

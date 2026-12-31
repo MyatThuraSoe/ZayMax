@@ -41,12 +41,18 @@ part 'app_database.g.dart';
     Barcodes,
     ProductPriceChanges,
     PriceHistories,
+    Promotions,
+    PromotionTiers,
+    PriceLists,
+    PriceListItems,
     InventoryLevels,
     StockMovements,
     StockAdjustments,
     StockAdjustmentItems,
     StockTransfers,
     StockTransferItems,
+    StockCountSheets,
+    StockCountLines,
     Customers,
     Sales,
     SaleItems,
@@ -91,6 +97,7 @@ class AppDatabase extends _$AppDatabase {
           await _createActiveBarcodeIndex();
           await _createPerformanceIndexes();
           await _createShiftIndexes();
+          await _createPhaseCIndexes();
         },
         onUpgrade: (migrator, from, to) async {
           AppLogger.info('Migrating database from v$from to v$to');
@@ -401,6 +408,55 @@ WHERE pv.deleted_at IS NULL
   AND pv.wholesale_price_minor IS NOT NULL;
 ''');
           }
+          if (from < 25) {
+            await migrator.createTable(promotions);
+            await migrator.createTable(promotionTiers);
+            await migrator.createTable(priceLists);
+            await migrator.createTable(priceListItems);
+            await customStatement(
+              'ALTER TABLE product_variants ADD COLUMN '
+              'has_expiry INTEGER NOT NULL DEFAULT 0',
+            );
+            await customStatement(
+              'ALTER TABLE product_variants ADD COLUMN expiry_date TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE sale_items ADD COLUMN promotion_id TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE sale_items ADD COLUMN promotion_saving_minor '
+              'INTEGER NOT NULL DEFAULT 0',
+            );
+            await customStatement(
+              'ALTER TABLE sales ADD COLUMN price_list_id TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE stock_adjustments ADD COLUMN reason_code '
+              "TEXT NOT NULL DEFAULT 'other'",
+            );
+            await customStatement(
+              'ALTER TABLE stock_movements ADD COLUMN reason_code '
+              "TEXT NOT NULL DEFAULT 'other'",
+            );
+            await customStatement('''
+UPDATE stock_adjustments
+SET note = reason
+WHERE (note IS NULL OR TRIM(note) = '')
+  AND reason IS NOT NULL
+  AND TRIM(reason) <> ''
+''');
+            await customStatement('''
+UPDATE stock_movements
+SET note = reason
+WHERE (note IS NULL OR TRIM(note) = '')
+  AND reason IS NOT NULL
+  AND TRIM(reason) <> ''
+''');
+            await migrator.createTable(stockCountSheets);
+            await migrator.createTable(stockCountLines);
+            await _createPhaseCIndexes();
+            await applyPhaseCPermissionBackfill();
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -473,6 +529,22 @@ WHERE pv.deleted_at IS NULL
       );
     }
     await _backfillRolePermissions(DefaultRoles.backfillV23);
+  }
+
+  Future<void> applyPhaseCPermissionBackfill() async {
+    for (final permission in [
+      ZxPermission.managePromotions,
+      ZxPermission.managePriceLists,
+      ZxPermission.manageStockCounts,
+    ]) {
+      await into(permissions).insertOnConflictUpdate(
+        PermissionsCompanion.insert(
+          code: permission.code,
+          description: permission.label,
+        ),
+      );
+    }
+    await _backfillRolePermissions(DefaultRoles.backfillV25);
   }
 
   Future<void> requireAccountingPeriodOpen({
@@ -600,6 +672,27 @@ END
           'ON price_histories(variant_id, changed_at)',
       'CREATE INDEX IF NOT EXISTS idx_price_histories_org_variant '
           'ON price_histories(organization_id, variant_id)',
+    ]) {
+      await customStatement(statement);
+    }
+  }
+
+  Future<void> _createPhaseCIndexes() async {
+    for (final statement in [
+      'CREATE INDEX IF NOT EXISTS idx_promotions_org_active '
+          'ON promotions(organization_id, is_active)',
+      'CREATE INDEX IF NOT EXISTS idx_promotion_tiers_promotion '
+          'ON promotion_tiers(promotion_id)',
+      'CREATE INDEX IF NOT EXISTS idx_price_list_items_list '
+          'ON price_list_items(price_list_id)',
+      'CREATE INDEX IF NOT EXISTS idx_price_list_items_variant '
+          'ON price_list_items(variant_id)',
+      'CREATE INDEX IF NOT EXISTS idx_stock_count_sheets_branch_status '
+          'ON stock_count_sheets(branch_id, status)',
+      'CREATE INDEX IF NOT EXISTS idx_stock_count_lines_sheet '
+          'ON stock_count_lines(sheet_id)',
+      'CREATE INDEX IF NOT EXISTS idx_stock_count_lines_variant '
+          'ON stock_count_lines(variant_id)',
     ]) {
       await customStatement(statement);
     }

@@ -48,8 +48,10 @@ class CashShiftPage extends ConsumerWidget {
                     : _ActiveShiftCard(shiftId: shift.id, settings: settings),
               ),
               const SizedBox(height: AppSpacing.xl),
-              Text('Shift history',
-                  style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                'Shift history',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: AppSpacing.md),
               history.when(
                 loading: () => const ZxLoading(),
@@ -75,49 +77,83 @@ class CashShiftPage extends ConsumerWidget {
                               DataColumn(label: Text('Cashier')),
                               DataColumn(label: Text('Float'), numeric: true),
                               DataColumn(
-                                  label: Text('Expected'), numeric: true),
+                                label: Text('Expected'),
+                                numeric: true,
+                              ),
                               DataColumn(label: Text('Counted'), numeric: true),
                               DataColumn(
-                                  label: Text('Variance'), numeric: true),
+                                label: Text('Variance'),
+                                numeric: true,
+                              ),
                               DataColumn(label: Text('Status')),
                               DataColumn(label: Text('Reason / notes')),
                             ],
                             rows: [
                               for (final row in rows)
-                                DataRow(cells: [
-                                  DataCell(Text(_dateTime(row.openedAt))),
-                                  DataCell(Text(row.closedAt == null
-                                      ? '—'
-                                      : _dateTime(row.closedAt!))),
-                                  DataCell(Text(row.cashierName)),
-                                  DataCell(Text(Money(row.openingFloatMinor,
-                                          currencyCode: currency)
-                                      .format())),
-                                  DataCell(Text(row.expectedCashMinor == null
-                                      ? '—'
-                                      : Money(row.expectedCashMinor!,
-                                              currencyCode: currency)
-                                          .format())),
-                                  DataCell(Text(row.countedCashMinor == null
-                                      ? '—'
-                                      : Money(row.countedCashMinor!,
-                                              currencyCode: currency)
-                                          .format())),
-                                  DataCell(Text(row.varianceMinor == null
-                                      ? '—'
-                                      : Money(row.varianceMinor!,
-                                              currencyCode: currency)
-                                          .format())),
-                                  DataCell(Chip(label: Text(row.status.label))),
-                                  DataCell(Text(
-                                    row.forceCloseReason ??
-                                        row.closeNotes ??
-                                        row.notes ??
-                                        '—',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  )),
-                                ]),
+                                DataRow(
+                                  cells: [
+                                    DataCell(Text(_dateTime(row.openedAt))),
+                                    DataCell(
+                                      Text(
+                                        row.closedAt == null
+                                            ? '—'
+                                            : _dateTime(row.closedAt!),
+                                      ),
+                                    ),
+                                    DataCell(Text(row.cashierName)),
+                                    DataCell(
+                                      Text(
+                                        Money(
+                                          row.openingFloatMinor,
+                                          currencyCode: currency,
+                                        ).format(),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        row.expectedCashMinor == null
+                                            ? '—'
+                                            : Money(
+                                                row.expectedCashMinor!,
+                                                currencyCode: currency,
+                                              ).format(),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        row.countedCashMinor == null
+                                            ? '—'
+                                            : Money(
+                                                row.countedCashMinor!,
+                                                currencyCode: currency,
+                                              ).format(),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        row.varianceMinor == null
+                                            ? '—'
+                                            : Money(
+                                                row.varianceMinor!,
+                                                currencyCode: currency,
+                                              ).format(),
+                                      ),
+                                    ),
+                                    DataCell(
+                                      Chip(label: Text(row.status.label)),
+                                    ),
+                                    DataCell(
+                                      Text(
+                                        row.forceCloseReason ??
+                                            row.closeNotes ??
+                                            row.notes ??
+                                            '—',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                             ],
                           ),
                         ),
@@ -190,8 +226,10 @@ class _OpenShiftCardState extends ConsumerState<_OpenShiftCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Open a cash shift',
-                style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              'Open a cash shift',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
             const SizedBox(height: AppSpacing.md),
             TextField(
               controller: _float,
@@ -256,8 +294,10 @@ class _ActiveShiftCard extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Shift open',
-                        style: Theme.of(context).textTheme.titleLarge),
+                    Text(
+                      'Shift open',
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                     Text('Opened ${_dateTime(shift.openedAt)}'),
                   ],
                 ),
@@ -277,38 +317,46 @@ class _ActiveShiftCard extends ConsumerWidget {
               runSpacing: AppSpacing.md,
               children: [
                 _Amount(
-                    label: 'Opening float',
-                    amount: value.openingFloatMinor,
-                    currency: currency),
+                  label: 'Opening float',
+                  amount: value.openingFloatMinor,
+                  currency: currency,
+                ),
                 _Amount(
-                    label: 'Cash sales',
-                    amount: value.cashSalesMinor,
-                    currency: currency),
+                  label: 'Cash sales',
+                  amount: value.cashSalesMinor,
+                  currency: currency,
+                ),
                 _Amount(
-                    label: 'Cash refunds',
-                    amount: -value.cashRefundsMinor,
-                    currency: currency),
+                  label: 'Cash refunds',
+                  amount: -value.cashRefundsMinor,
+                  currency: currency,
+                ),
                 _Amount(
-                    label: 'Account payments',
-                    amount: value.accountPaymentsMinor,
-                    currency: currency),
+                  label: 'Account payments',
+                  amount: value.accountPaymentsMinor,
+                  currency: currency,
+                ),
                 _Amount(
-                    label: 'Non-cash sales',
-                    amount: value.nonCashSalesMinor,
-                    currency: currency),
+                  label: 'Non-cash sales',
+                  amount: value.nonCashSalesMinor,
+                  currency: currency,
+                ),
                 _Amount(
-                    label: 'Pay-ins',
-                    amount: value.payInsMinor,
-                    currency: currency),
+                  label: 'Pay-ins',
+                  amount: value.payInsMinor,
+                  currency: currency,
+                ),
                 _Amount(
-                    label: 'Pay-outs',
-                    amount: -value.payOutsMinor,
-                    currency: currency),
+                  label: 'Pay-outs',
+                  amount: -value.payOutsMinor,
+                  currency: currency,
+                ),
                 _Amount(
-                    label: 'Expected cash',
-                    amount: value.expectedCashMinor,
-                    currency: currency,
-                    highlight: true),
+                  label: 'Expected cash',
+                  amount: value.expectedCashMinor,
+                  currency: currency,
+                  highlight: true,
+                ),
               ],
             ),
           ),
@@ -332,7 +380,8 @@ class _ActiveShiftCard extends ConsumerWidget {
                   icon: const Icon(Icons.warning_amber_outlined),
                   label: const Text('Force close'),
                   style: TextButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.error),
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
                 ),
             ],
           ),
@@ -342,7 +391,10 @@ class _ActiveShiftCard extends ConsumerWidget {
   }
 
   Future<void> _drawerDialog(
-      BuildContext context, WidgetRef ref, String id) async {
+    BuildContext context,
+    WidgetRef ref,
+    String id,
+  ) async {
     final amount = TextEditingController();
     final note = TextEditingController();
     var type = DrawerOperationType.payIn;
@@ -353,58 +405,70 @@ class _ActiveShiftCard extends ConsumerWidget {
           title: const Text('Drawer operation'),
           content: SizedBox(
             width: 420,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              DropdownButtonFormField<DrawerOperationType>(
-                value: type,
-                items: const [
-                  DropdownMenuItem(
-                      value: DrawerOperationType.payIn, child: Text('Pay in')),
-                  DropdownMenuItem(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<DrawerOperationType>(
+                  initialValue: type,
+                  items: const [
+                    DropdownMenuItem(
+                      value: DrawerOperationType.payIn,
+                      child: Text('Pay in'),
+                    ),
+                    DropdownMenuItem(
                       value: DrawerOperationType.payOut,
-                      child: Text('Pay out')),
-                ],
-                onChanged: (value) => setState(() => type = value ?? type),
-              ),
-              TextField(
+                      child: Text('Pay out'),
+                    ),
+                  ],
+                  onChanged: (value) => setState(() => type = value ?? type),
+                ),
+                TextField(
                   controller: amount,
                   keyboardType: TextInputType.number,
                   decoration:
-                      const InputDecoration(labelText: 'Amount (minor units)')),
-              TextField(
+                      const InputDecoration(labelText: 'Amount (minor units)'),
+                ),
+                TextField(
                   controller: note,
                   decoration: const InputDecoration(
-                      labelText: 'Note (required for pay-out)')),
-            ]),
+                    labelText: 'Note (required for pay-out)',
+                  ),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(dialogContext, false),
-                child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
             FilledButton(
-                onPressed: () async {
-                  final parsed = int.tryParse(amount.text.trim());
-                  if (parsed == null || parsed <= 0) {
-                    ScaffoldMessenger.of(dialogContext).showSnackBar(
-                        const SnackBar(
-                            content:
-                                Text('Enter an amount greater than zero.')));
-                    return;
-                  }
-                  final saved = await ref
-                      .read(shiftActionsProvider)
-                      .drawerOperation(
+              onPressed: () async {
+                final parsed = int.tryParse(amount.text.trim());
+                if (parsed == null || parsed <= 0) {
+                  ScaffoldMessenger.of(dialogContext).showSnackBar(
+                    const SnackBar(
+                      content: Text('Enter an amount greater than zero.'),
+                    ),
+                  );
+                  return;
+                }
+                final saved =
+                    await ref.read(shiftActionsProvider).drawerOperation(
                           shiftId: id,
                           type: type,
                           amountMinor: parsed,
-                          note: note.text);
-                  if (!dialogContext.mounted) return;
-                  saved.fold(
-                    (failure) => ScaffoldMessenger.of(dialogContext)
-                        .showSnackBar(SnackBar(content: Text(failure.message))),
-                    (_) => Navigator.pop(dialogContext, true),
-                  );
-                },
-                child: const Text('Save')),
+                          note: note.text,
+                        );
+                if (!dialogContext.mounted) return;
+                saved.fold(
+                  (failure) => ScaffoldMessenger.of(dialogContext)
+                      .showSnackBar(SnackBar(content: Text(failure.message))),
+                  (_) => Navigator.pop(dialogContext, true),
+                );
+              },
+              child: const Text('Save'),
+            ),
           ],
         ),
       ),
@@ -413,12 +477,17 @@ class _ActiveShiftCard extends ConsumerWidget {
     note.dispose();
     if (result == true && context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Drawer operation recorded.')));
+        const SnackBar(content: Text('Drawer operation recorded.')),
+      );
     }
   }
 
-  Future<void> _closeDialog(BuildContext context, WidgetRef ref, String id,
-      OrganizationSettings settings) async {
+  Future<void> _closeDialog(
+    BuildContext context,
+    WidgetRef ref,
+    String id,
+    OrganizationSettings settings,
+  ) async {
     final counted = TextEditingController();
     final notes = TextEditingController();
     final expected =
@@ -429,53 +498,73 @@ class _ActiveShiftCard extends ConsumerWidget {
         title: const Text('Close cash shift'),
         content: SizedBox(
           width: 420,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (!settings.blindDrawerClose && expected != null)
-              ListTile(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!settings.blindDrawerClose && expected != null)
+                ListTile(
                   title: const Text('Expected cash'),
-                  trailing: Text(Money(expected,
-                          currencyCode: ref
-                                  .read(sessionControllerProvider)
-                                  .business
-                                  ?.currencyCode ??
-                              'MMK')
-                      .format())),
-            TextField(
+                  trailing: Text(
+                    Money(
+                      expected,
+                      currencyCode: ref
+                              .read(sessionControllerProvider)
+                              .business
+                              ?.currencyCode ??
+                          'MMK',
+                    ).format(),
+                  ),
+                ),
+              TextField(
                 controller: counted,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(
-                    labelText: 'Counted cash (minor units)')),
-            TextField(
+                  labelText: 'Counted cash (minor units)',
+                ),
+              ),
+              TextField(
                 controller: notes,
                 decoration: const InputDecoration(
-                    labelText: 'Close notes / variance explanation')),
-            if (settings.blindDrawerClose)
-              const Text('Expected cash remains hidden during a blind close.'),
-          ]),
+                  labelText: 'Close notes / variance explanation',
+                ),
+              ),
+              if (settings.blindDrawerClose)
+                const Text(
+                  'Expected cash remains hidden during a blind close.',
+                ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () async {
-                final parsed = int.tryParse(counted.text.trim());
-                if (parsed == null || parsed < 0) {
-                  ScaffoldMessenger.of(dialogContext).showSnackBar(
-                      const SnackBar(
-                          content: Text('Enter a non-negative cash count.')));
-                  return;
-                }
-                final saved = await ref.read(shiftActionsProvider).close(
-                    shiftId: id, countedCashMinor: parsed, notes: notes.text);
-                if (!dialogContext.mounted) return;
-                saved.fold(
-                  (failure) => ScaffoldMessenger.of(dialogContext)
-                      .showSnackBar(SnackBar(content: Text(failure.message))),
-                  (_) => Navigator.pop(dialogContext, true),
+            onPressed: () async {
+              final parsed = int.tryParse(counted.text.trim());
+              if (parsed == null || parsed < 0) {
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  const SnackBar(
+                    content: Text('Enter a non-negative cash count.'),
+                  ),
                 );
-              },
-              child: const Text('Close shift')),
+                return;
+              }
+              final saved = await ref.read(shiftActionsProvider).close(
+                    shiftId: id,
+                    countedCashMinor: parsed,
+                    notes: notes.text,
+                  );
+              if (!dialogContext.mounted) return;
+              saved.fold(
+                (failure) => ScaffoldMessenger.of(dialogContext)
+                    .showSnackBar(SnackBar(content: Text(failure.message))),
+                (_) => Navigator.pop(dialogContext, true),
+              );
+            },
+            child: const Text('Close shift'),
+          ),
         ],
       ),
     );
@@ -488,33 +577,39 @@ class _ActiveShiftCard extends ConsumerWidget {
   }
 
   Future<void> _forceCloseDialog(
-      BuildContext context, WidgetRef ref, String id) async {
+    BuildContext context,
+    WidgetRef ref,
+    String id,
+  ) async {
     final reason = TextEditingController();
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Force close shift'),
         content: TextField(
-            controller: reason,
-            maxLines: 3,
-            decoration: const InputDecoration(labelText: 'Required reason')),
+          controller: reason,
+          maxLines: 3,
+          decoration: const InputDecoration(labelText: 'Required reason'),
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () async {
-                final saved = await ref
-                    .read(shiftActionsProvider)
-                    .forceClose(shiftId: id, reason: reason.text);
-                if (!dialogContext.mounted) return;
-                saved.fold(
-                  (failure) => ScaffoldMessenger.of(dialogContext)
-                      .showSnackBar(SnackBar(content: Text(failure.message))),
-                  (_) => Navigator.pop(dialogContext, true),
-                );
-              },
-              child: const Text('Force close')),
+            onPressed: () async {
+              final saved = await ref
+                  .read(shiftActionsProvider)
+                  .forceClose(shiftId: id, reason: reason.text);
+              if (!dialogContext.mounted) return;
+              saved.fold(
+                (failure) => ScaffoldMessenger.of(dialogContext)
+                    .showSnackBar(SnackBar(content: Text(failure.message))),
+                (_) => Navigator.pop(dialogContext, true),
+              );
+            },
+            child: const Text('Force close'),
+          ),
         ],
       ),
     );
@@ -527,11 +622,12 @@ class _ActiveShiftCard extends ConsumerWidget {
 }
 
 class _Amount extends StatelessWidget {
-  const _Amount(
-      {required this.label,
-      required this.amount,
-      required this.currency,
-      this.highlight = false});
+  const _Amount({
+    required this.label,
+    required this.amount,
+    required this.currency,
+    this.highlight = false,
+  });
   final String label;
   final int amount;
   final String currency;
@@ -543,17 +639,23 @@ class _Amount extends StatelessWidget {
         padding: const EdgeInsets.all(AppSpacing.md),
         decoration: BoxDecoration(
           border: Border.all(
-              color: highlight
-                  ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context).dividerColor),
+            color: highlight
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).dividerColor,
+          ),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          const SizedBox(height: 4),
-          Text(Money(amount, currencyCode: currency).format(),
-              style: Theme.of(context).textTheme.titleMedium),
-        ]),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: Theme.of(context).textTheme.bodySmall),
+            const SizedBox(height: 4),
+            Text(
+              Money(amount, currencyCode: currency).format(),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ],
+        ),
       );
 }
 

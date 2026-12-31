@@ -13,6 +13,12 @@ import '../../shifts/domain/services/shift_attribution.dart';
 import '../domain/entities/sale_return_entities.dart';
 import '../domain/repositories/sale_return_repository.dart';
 
+int _netLineBeforeTax(SaleItemRow item) {
+  final value =
+      item.lineTotalMinor - item.lineDiscountMinor - item.promotionSavingMinor;
+  return value < 0 ? 0 : value;
+}
+
 class SaleReturnRepositoryImpl implements SaleReturnRepository {
   SaleReturnRepositoryImpl(this._database);
 
@@ -74,11 +80,13 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
   }) async {
     if (draft.lines.isEmpty) {
       return const FailureResult(
-          ValidationFailure('Select at least one item.'));
+        ValidationFailure('Select at least one item.'),
+      );
     }
     if (draft.reason.trim().isEmpty) {
       return const FailureResult(
-          ValidationFailure('A return reason is required.'));
+        ValidationFailure('A return reason is required.'),
+      );
     }
     if (draft.idempotencyKey.trim().isEmpty) {
       return const FailureResult(
@@ -125,8 +133,7 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
       final saleItemsById = {for (final item in saleItems) item.id: item};
       final taxShares = SaleRules.allocateAmountToLines(
         lineTotalsMinor: [
-          for (final item in saleItems)
-            item.lineTotalMinor - item.lineDiscountMinor,
+          for (final item in saleItems) _netLineBeforeTax(item),
         ],
         amountMinor: sale.taxMinor,
       );
@@ -146,7 +153,8 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
         final item = saleItemsById[line.saleItemId];
         if (item == null) {
           throw const _ReturnRuleException(
-              'A selected sale item was not found.');
+            'A selected sale item was not found.',
+          );
         }
         final alreadyReturned = await _returnedQuantity(item.id);
         if (alreadyReturned + line.quantity > item.quantity) {
@@ -154,9 +162,8 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
             'Return quantity exceeds the remaining quantity for ${item.productName}.',
           );
         }
-        final netLineTotal = item.lineTotalMinor -
-            item.lineDiscountMinor +
-            taxByItemId[item.id]!;
+        final lineNetBeforeTax = _netLineBeforeTax(item);
+        final netLineTotal = lineNetBeforeTax + taxByItemId[item.id]!;
         final previouslyReturnedRefund = SaleRules.amountForQuantity(
           totalMinor: netLineTotal,
           totalQuantity: item.quantity,
@@ -169,12 +176,12 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
         );
         final lineRefund = totalReturnedRefund - previouslyReturnedRefund;
         final previouslyReturnedNet = SaleRules.amountForQuantity(
-          totalMinor: item.lineTotalMinor - item.lineDiscountMinor,
+          totalMinor: lineNetBeforeTax,
           totalQuantity: item.quantity,
           quantity: alreadyReturned,
         );
         final totalReturnedNet = SaleRules.amountForQuantity(
-          totalMinor: item.lineTotalMinor - item.lineDiscountMinor,
+          totalMinor: lineNetBeforeTax,
           totalQuantity: item.quantity,
           quantity: alreadyReturned + line.quantity,
         );

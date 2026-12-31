@@ -9,7 +9,9 @@ import '../../../../core/widgets/app_widgets.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../domain/entities/catalog_entities.dart';
+import '../../domain/services/expiry_status.dart';
 import '../providers/product_providers.dart';
+import '../widgets/expiry_chip.dart';
 
 class ProductsPage extends ConsumerStatefulWidget {
   const ProductsPage({super.key});
@@ -215,10 +217,19 @@ class _ProductTable extends StatelessWidget {
                         ),
                       ),
                     DataCell(
-                      Chip(
-                        label: Text(
-                            product.isActive ? l10n.active : l10n.inactive),
-                        visualDensity: VisualDensity.compact,
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Chip(
+                            label: Text(
+                              product.isActive ? l10n.active : l10n.inactive,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          ..._expiryChips(product),
+                        ],
                       ),
                     ),
                   ],
@@ -228,5 +239,25 @@ class _ProductTable extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  List<Widget> _expiryChips(ProductDetail product) {
+    final seen = <String>{};
+    final chips = <Widget>[];
+    for (final variant in product.variants) {
+      if (!variant.hasExpiry) continue;
+      final status = variant.expiryStatus;
+      if (status != ExpiryStatus.expired && status != ExpiryStatus.expiring) {
+        continue;
+      }
+      if (!seen.add(status.code)) continue;
+      chips.add(
+        ExpiryStatusChip(
+          status: status,
+          expiryDate: variant.expiryDate,
+        ),
+      );
+    }
+    return chips;
   }
 }

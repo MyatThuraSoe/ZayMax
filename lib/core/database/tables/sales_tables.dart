@@ -43,6 +43,7 @@ class Sales extends Table {
   TextColumn get createdBy => text().references(Users, #id)();
   TextColumn get deviceId => text().nullable()();
   TextColumn get shiftId => text().nullable().references(CashShifts, #id)();
+  TextColumn get priceListId => text().nullable()();
   TextColumn get voidReason => text().nullable()();
   TextColumn get voidedBy => text().nullable().references(Users, #id)();
   DateTimeColumn get voidedAt => dateTime().nullable()();
@@ -73,6 +74,9 @@ class SaleItems extends Table {
   IntColumn get unitPriceMinor => integer()();
   IntColumn get unitCostMinor => integer()();
   IntColumn get lineDiscountMinor => integer().withDefault(const Constant(0))();
+  TextColumn get promotionId => text().nullable()();
+  IntColumn get promotionSavingMinor =>
+      integer().withDefault(const Constant(0))();
   IntColumn get lineTotalMinor => integer()();
 
   @override

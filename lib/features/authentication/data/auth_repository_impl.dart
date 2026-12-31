@@ -151,15 +151,21 @@ class AuthRepositoryImpl implements AuthRepository {
         ),
       );
     } catch (error, stack) {
-      AppLogger.error('Owner registration failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Owner registration failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
-          DatabaseFailure('Could not create the business.'));
+        DatabaseFailure('Could not create the business.'),
+      );
     }
   }
 
   Future<void> _seedRoles(
-      String organizationId, String ownerMembershipId) async {
+    String organizationId,
+    String ownerMembershipId,
+  ) async {
     for (final entry in DefaultRoles.permissions.entries) {
       final roleId = _uuid.v4();
       await _database.into(_database.roles).insert(
@@ -228,7 +234,9 @@ class AuthRepositoryImpl implements AuthRepository {
 
   @override
   Future<Result<AppUser>> authenticateWithPin(
-      String username, String pin) async {
+    String username,
+    String pin,
+  ) async {
     final key = _authKey(username);
     await _waitForAuthAttempt(key);
     final user = await (_database.select(_database.users)
@@ -268,10 +276,12 @@ class AuthRepositoryImpl implements AuthRepository {
     if (lockedUntil.isAfter(now)) return _loginLockMessage(lockedUntil, now);
     await (_database.update(_database.users)
           ..where((row) => row.id.equals(user.id)))
-        .write(const UsersCompanion(
-      failedLoginCount: Value(0),
-      lockedUntil: Value(null),
-    ));
+        .write(
+      const UsersCompanion(
+        failedLoginCount: Value(0),
+        lockedUntil: Value(null),
+      ),
+    );
     return null;
   }
 
@@ -290,11 +300,13 @@ class AuthRepositoryImpl implements AuthRepository {
           nextCount >= 5 ? now.add(const Duration(minutes: 15)) : null;
       await (_database.update(_database.users)
             ..where((row) => row.id.equals(userId)))
-          .write(UsersCompanion(
-        failedLoginCount: Value(nextCount),
-        lockedUntil: Value(lockUntil),
-        updatedAt: Value(now),
-      ));
+          .write(
+        UsersCompanion(
+          failedLoginCount: Value(nextCount),
+          lockedUntil: Value(lockUntil),
+          updatedAt: Value(now),
+        ),
+      );
       return lockUntil == null ? null : _loginLockMessage(lockUntil, now);
     });
   }
@@ -302,11 +314,13 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<void> _clearPersistentLoginFailures(String userId) async {
     await (_database.update(_database.users)
           ..where((row) => row.id.equals(userId)))
-        .write(UsersCompanion(
-      failedLoginCount: const Value(0),
-      lockedUntil: const Value(null),
-      updatedAt: Value(DateTime.now()),
-    ));
+        .write(
+      UsersCompanion(
+        failedLoginCount: const Value(0),
+        lockedUntil: const Value(null),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
   }
 
   String _loginLockMessage(DateTime lockedUntil, DateTime now) {
@@ -473,8 +487,10 @@ class AuthRepositoryImpl implements AuthRepository {
       ..where(_database.memberRoles.membershipId.equals(membership.id));
     final rows = await query.get();
     return rows
-        .map((result) =>
-            result.readTable(_database.rolePermissions).permissionCode)
+        .map(
+          (result) =>
+              result.readTable(_database.rolePermissions).permissionCode,
+        )
         .toSet();
   }
 
@@ -545,7 +561,8 @@ class AuthRepositoryImpl implements AuthRepository {
         password.length < 8) {
       return const FailureResult(
         ValidationFailure(
-            'Name, username, and an 8-character password are required.'),
+          'Name, username, and an 8-character password are required.',
+        ),
       );
     }
     if (branchIds.isEmpty) {
@@ -558,7 +575,8 @@ class AuthRepositoryImpl implements AuthRepository {
         if (!await _canManageEmployees(callerUserId, organizationId)) {
           return const FailureResult(
             PermissionFailure(
-                'You do not have permission to manage employees.'),
+              'You do not have permission to manage employees.',
+            ),
           );
         }
         final duplicate = await (_database.select(_database.users)
@@ -593,7 +611,8 @@ class AuthRepositoryImpl implements AuthRepository {
           if (branch == null) {
             return const FailureResult(
               ValidationFailure(
-                  'Select only active branches in this business.'),
+                'Select only active branches in this business.',
+              ),
             );
           }
         }
@@ -643,16 +662,21 @@ class AuthRepositoryImpl implements AuthRepository {
         );
         return Success(
           AppUser(
-              id: userId,
-              username: normalizedUsername,
-              displayName: trimmedName),
+            id: userId,
+            username: normalizedUsername,
+            displayName: trimmedName,
+          ),
         );
       });
     } catch (error, stack) {
-      AppLogger.error('Employee creation failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Employee creation failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
-          DatabaseFailure('Could not create the employee account.'));
+        DatabaseFailure('Could not create the employee account.'),
+      );
     }
   }
 
@@ -690,51 +714,58 @@ class AuthRepositoryImpl implements AuthRepository {
     required String roleId,
   }) async {
     try {
-      return await _database.transaction(() => _withEmployee(
-            callerUserId: callerUserId,
-            organizationId: organizationId,
-            membershipId: membershipId,
-            operation: (membership) async {
-              final role = await (_database.select(_database.roles)
-                    ..where(
-                      (row) =>
-                          row.id.equals(roleId) &
-                          row.organizationId.equals(organizationId) &
-                          row.name.equals(DefaultRoles.owner).not(),
-                    ))
-                  .getSingleOrNull();
-              if (role == null) {
-                return const FailureResult(
-                    ValidationFailure('Select a valid role.'));
-              }
-              await (_database.delete(_database.memberRoles)
-                    ..where((row) => row.membershipId.equals(membership.id)))
-                  .go();
-              await _database.into(_database.memberRoles).insert(
-                    MemberRolesCompanion.insert(
-                      membershipId: membership.id,
-                      roleId: roleId,
-                    ),
-                  );
-              await AuditEventWriter(_database).record(
-                organizationId: organizationId,
-                branchId: null,
-                actorUserId: callerUserId,
-                action: 'employee.role_assigned',
-                entityType: 'membership',
-                entityId: membership.id,
-                referenceType: 'role',
-                referenceId: roleId,
-                occurredAt: DateTime.now(),
+      return await _database.transaction(
+        () => _withEmployee(
+          callerUserId: callerUserId,
+          organizationId: organizationId,
+          membershipId: membershipId,
+          operation: (membership) async {
+            final role = await (_database.select(_database.roles)
+                  ..where(
+                    (row) =>
+                        row.id.equals(roleId) &
+                        row.organizationId.equals(organizationId) &
+                        row.name.equals(DefaultRoles.owner).not(),
+                  ))
+                .getSingleOrNull();
+            if (role == null) {
+              return const FailureResult(
+                ValidationFailure('Select a valid role.'),
               );
-              return const Success(null);
-            },
-          ));
+            }
+            await (_database.delete(_database.memberRoles)
+                  ..where((row) => row.membershipId.equals(membership.id)))
+                .go();
+            await _database.into(_database.memberRoles).insert(
+                  MemberRolesCompanion.insert(
+                    membershipId: membership.id,
+                    roleId: roleId,
+                  ),
+                );
+            await AuditEventWriter(_database).record(
+              organizationId: organizationId,
+              branchId: null,
+              actorUserId: callerUserId,
+              action: 'employee.role_assigned',
+              entityType: 'membership',
+              entityId: membership.id,
+              referenceType: 'role',
+              referenceId: roleId,
+              occurredAt: DateTime.now(),
+            );
+            return const Success(null);
+          },
+        ),
+      );
     } catch (error, stack) {
-      AppLogger.error('Employee role assignment failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Employee role assignment failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
-          DatabaseFailure('Could not update the employee role.'));
+        DatabaseFailure('Could not update the employee role.'),
+      );
     }
   }
 
@@ -745,48 +776,54 @@ class AuthRepositoryImpl implements AuthRepository {
     required String membershipId,
   }) async {
     try {
-      return await _database.transaction(() => _withEmployee(
-            callerUserId: callerUserId,
-            organizationId: organizationId,
-            membershipId: membershipId,
-            operation: (membership) async {
-              final openShift = await (_database.select(_database.cashShifts)
-                    ..where(
-                      (row) =>
-                          row.organizationId.equals(organizationId) &
-                          row.cashierId.equals(membership.userId) &
-                          row.status.equals('open') &
-                          row.deletedAt.isNull(),
-                    )
-                    ..limit(1))
-                  .getSingleOrNull();
-              if (openShift != null) {
-                return const FailureResult(
-                  ValidationFailure(
-                    'Close the employee’s open cash shift before deactivation.',
-                  ),
-                );
-              }
-              await (_database.update(_database.memberships)
-                    ..where((row) => row.id.equals(membership.id)))
-                  .write(const MembershipsCompanion(status: Value('inactive')));
-              await AuditEventWriter(_database).record(
-                organizationId: organizationId,
-                branchId: null,
-                actorUserId: callerUserId,
-                action: 'employee.deactivated',
-                entityType: 'membership',
-                entityId: membership.id,
-                occurredAt: DateTime.now(),
+      return await _database.transaction(
+        () => _withEmployee(
+          callerUserId: callerUserId,
+          organizationId: organizationId,
+          membershipId: membershipId,
+          operation: (membership) async {
+            final openShift = await (_database.select(_database.cashShifts)
+                  ..where(
+                    (row) =>
+                        row.organizationId.equals(organizationId) &
+                        row.cashierId.equals(membership.userId) &
+                        row.status.equals('open') &
+                        row.deletedAt.isNull(),
+                  )
+                  ..limit(1))
+                .getSingleOrNull();
+            if (openShift != null) {
+              return const FailureResult(
+                ValidationFailure(
+                  'Close the employee’s open cash shift before deactivation.',
+                ),
               );
-              return const Success(null);
-            },
-          ));
+            }
+            await (_database.update(_database.memberships)
+                  ..where((row) => row.id.equals(membership.id)))
+                .write(const MembershipsCompanion(status: Value('inactive')));
+            await AuditEventWriter(_database).record(
+              organizationId: organizationId,
+              branchId: null,
+              actorUserId: callerUserId,
+              action: 'employee.deactivated',
+              entityType: 'membership',
+              entityId: membership.id,
+              occurredAt: DateTime.now(),
+            );
+            return const Success(null);
+          },
+        ),
+      );
     } catch (error, stack) {
-      AppLogger.error('Employee deactivation failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Employee deactivation failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
-          DatabaseFailure('Could not deactivate the employee.'));
+        DatabaseFailure('Could not deactivate the employee.'),
+      );
     }
   }
 
@@ -803,39 +840,47 @@ class AuthRepositoryImpl implements AuthRepository {
       );
     }
     try {
-      return await _database.transaction(() => _withEmployee(
-            callerUserId: callerUserId,
-            organizationId: organizationId,
-            membershipId: membershipId,
-            operation: (membership) async {
-              final hash = await _hasher.hash(newPassword);
-              final resetAt = DateTime.now();
-              await (_database.update(_database.users)
-                    ..where((row) => row.id.equals(membership.userId)))
-                  .write(UsersCompanion(
+      return await _database.transaction(
+        () => _withEmployee(
+          callerUserId: callerUserId,
+          organizationId: organizationId,
+          membershipId: membershipId,
+          operation: (membership) async {
+            final hash = await _hasher.hash(newPassword);
+            final resetAt = DateTime.now();
+            await (_database.update(_database.users)
+                  ..where((row) => row.id.equals(membership.userId)))
+                .write(
+              UsersCompanion(
                 passwordHash: Value(hash),
                 quickPinHash: const Value(null),
                 updatedAt: Value(resetAt),
-              ));
-              await AuditEventWriter(_database).record(
-                organizationId: organizationId,
-                branchId: null,
-                actorUserId: callerUserId,
-                action: 'employee.password_reset',
-                entityType: 'employee',
-                entityId: membership.userId,
-                referenceType: 'membership',
-                referenceId: membership.id,
-                occurredAt: resetAt,
-              );
-              return const Success(null);
-            },
-          ));
+              ),
+            );
+            await AuditEventWriter(_database).record(
+              organizationId: organizationId,
+              branchId: null,
+              actorUserId: callerUserId,
+              action: 'employee.password_reset',
+              entityType: 'employee',
+              entityId: membership.userId,
+              referenceType: 'membership',
+              referenceId: membership.id,
+              occurredAt: resetAt,
+            );
+            return const Success(null);
+          },
+        ),
+      );
     } catch (error, stack) {
-      AppLogger.error('Employee password reset failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Employee password reset failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
-          DatabaseFailure('Could not reset the employee password.'));
+        DatabaseFailure('Could not reset the employee password.'),
+      );
     }
   }
 
@@ -846,38 +891,46 @@ class AuthRepositoryImpl implements AuthRepository {
     required String membershipId,
   }) async {
     try {
-      return await _database.transaction(() => _withEmployee(
-            callerUserId: callerUserId,
-            organizationId: organizationId,
-            membershipId: membershipId,
-            operation: (membership) async {
-              final unlockedAt = DateTime.now();
-              await (_database.update(_database.users)
-                    ..where((row) => row.id.equals(membership.userId)))
-                  .write(UsersCompanion(
+      return await _database.transaction(
+        () => _withEmployee(
+          callerUserId: callerUserId,
+          organizationId: organizationId,
+          membershipId: membershipId,
+          operation: (membership) async {
+            final unlockedAt = DateTime.now();
+            await (_database.update(_database.users)
+                  ..where((row) => row.id.equals(membership.userId)))
+                .write(
+              UsersCompanion(
                 failedLoginCount: const Value(0),
                 lockedUntil: const Value(null),
                 updatedAt: Value(unlockedAt),
-              ));
-              await AuditEventWriter(_database).record(
-                organizationId: organizationId,
-                branchId: null,
-                actorUserId: callerUserId,
-                action: 'USER_UNLOCKED',
-                entityType: 'employee',
-                entityId: membership.userId,
-                referenceType: 'membership',
-                referenceId: membership.id,
-                occurredAt: unlockedAt,
-              );
-              return const Success(null);
-            },
-          ));
+              ),
+            );
+            await AuditEventWriter(_database).record(
+              organizationId: organizationId,
+              branchId: null,
+              actorUserId: callerUserId,
+              action: 'USER_UNLOCKED',
+              entityType: 'employee',
+              entityId: membership.userId,
+              referenceType: 'membership',
+              referenceId: membership.id,
+              occurredAt: unlockedAt,
+            );
+            return const Success(null);
+          },
+        ),
+      );
     } catch (error, stack) {
-      AppLogger.error('Employee unlock failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Employee unlock failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
-          DatabaseFailure('Could not unlock the employee.'));
+        DatabaseFailure('Could not unlock the employee.'),
+      );
     }
   }
 
@@ -890,7 +943,8 @@ class AuthRepositoryImpl implements AuthRepository {
     if (!await _canManageEmployees(callerUserId, organizationId)) {
       return const FailureResult(
         PermissionFailure(
-            'You do not have permission to view employee statistics.'),
+          'You do not have permission to view employee statistics.',
+        ),
       );
     }
     try {
@@ -938,24 +992,29 @@ class AuthRepositoryImpl implements AuthRepository {
             ..orderBy([(row) => OrderingTerm.desc(row.completedAt)])
             ..limit(10))
           .get();
-      return Success(EmployeeSalesStats(
-        totalCount: aggregate.read<int>('total_count'),
-        totalRevenueMinor: aggregate.read<int>('total_revenue'),
-        todayCount: aggregate.read<int>('today_count'),
-        todayRevenueMinor: aggregate.read<int>('today_revenue'),
-        recentSales: [
-          for (final sale in recent)
-            EmployeeSaleSummary(
-              id: sale.id,
-              receiptNumber: sale.receiptNumber,
-              totalMinor: sale.totalMinor,
-              completedAt: sale.completedAt,
-            ),
-        ],
-      ));
+      return Success(
+        EmployeeSalesStats(
+          totalCount: aggregate.read<int>('total_count'),
+          totalRevenueMinor: aggregate.read<int>('total_revenue'),
+          todayCount: aggregate.read<int>('today_count'),
+          todayRevenueMinor: aggregate.read<int>('today_revenue'),
+          recentSales: [
+            for (final sale in recent)
+              EmployeeSaleSummary(
+                id: sale.id,
+                receiptNumber: sale.receiptNumber,
+                totalMinor: sale.totalMinor,
+                completedAt: sale.completedAt,
+              ),
+          ],
+        ),
+      );
     } catch (error, stack) {
-      AppLogger.error('Employee sales statistics failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Employee sales statistics failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
         DatabaseFailure('Could not load employee sales statistics.'),
       );
@@ -973,7 +1032,8 @@ class AuthRepositoryImpl implements AuthRepository {
         (recoveryCode != null && recoveryCode.trim().length < 8)) {
       return const FailureResult(
         ValidationFailure(
-            'Password and recovery code must contain at least 8 characters.'),
+          'Password and recovery code must contain at least 8 characters.',
+        ),
       );
     }
     final user = await (_database.select(_database.users)
@@ -982,7 +1042,8 @@ class AuthRepositoryImpl implements AuthRepository {
     if (user == null ||
         !await _hasher.verify(currentPassword, user.passwordHash)) {
       return const FailureResult(
-          AuthenticationFailure('Current password is incorrect.'));
+        AuthenticationFailure('Current password is incorrect.'),
+      );
     }
     final recoveryHash = recoveryCode == null
         ? const Value<String?>.absent()
@@ -1040,17 +1101,20 @@ class AuthRepositoryImpl implements AuthRepository {
       _recordAuthFailure(key);
       return const FailureResult(
         AuthenticationFailure(
-            'Owner recovery is not available for this account.'),
+          'Owner recovery is not available for this account.',
+        ),
       );
     }
     final hash = await _hasher.hash(newPassword);
     await (_database.update(_database.users)
           ..where((row) => row.id.equals(user.id)))
-        .write(UsersCompanion(
-      passwordHash: Value(hash),
-      quickPinHash: const Value(null),
-      updatedAt: Value(DateTime.now()),
-    ));
+        .write(
+      UsersCompanion(
+        passwordHash: Value(hash),
+        quickPinHash: const Value(null),
+        updatedAt: Value(DateTime.now()),
+      ),
+    );
     _clearAuthFailures(key);
     return const Success(null);
   }

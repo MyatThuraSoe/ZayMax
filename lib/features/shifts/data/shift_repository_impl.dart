@@ -131,7 +131,8 @@ class ShiftRepositoryImpl implements ShiftRepository {
             !await _hasher.verify(password, approver.passwordHash)) {
           return const FailureResult(
             AuthenticationFailure(
-                'Approver username or password is incorrect.'),
+              'Approver username or password is incorrect.',
+            ),
           );
         }
         if (!await permissions.has(
@@ -354,21 +355,23 @@ class ShiftRepositoryImpl implements ShiftRepository {
             _database.drawerOperations.deletedAt.isNull(),
       )
       ..orderBy([OrderingTerm.desc(_database.drawerOperations.createdAt)]);
-    return query.watch().map((rows) => [
-          for (final row in rows)
-            DrawerOperationEntry(
-              id: row.readTable(_database.drawerOperations).id,
-              type: row.readTable(_database.drawerOperations).operationType ==
-                      DrawerOperationType.payIn.code
-                  ? DrawerOperationType.payIn
-                  : DrawerOperationType.payOut,
-              amountMinor:
-                  row.readTable(_database.drawerOperations).amountMinor,
-              createdByName: row.readTable(_database.users).displayName,
-              createdAt: row.readTable(_database.drawerOperations).createdAt,
-              note: row.readTable(_database.drawerOperations).note,
-            ),
-        ]);
+    return query.watch().map(
+          (rows) => [
+            for (final row in rows)
+              DrawerOperationEntry(
+                id: row.readTable(_database.drawerOperations).id,
+                type: row.readTable(_database.drawerOperations).operationType ==
+                        DrawerOperationType.payIn.code
+                    ? DrawerOperationType.payIn
+                    : DrawerOperationType.payOut,
+                amountMinor:
+                    row.readTable(_database.drawerOperations).amountMinor,
+                createdByName: row.readTable(_database.users).displayName,
+                createdAt: row.readTable(_database.drawerOperations).createdAt,
+                note: row.readTable(_database.drawerOperations).note,
+              ),
+          ],
+        );
   }
 
   @override
@@ -505,8 +508,11 @@ class ShiftRepositoryImpl implements ShiftRepository {
     } on StateError catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Drawer operation failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Drawer operation failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
         DatabaseFailure('Could not record the drawer operation.'),
       );
@@ -729,8 +735,11 @@ class ShiftRepositoryImpl implements ShiftRepository {
     } on StateError catch (error) {
       return FailureResult(ValidationFailure(error.message));
     } catch (error, stack) {
-      AppLogger.error('Shift force close failed',
-          error: error, stackTrace: stack);
+      AppLogger.error(
+        'Shift force close failed',
+        error: error,
+        stackTrace: stack,
+      );
       return const FailureResult(
         DatabaseFailure('Could not force close the shift.'),
       );
@@ -754,11 +763,13 @@ class ShiftRepositoryImpl implements ShiftRepository {
     }
     // Cashiers without manage_shifts may only read their own history, even
     // when the caller passes a different cashierId filter.
-    return Stream.fromFuture(PermissionCheck(_database).has(
-      userId: callerUserId,
-      organizationId: organizationId,
-      permissionCode: ZxPermission.manageShifts.code,
-    )).asyncExpand((canManage) {
+    return Stream.fromFuture(
+      PermissionCheck(_database).has(
+        userId: callerUserId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.manageShifts.code,
+      ),
+    ).asyncExpand((canManage) {
       final effectiveCashierId = canManage ? cashierId : callerUserId;
       return _historyQuery(
         organizationId: organizationId,
@@ -815,14 +826,16 @@ class ShiftRepositoryImpl implements ShiftRepository {
     if (through != null) {
       query.where(_database.cashShifts.openedAt.isSmallerThanValue(through));
     }
-    return query.watch().map((rows) => [
-          for (final row in rows)
-            _mapSummary(
-              row.readTable(_database.cashShifts),
-              cashierName: row.readTable(_database.users).displayName,
-              closedByName: row.readTableOrNull(closedBy)?.displayName,
-            ),
-        ]);
+    return query.watch().map(
+          (rows) => [
+            for (final row in rows)
+              _mapSummary(
+                row.readTable(_database.cashShifts),
+                cashierName: row.readTable(_database.users).displayName,
+                closedByName: row.readTableOrNull(closedBy)?.displayName,
+              ),
+          ],
+        );
   }
 
   @override

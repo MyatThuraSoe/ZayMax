@@ -14,10 +14,9 @@ class EndOfDayReportPage extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PageHeader(
+        const PageHeader(
           title: 'End of Day Report',
           subtitle: 'Daily payment reconciliation and drawer summary',
-          onBack: () => Navigator.of(context).pop(),
         ),
         const SizedBox(height: AppSpacing.lg),
         Expanded(
@@ -36,13 +35,17 @@ class EndOfDayReportPage extends ConsumerWidget {
                       const SizedBox(height: AppSpacing.lg),
                       AppDonutChart(
                         title: 'Payment Distribution',
-                        dataPoints: [
+                        data: [
                           DonutDataPoint(label: 'Cash', value: 45000000),
                           DonutDataPoint(label: 'Card', value: 32000000),
                           DonutDataPoint(
-                              label: 'Mobile Money', value: 18000000),
+                            label: 'Mobile Money',
+                            value: 18000000,
+                          ),
                           DonutDataPoint(
-                              label: 'Bank Transfer', value: 5000000),
+                            label: 'Bank Transfer',
+                            value: 5000000,
+                          ),
                         ],
                       ),
                     ],
@@ -58,7 +61,7 @@ class EndOfDayReportPage extends ConsumerWidget {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      _DrawerSummaryTable(),
+                      const _DrawerSummaryTable(),
                     ],
                   ),
                 ),
@@ -72,12 +75,12 @@ class EndOfDayReportPage extends ConsumerWidget {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       const SizedBox(height: AppSpacing.md),
-                      _ExceptionsTable(),
+                      const _ExceptionsTable(),
                     ],
                   ),
                 ),
                 const SizedBox(height: AppSpacing.lg),
-                _ExportCsvButton(),
+                const _ExportCsvButton(),
               ],
             ),
           ),
@@ -95,37 +98,37 @@ class _DrawerSummaryTable extends StatelessWidget {
     final data = [
       (
         shift: 'Morning Shift',
-        float: Money(500000).format(),
-        cashSales: Money(8500000).format(),
-        refunds: Money(250000).format(),
-        payIn: Money(1000000).format(),
-        payOut: Money(300000).format(),
-        expected: Money(9950000).format(),
-        counted: Money(9950000).format(),
+        float: const Money(500000).format(),
+        cashSales: const Money(8500000).format(),
+        refunds: const Money(250000).format(),
+        payIn: const Money(1000000).format(),
+        payOut: const Money(300000).format(),
+        expected: const Money(9950000).format(),
+        counted: const Money(9950000).format(),
         variance: 'OK',
         status: 'Closed'
       ),
       (
         shift: 'Afternoon Shift',
-        float: Money(500000).format(),
-        cashSales: Money(10200000).format(),
-        refunds: Money(400000).format(),
-        payIn: Money(500000).format(),
-        payOut: Money(200000).format(),
-        expected: Money(10700000).format(),
-        counted: Money(10720000).format(),
+        float: const Money(500000).format(),
+        cashSales: const Money(10200000).format(),
+        refunds: const Money(400000).format(),
+        payIn: const Money(500000).format(),
+        payOut: const Money(200000).format(),
+        expected: const Money(10700000).format(),
+        counted: const Money(10720000).format(),
         variance: '+20K',
         status: 'Closed'
       ),
       (
         shift: 'Evening Shift',
-        float: Money(500000).format(),
-        cashSales: Money(14800000).format(),
-        refunds: Money(600000).format(),
-        payIn: Money(800000).format(),
-        payOut: Money(500000).format(),
-        expected: Money(15400000).format(),
-        counted: Money(15380000).format(),
+        float: const Money(500000).format(),
+        cashSales: const Money(14800000).format(),
+        refunds: const Money(600000).format(),
+        payIn: const Money(800000).format(),
+        payOut: const Money(500000).format(),
+        expected: const Money(15400000).format(),
+        counted: const Money(15380000).format(),
         variance: '-20K',
         status: 'Closed'
       ),
@@ -164,8 +167,8 @@ class _DrawerSummaryTable extends StatelessWidget {
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
                       color: row.variance.startsWith('-')
-                          ? Colors.orange.withOpacity(0.1)
-                          : Colors.green.withOpacity(0.1),
+                          ? Colors.orange.withValues(alpha: 0.1)
+                          : Colors.green.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(row.variance),
@@ -232,7 +235,8 @@ class _ExportCsvButton extends StatelessWidget {
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('CSV export (requires fl_csv implementation)')),
+              content: Text('CSV export (requires fl_csv implementation)'),
+            ),
           );
         },
         icon: const Icon(Icons.download),

@@ -10,22 +10,21 @@ class EmployeeShiftsReportPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
+    return const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
           title: 'Employee Shifts Report',
           subtitle: 'Per-employee shift hours and sales performance',
-          onBack: () => Navigator.of(context).pop(),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        SizedBox(height: AppSpacing.lg),
         Expanded(
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _EmployeeShiftsTable(),
-                const SizedBox(height: AppSpacing.lg),
+                SizedBox(height: AppSpacing.lg),
                 _ExportCsvButton(),
               ],
             ),
@@ -46,35 +45,35 @@ class _EmployeeShiftsTable extends StatelessWidget {
         name: 'Alice Johnson',
         shifts: 20,
         hours: '160h',
-        totalSales: Money(15000000).format(),
+        totalSales: const Money(15000000).format(),
         avgVariance: '2.3%'
       ),
       (
         name: 'Bob Smith',
         shifts: 18,
         hours: '144h',
-        totalSales: Money(12500000).format(),
+        totalSales: const Money(12500000).format(),
         avgVariance: '1.8%'
       ),
       (
         name: 'Charlie Brown',
         shifts: 16,
         hours: '128h',
-        totalSales: Money(10200000).format(),
+        totalSales: const Money(10200000).format(),
         avgVariance: '3.1%'
       ),
       (
         name: 'Diana Prince',
         shifts: 19,
         hours: '152h',
-        totalSales: Money(14800000).format(),
+        totalSales: const Money(14800000).format(),
         avgVariance: '0.9%'
       ),
       (
         name: 'Eve Wilson',
         shifts: 17,
         hours: '136h',
-        totalSales: Money(11500000).format(),
+        totalSales: const Money(11500000).format(),
         avgVariance: '2.5%'
       ),
     ];
@@ -119,7 +118,8 @@ class _ExportCsvButton extends StatelessWidget {
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('CSV export (requires fl_csv implementation)')),
+              content: Text('CSV export (requires fl_csv implementation)'),
+            ),
           );
         },
         icon: const Icon(Icons.download),

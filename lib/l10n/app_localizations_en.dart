@@ -1307,4 +1307,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get voidedSaleBanner => 'VOIDED';
+
+  @override
+  String get navPromotions => 'Promotions';
+
+  @override
+  String get navPriceLists => 'Price Lists';
+
+  @override
+  String get navStockCounts => 'Stock Counts';
 }

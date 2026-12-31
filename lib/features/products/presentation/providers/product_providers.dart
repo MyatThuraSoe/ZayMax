@@ -90,6 +90,16 @@ final unitsProvider = StreamProvider<List<LookupItem>>((ref) {
   return ref.watch(productRepositoryProvider).watchUnits(organizationId);
 });
 
+/// Product 360 data for the owning product of [variantId].
+final productByVariantIdProvider =
+    FutureProvider.family<ProductDetail?, String>((ref, variantId) {
+  final organizationId = ref.watch(activeOrganizationIdProvider);
+  if (organizationId == null) return Future.value(null);
+  return ref
+      .watch(productRepositoryProvider)
+      .productByVariantId(organizationId, variantId);
+});
+
 final priceHistoryProvider =
     StreamProvider.family<List<PriceChangeSummary>, String>((ref, variantId) {
   final organizationId = ref.watch(activeOrganizationIdProvider);
@@ -117,7 +127,9 @@ class ProductActions {
     }
     if (!session.can(permission.code)) {
       return FailureResult(
-        PermissionFailure('You are not allowed to ${permission.label.toLowerCase()}.'),
+        PermissionFailure(
+          'You are not allowed to ${permission.label.toLowerCase()}.',
+        ),
       );
     }
     return Success(_organizationId!);
@@ -125,7 +137,9 @@ class ProductActions {
 
   Future<Result<String>> saveProduct(ProductDraft draft) async {
     final guard = _guard(
-      draft.id == null ? ZxPermission.createProducts : ZxPermission.editProducts,
+      draft.id == null
+          ? ZxPermission.createProducts
+          : ZxPermission.editProducts,
     );
     final session = _ref.read(sessionControllerProvider);
     final userId = session.user?.id;
@@ -137,10 +151,10 @@ class ProductActions {
     return guard.fold(
       FailureResult.new,
       (organizationId) => _repository.saveProduct(
-            organizationId: organizationId,
-            userId: userId,
-            draft: draft,
-          ),
+        organizationId: organizationId,
+        userId: userId,
+        draft: draft,
+      ),
     );
   }
 
@@ -156,7 +170,8 @@ class ProductActions {
     final guard = _guard(ZxPermission.createProducts);
     return guard.fold(
       FailureResult.new,
-      (organizationId) => _repository.saveCategory(organizationId, name, id: id),
+      (organizationId) =>
+          _repository.saveCategory(organizationId, name, id: id),
     );
   }
 
@@ -168,7 +183,11 @@ class ProductActions {
     );
   }
 
-  Future<Result<String>> saveUnit(String name, String symbol, {String? id}) async {
+  Future<Result<String>> saveUnit(
+    String name,
+    String symbol, {
+    String? id,
+  }) async {
     final guard = _guard(ZxPermission.createProducts);
     return guard.fold(
       FailureResult.new,

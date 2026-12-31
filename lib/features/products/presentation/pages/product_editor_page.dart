@@ -30,6 +30,8 @@ class _VariantForm {
     String wholesale = '',
     String barcode = '',
     String lowStock = '5',
+    this.hasExpiry = false,
+    this.expiryDate,
   })  : name = TextEditingController(text: name),
         sku = TextEditingController(text: sku),
         cost = TextEditingController(text: cost),
@@ -46,6 +48,8 @@ class _VariantForm {
   final TextEditingController wholesale;
   final TextEditingController barcode;
   final TextEditingController lowStock;
+  bool hasExpiry;
+  DateTime? expiryDate;
 
   void dispose() {
     for (final controller in [
@@ -70,6 +74,8 @@ class _VariantForm {
         wholesalePriceMinor: int.tryParse(wholesale.text.replaceAll(',', '')),
         barcode: barcode.text.trim().isEmpty ? null : barcode.text.trim(),
         lowStockThreshold: int.tryParse(lowStock.text) ?? 5,
+        hasExpiry: hasExpiry,
+        expiryDate: hasExpiry ? expiryDate : null,
       );
 }
 
@@ -131,6 +137,8 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
             wholesale: variant.wholesalePriceMinor?.toString() ?? '',
             barcode: variant.barcode ?? '',
             lowStock: '${variant.lowStockThreshold}',
+            hasExpiry: variant.hasExpiry,
+            expiryDate: variant.expiryDate,
           ),
         )
         .toList();
@@ -465,6 +473,25 @@ class _ProductEditorPageState extends ConsumerState<ProductEditorPage> {
                       _variants[index].dispose();
                       _variants.removeAt(index);
                     }),
+                    onExpiryChanged: (enabled) => setState(() {
+                      _variants[index].hasExpiry = enabled;
+                      if (!enabled) _variants[index].expiryDate = null;
+                    }),
+                    onPickExpiry: () async {
+                      final now = DateTime.now();
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: _variants[index].expiryDate ?? now,
+                        firstDate: DateTime(now.year - 5),
+                        lastDate: DateTime(now.year + 20),
+                      );
+                      if (picked != null) {
+                        setState(() {
+                          _variants[index].hasExpiry = true;
+                          _variants[index].expiryDate = picked;
+                        });
+                      }
+                    },
                   ),
                   if (index < _variants.length - 1)
                     const Divider(height: AppSpacing.xxl),
@@ -558,6 +585,8 @@ class _VariantFields extends StatelessWidget {
     required this.onGenerateBarcode,
     required this.onPrintLabel,
     required this.onRemove,
+    required this.onExpiryChanged,
+    required this.onPickExpiry,
   });
 
   final _VariantForm form;
@@ -568,6 +597,8 @@ class _VariantFields extends StatelessWidget {
   final VoidCallback onGenerateBarcode;
   final VoidCallback onPrintLabel;
   final VoidCallback onRemove;
+  final ValueChanged<bool> onExpiryChanged;
+  final VoidCallback onPickExpiry;
 
   @override
   Widget build(BuildContext context) {
@@ -670,6 +701,30 @@ class _VariantFields extends StatelessWidget {
                     int.tryParse(value ?? '') == null ? 'Whole number' : null,
               ),
             ),
+          ],
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            Switch(
+              value: form.hasExpiry,
+              onChanged: onExpiryChanged,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            const Text('Tracks expiry'),
+            const SizedBox(width: AppSpacing.lg),
+            if (form.hasExpiry)
+              OutlinedButton.icon(
+                onPressed: onPickExpiry,
+                icon: const Icon(Icons.event_outlined),
+                label: Text(
+                  form.expiryDate == null
+                      ? 'Pick expiry date'
+                      : 'Expires ${form.expiryDate!.year}-'
+                          '${form.expiryDate!.month.toString().padLeft(2, '0')}-'
+                          '${form.expiryDate!.day.toString().padLeft(2, '0')}',
+                ),
+              ),
           ],
         ),
       ],

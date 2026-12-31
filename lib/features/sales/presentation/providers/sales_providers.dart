@@ -10,6 +10,10 @@ import '../../../../core/providers/core_providers.dart';
 import '../../../../core/sync/providers/sync_providers.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../../pricing/presentation/providers/price_list_providers.dart';
+import '../../../promotions/domain/entities/promotion_entities.dart';
+import '../../../promotions/domain/services/promotion_rules.dart';
+import '../../../promotions/presentation/providers/promotion_providers.dart';
 import '../../../settings/domain/entities/shop_info_entities.dart';
 import '../../../settings/presentation/providers/shop_info_providers.dart';
 import '../../data/held_cart_store.dart';
@@ -51,6 +55,54 @@ final debouncedPosSearchProvider = StreamProvider.autoDispose<String>((ref) {
   return controller.stream;
 });
 
+final activePriceListIdProvider = Provider<String?>((ref) {
+  final lists = ref.watch(priceListsProvider).value ?? const [];
+  for (final list in lists) {
+    if (list.isActive) return list.id;
+  }
+  return null;
+});
+
+final posPriceListSelectionProvider =
+    NotifierProvider<PosPriceListSelectionController, String?>(
+  PosPriceListSelectionController.new,
+);
+
+/// User-selected POS price list; null means "follow the active list".
+class PosPriceListSelectionController extends Notifier<String?> {
+  @override
+  String? build() {
+    ref.watch(sessionControllerProvider);
+    return null;
+  }
+
+  void select(String? priceListId) => state = priceListId;
+  void reset() => state = null;
+}
+
+final effectivePosPriceListIdProvider = Provider<String?>((ref) {
+  return ref.watch(posPriceListSelectionProvider) ??
+      ref.watch(activePriceListIdProvider);
+});
+
+final posPriceListPricesProvider = Provider<Map<String, int>>((ref) {
+  final organizationId = ref.watch(sessionControllerProvider).business?.id;
+  final priceListId = ref.watch(effectivePosPriceListIdProvider);
+  if (organizationId == null || priceListId == null) return const {};
+  return ref
+          .watch(
+            priceListPricesProvider(
+              (organizationId: organizationId, priceListId: priceListId),
+            ),
+          )
+          .value ??
+      const {};
+});
+
+final posPromotionsProvider = Provider<List<Promotion>>((ref) {
+  return ref.watch(promotionsProvider).value ?? const [];
+});
+
 final posProductsProvider = StreamProvider<List<PosProduct>>((ref) {
   final session = ref.watch(sessionControllerProvider);
   final organizationId = session.business?.id;
@@ -58,10 +110,21 @@ final posProductsProvider = StreamProvider<List<PosProduct>>((ref) {
   if (organizationId == null || branchId == null) {
     return Stream.value(const []);
   }
-  return ref.watch(salesRepositoryProvider).watchPosProducts(
+  final prices = ref.watch(posPriceListPricesProvider);
+  return ref
+      .watch(salesRepositoryProvider)
+      .watchPosProducts(
         organizationId: organizationId,
         branchId: branchId,
         query: ref.watch(debouncedPosSearchProvider).value ?? '',
+      )
+      .map(
+        (rows) => [
+          for (final product in rows)
+            product.withUnitPrice(
+              prices[product.variantId] ?? product.basePriceMinor,
+            ),
+        ],
       );
 });
 
@@ -73,6 +136,7 @@ class PosCartState {
     this.customer,
     this.discount,
     this.note,
+    this.priceListId,
   });
 
   final String checkoutKey;
@@ -80,6 +144,7 @@ class PosCartState {
   final CustomerSummary? customer;
   final SaleDiscountDraft? discount;
   final String? note;
+  final String? priceListId;
 
   int get subtotalMinor => lines.fold(
         0,
@@ -104,6 +169,8 @@ class PosCartState {
     SaleDiscountDraft? discount,
     bool clearDiscount = false,
     String? note,
+    String? priceListId,
+    bool clearPriceList = false,
   }) =>
       PosCartState(
         checkoutKey: checkoutKey ?? this.checkoutKey,
@@ -111,6 +178,7 @@ class PosCartState {
         customer: clearCustomer ? null : customer ?? this.customer,
         discount: clearDiscount ? null : discount ?? this.discount,
         note: note ?? this.note,
+        priceListId: clearPriceList ? null : priceListId ?? this.priceListId,
       );
 }
 
@@ -124,16 +192,38 @@ class PosCartPricing {
     required this.discountMinor,
     required this.taxMinor,
     required this.totalMinor,
+    this.promoSavingsMinor = 0,
+    this.promotionsByVariant = const {},
   });
 
   final int discountMinor;
   final int taxMinor;
   final int totalMinor;
+  final int promoSavingsMinor;
+  final Map<String, PromotionApplication> promotionsByVariant;
 }
 
 final posCartPricingProvider = Provider<PosCartPricing>((ref) {
   final cart = ref.watch(posCartProvider);
   final shopInfo = ref.watch(shopInfoProvider).value;
+  final promotions = ref.watch(posPromotionsProvider);
+  final now = DateTime.now();
+  final applications = <String, PromotionApplication>{};
+  var promoSavingsMinor = 0;
+  for (final line in cart.lines) {
+    final application = PromotionRules.bestPromotion(
+      promotions: promotions,
+      productId: line.product.productId,
+      categoryId: line.product.categoryId,
+      quantity: line.quantity,
+      unitPriceMinor: line.product.unitPriceMinor,
+      now: now,
+    );
+    if (application != null) {
+      applications[line.product.variantId] = application;
+      promoSavingsMinor += application.savingMinor;
+    }
+  }
   SaleDiscountDraft? discount = cart.discount;
   if (discount == null &&
       shopInfo?.discountEnabled == true &&
@@ -156,7 +246,8 @@ final posCartPricingProvider = Provider<PosCartPricing>((ref) {
     subtotalMinor: cart.subtotalMinor,
     discount: discount,
   );
-  final taxableMinor = cart.subtotalMinor - discountMinor;
+  final rawTaxable = cart.subtotalMinor - discountMinor - promoSavingsMinor;
+  final taxableMinor = rawTaxable < 0 ? 0 : rawTaxable;
   final taxBasisPoints = ((shopInfo?.taxPercentage ?? 0) * 10000).round();
   final taxMinor = SaleRules.taxAmount(
     taxableMinor: taxableMinor,
@@ -166,6 +257,8 @@ final posCartPricingProvider = Provider<PosCartPricing>((ref) {
     discountMinor: discountMinor,
     taxMinor: taxMinor,
     totalMinor: taxableMinor + taxMinor,
+    promoSavingsMinor: promoSavingsMinor,
+    promotionsByVariant: applications,
   );
 });
 
@@ -175,7 +268,7 @@ class PosCartController extends Notifier<PosCartState> {
   @override
   PosCartState build() => PosCartState(checkoutKey: _uuid.v4());
 
-  Result<void> addProduct(PosProduct product) {
+  Result<void> addProduct(PosProduct product, {String? priceListId}) {
     if (product.quantityOnHand <= 0) {
       return const FailureResult(
         ValidationFailure('This product is out of stock.'),
@@ -198,8 +291,31 @@ class PosCartController extends Notifier<PosCartState> {
     } else {
       lines.add(PosCartLine(product: product, quantity: 1));
     }
-    state = state.copyWith(lines: lines);
+    state = state.copyWith(
+      lines: lines,
+      priceListId: state.lines.isEmpty ? priceListId : state.priceListId,
+      clearPriceList: state.lines.isEmpty && priceListId == null,
+    );
     return const Success(null);
+  }
+
+  /// Re-prices every cart line for a newly selected price list (or base
+  /// prices when [priceListId] is null).
+  void applyPriceList(String? priceListId, Map<String, int> prices) {
+    final lines = [
+      for (final line in state.lines)
+        PosCartLine(
+          product: line.product.withUnitPrice(
+            prices[line.product.variantId] ?? line.product.basePriceMinor,
+          ),
+          quantity: line.quantity,
+        ),
+    ];
+    state = state.copyWith(
+      lines: lines,
+      priceListId: priceListId,
+      clearPriceList: priceListId == null,
+    );
   }
 
   Result<void> setQuantity(String variantId, int quantity) {
@@ -256,7 +372,9 @@ class PosCartController extends Notifier<PosCartState> {
     if (scope == null) throw StateError('Select a business and branch first.');
     final carts = await ref.read(heldCartStoreProvider).load(scope);
     carts.insert(
-        0, _snapshot(state, label.trim().isEmpty ? 'Held sale' : label));
+      0,
+      _snapshot(state, label.trim().isEmpty ? 'Held sale' : label),
+    );
     await ref.read(heldCartStoreProvider).save(scope, carts);
     clear();
     ref.invalidate(heldPosCartsProvider);
@@ -281,6 +399,8 @@ class PosCartController extends Notifier<PosCartState> {
           PosCartLine(
             product: PosProduct(
               variantId: line.variantId,
+              productId: line.productId ?? '',
+              categoryId: line.categoryId,
               productName: line.productName,
               variantName: line.variantName,
               sku: line.sku,
@@ -288,6 +408,7 @@ class PosCartController extends Notifier<PosCartState> {
               unitSymbol: line.unitSymbol,
               quantityOnHand: line.quantityOnHand,
               unitPriceMinor: line.unitPriceMinor,
+              baseUnitPriceMinor: line.baseUnitPriceMinor,
             ),
             quantity: line.quantity,
           ),
@@ -295,6 +416,7 @@ class PosCartController extends Notifier<PosCartState> {
       customer: selected.customer,
       discount: selected.discount,
       note: selected.note,
+      priceListId: selected.priceListId,
     );
     ref.invalidate(heldPosCartsProvider);
   }
@@ -318,6 +440,8 @@ class PosCartController extends Notifier<PosCartState> {
           for (final line in cart.lines)
             HeldCartLine(
               variantId: line.product.variantId,
+              productId: line.product.productId,
+              categoryId: line.product.categoryId,
               productName: line.product.productName,
               variantName: line.product.variantName,
               sku: line.product.sku,
@@ -326,11 +450,13 @@ class PosCartController extends Notifier<PosCartState> {
               quantityOnHand: line.product.quantityOnHand,
               quantity: line.quantity,
               unitPriceMinor: line.product.unitPriceMinor,
+              baseUnitPriceMinor: line.product.basePriceMinor,
             ),
         ],
         customer: cart.customer,
         discount: cart.discount,
         note: cart.note,
+        priceListId: cart.priceListId,
       );
 
   void clear() => state = PosCartState(checkoutKey: _uuid.v4());
@@ -538,6 +664,7 @@ class SalesActions {
             discount: cart.discount,
             note: cart.note,
             payments: payments ?? const [],
+            priceListId: cart.priceListId,
           ),
         );
     result.fold((_) {}, (_) => _ref.read(posCartProvider.notifier).clear());

@@ -156,11 +156,34 @@ class _MovementTable extends StatelessWidget {
                       ),
                       DataCell(Text('${movement.quantityAfter}')),
                       DataCell(
-                        Text(
-                          movement.reason ??
-                              movement.referenceType ??
-                              movement.note ??
-                              '-',
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (movement.referenceType == 'stock_adjustment' ||
+                                movement.type ==
+                                    StockMovementType.adjustmentIncrease ||
+                                movement.type ==
+                                    StockMovementType.adjustmentDecrease)
+                              Chip(
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                label: Text(
+                                  StockAdjustmentReasonCode.fromCode(
+                                    movement.reasonCode,
+                                  ).label,
+                                ),
+                              )
+                            else
+                              Text(movement.reason ?? '-'),
+                            if (movement.note != null &&
+                                movement.note!.trim().isNotEmpty)
+                              Text(
+                                movement.note!,
+                                style: Theme.of(context).textTheme.bodySmall,
+                              ),
+                          ],
                         ),
                       ),
                       DataCell(Text(movement.createdByName ?? 'System')),

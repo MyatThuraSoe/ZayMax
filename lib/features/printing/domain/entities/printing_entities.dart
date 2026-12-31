@@ -90,8 +90,7 @@ class PrinterConfiguration {
         labelHeightMm: labelHeightMm ?? this.labelHeightMm,
         receiptWidthMm: receiptWidthMm ?? this.receiptWidthMm,
         receiptHeader: receiptHeader ?? this.receiptHeader,
-        receiptMainMessage:
-            receiptMainMessage ?? this.receiptMainMessage,
+        receiptMainMessage: receiptMainMessage ?? this.receiptMainMessage,
         receiptFooter: receiptFooter ?? this.receiptFooter,
         receiptAddress: receiptAddress ?? this.receiptAddress,
         receiptPhone: receiptPhone ?? this.receiptPhone,

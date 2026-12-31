@@ -1,5 +1,27 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../products/domain/services/expiry_status.dart';
+
+enum StockAdjustmentReasonCode {
+  spoilageExpiry('spoilage_expiry', 'Spoilage / expiry'),
+  theftShrinkage('theft_shrinkage', 'Theft / shrinkage'),
+  damaged('damaged', 'Damaged'),
+  internalConsumption('internal_consumption', 'Internal consumption'),
+  countCorrection('count_correction', 'Count correction'),
+  other('other', 'Other');
+
+  const StockAdjustmentReasonCode(this.code, this.label);
+  final String code;
+  final String label;
+
+  static StockAdjustmentReasonCode fromCode(String code) {
+    for (final value in values) {
+      if (value.code == code) return value;
+    }
+    return other;
+  }
+}
+
 enum StockMovementType {
   openingBalance('opening_balance', 'Opening balance'),
   adjustmentIncrease('adjustment_increase', 'Adjustment increase'),
@@ -26,7 +48,8 @@ enum StockMovementType {
         customerReturn ||
         orderReleased ||
         transferIn ||
-        voidRestock => true,
+        voidRestock =>
+          true,
         _ => false,
       };
 
@@ -52,6 +75,8 @@ class InventoryItem {
     required this.sellingPriceMinor,
     this.variantName,
     this.barcode,
+    this.hasExpiry = false,
+    this.expiryDate,
   });
   final String variantId;
   final String productId;
@@ -64,6 +89,11 @@ class InventoryItem {
   final int lowStockThreshold;
   final int costPriceMinor;
   final int sellingPriceMinor;
+  final bool hasExpiry;
+  final DateTime? expiryDate;
+
+  ExpiryStatus get expiryStatus =>
+      hasExpiry ? ExpiryRules.statusFor(expiryDate) : ExpiryStatus.none;
   String get displayName => variantName == null || variantName!.trim().isEmpty
       ? productName
       : '$productName · $variantName';
@@ -86,12 +116,15 @@ class InventorySummary {
   final int lowStockCount;
   final int outOfStockCount;
   final int stockValueMinor;
-  factory InventorySummary.fromItems(List<InventoryItem> items) => InventorySummary(
+  factory InventorySummary.fromItems(List<InventoryItem> items) =>
+      InventorySummary(
         variantCount: items.length,
-        totalQuantity: items.fold(0, (total, item) => total + item.quantityOnHand),
+        totalQuantity:
+            items.fold(0, (total, item) => total + item.quantityOnHand),
         lowStockCount: items.where((item) => item.isLowStock).length,
         outOfStockCount: items.where((item) => item.isOutOfStock).length,
-        stockValueMinor: items.fold(0, (total, item) => total + item.stockValueMinor),
+        stockValueMinor:
+            items.fold(0, (total, item) => total + item.stockValueMinor),
       );
 }
 
@@ -112,6 +145,7 @@ class StockMovementDetail {
     this.referenceType,
     this.referenceId,
     this.reason,
+    this.reasonCode = 'other',
     this.note,
     this.createdByName,
   });
@@ -128,6 +162,7 @@ class StockMovementDetail {
   final String? referenceType;
   final String? referenceId;
   final String? reason;
+  final String reasonCode;
   final String? note;
   final String? createdByName;
   final DateTime createdAt;
@@ -138,7 +173,11 @@ class StockMovementDetail {
 
 @immutable
 class InventoryBranch {
-  const InventoryBranch({required this.id, required this.name, required this.isMain});
+  const InventoryBranch({
+    required this.id,
+    required this.name,
+    required this.isMain,
+  });
   final String id;
   final String name;
   final bool isMain;
@@ -152,17 +191,24 @@ class StockAdjustmentDraft {
     required this.countedQuantity,
     required this.reason,
     this.note,
+    this.reasonCode,
   });
   final String branchId;
   final String variantId;
   final int countedQuantity;
   final String reason;
   final String? note;
+
+  /// Null keeps legacy free-text behaviour. New UI always sends a code.
+  final String? reasonCode;
 }
 
 @immutable
 class StockTransferLineDraft {
-  const StockTransferLineDraft({required this.variantId, required this.quantity});
+  const StockTransferLineDraft({
+    required this.variantId,
+    required this.quantity,
+  });
   final String variantId;
   final int quantity;
 }

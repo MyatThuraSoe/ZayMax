@@ -10,22 +10,21 @@ class ReceivablesAgingReportPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
+    return const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
           title: 'Receivables Aging Report',
           subtitle: 'Customer credit aging analysis',
-          onBack: () => Navigator.of(context).pop(),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        SizedBox(height: AppSpacing.lg),
         Expanded(
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _ReceivablesAgingTable(),
-                const SizedBox(height: AppSpacing.lg),
+                SizedBox(height: AppSpacing.lg),
                 _ExportCsvButton(),
               ],
             ),
@@ -45,50 +44,50 @@ class _ReceivablesAgingTable extends StatelessWidget {
       (
         bucket: 'Current',
         days: '0–30',
-        restaurants: Money(8500000).format(),
-        retailers: Money(3200000).format(),
-        offices: Money(2100000).format(),
-        total: Money(13800000).format()
+        restaurants: const Money(8500000).format(),
+        retailers: const Money(3200000).format(),
+        offices: const Money(2100000).format(),
+        total: const Money(13800000).format()
       ),
       (
         bucket: '1–30 days',
         days: 'Overdue',
-        restaurants: Money(3100000).format(),
-        retailers: Money(1200000).format(),
-        offices: Money(600000).format(),
-        total: Money(4900000).format()
+        restaurants: const Money(3100000).format(),
+        retailers: const Money(1200000).format(),
+        offices: const Money(600000).format(),
+        total: const Money(4900000).format()
       ),
       (
         bucket: '31–60 days',
         days: 'Overdue',
-        restaurants: Money(1800000).format(),
-        retailers: Money(600000).format(),
-        offices: Money(300000).format(),
-        total: Money(2700000).format()
+        restaurants: const Money(1800000).format(),
+        retailers: const Money(600000).format(),
+        offices: const Money(300000).format(),
+        total: const Money(2700000).format()
       ),
       (
         bucket: '61–90 days',
         days: 'Overdue',
-        restaurants: Money(900000).format(),
-        retailers: Money(300000).format(),
-        offices: Money(150000).format(),
-        total: Money(1350000).format()
+        restaurants: const Money(900000).format(),
+        retailers: const Money(300000).format(),
+        offices: const Money(150000).format(),
+        total: const Money(1350000).format()
       ),
       (
         bucket: '90+ days',
         days: 'Overdue',
-        restaurants: Money(500000).format(),
-        retailers: Money(200000).format(),
-        offices: Money(100000).format(),
-        total: Money(800000).format()
+        restaurants: const Money(500000).format(),
+        retailers: const Money(200000).format(),
+        offices: const Money(100000).format(),
+        total: const Money(800000).format()
       ),
       (
         bucket: 'TOTAL',
         days: 'All',
-        restaurants: Money(14800000).format(),
-        retailers: Money(5500000).format(),
-        offices: Money(3250000).format(),
-        total: Money(23550000).format()
+        restaurants: const Money(14800000).format(),
+        retailers: const Money(5500000).format(),
+        offices: const Money(3250000).format(),
+        total: const Money(23550000).format()
       ),
     ];
 
@@ -139,7 +138,8 @@ class _ExportCsvButton extends StatelessWidget {
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('CSV export (requires fl_csv implementation)')),
+              content: Text('CSV export (requires fl_csv implementation)'),
+            ),
           );
         },
         icon: const Icon(Icons.download),

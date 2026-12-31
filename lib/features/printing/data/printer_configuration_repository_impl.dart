@@ -19,8 +19,7 @@ class PrinterConfigurationRepositoryImpl
         await _database.getSetting(AppConstants.receiptShowCustomer);
     final showCashier =
         await _database.getSetting(AppConstants.receiptShowCashier);
-    final logoSize =
-        await _database.getSetting(AppConstants.receiptLogoSize);
+    final logoSize = await _database.getSetting(AppConstants.receiptLogoSize);
     return PrinterConfiguration(
       printerUrl: await _database.getSetting(AppConstants.printerUrl),
       printerName: await _database.getSetting(AppConstants.printerName),
@@ -31,20 +30,16 @@ class PrinterConfigurationRepositoryImpl
       receiptMainMessage:
           await _database.getSetting(AppConstants.receiptMainMessage),
       receiptFooter: await _database.getSetting(AppConstants.receiptFooter),
-      receiptAddress:
-          await _database.getSetting(AppConstants.receiptAddress),
+      receiptAddress: await _database.getSetting(AppConstants.receiptAddress),
       receiptPhone: await _database.getSetting(AppConstants.receiptPhone),
       logoPath: await _database.getSetting(AppConstants.receiptLogoPath),
       logoSize: double.tryParse(logoSize ?? '') ?? 80,
       showLogo:
-          await _database.getSetting(AppConstants.receiptShowLogo) !=
-              'false',
+          await _database.getSetting(AppConstants.receiptShowLogo) != 'false',
       timeFormat:
-          await _database.getSetting(AppConstants.receiptTimeFormat) ??
-              '12',
+          await _database.getSetting(AppConstants.receiptTimeFormat) ?? '12',
       fontSize:
-          await _database.getSetting(AppConstants.receiptFontSize) ??
-              'normal',
+          await _database.getSetting(AppConstants.receiptFontSize) ?? 'normal',
       dividerStyle:
           await _database.getSetting(AppConstants.receiptDividerStyle) ??
               'dashed',
@@ -61,15 +56,13 @@ class PrinterConfigurationRepositoryImpl
           await _database.getSetting(AppConstants.receiptShowAddress) !=
               'false',
       showPhone:
-          await _database.getSetting(AppConstants.receiptShowPhone) !=
-              'false',
+          await _database.getSetting(AppConstants.receiptShowPhone) != 'false',
       showCustomer: showCustomer != 'false',
       showCashier: showCashier != 'false',
       showDiscount:
           await _database.getSetting(AppConstants.receiptShowDiscount) !=
               'false',
-      showQr:
-          await _database.getSetting(AppConstants.receiptShowQr) == 'true',
+      showQr: await _database.getSetting(AppConstants.receiptShowQr) == 'true',
     );
   }
 

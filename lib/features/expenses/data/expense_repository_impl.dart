@@ -32,8 +32,7 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
     return (_db.select(_db.expenseCategories)
           ..where(
             (t) =>
-                t.organizationId.equals(organizationId) &
-                t.deletedAt.isNull(),
+                t.organizationId.equals(organizationId) & t.deletedAt.isNull(),
           )
           ..orderBy([(t) => OrderingTerm.asc(t.name)]))
         .watch()
@@ -58,7 +57,9 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
   }) async {
     final name = draft.name.trim();
     if (name.isEmpty) {
-      return const FailureResult(ValidationFailure('Category name is required.'));
+      return const FailureResult(
+        ValidationFailure('Category name is required.'),
+      );
     }
     try {
       await _requireManageExpenses(
@@ -78,7 +79,9 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
       return FailureResult(PermissionFailure(e.message));
     } catch (e, s) {
       AppLogger.error('createCategory failed', error: e, stackTrace: s);
-      return const FailureResult(DatabaseFailure('Could not create the category.'));
+      return const FailureResult(
+        DatabaseFailure('Could not create the category.'),
+      );
     }
   }
 
@@ -138,7 +141,9 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
     required ExpenseDraft draft,
   }) async {
     if (draft.amountMinor <= 0) {
-      return const FailureResult(ValidationFailure('Amount must be greater than zero.'));
+      return const FailureResult(
+        ValidationFailure('Amount must be greater than zero.'),
+      );
     }
     if (draft.description.trim().isEmpty) {
       return const FailureResult(ValidationFailure('Description is required.'));
@@ -246,7 +251,9 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
       return FailureResult(ValidationFailure(e.message));
     } catch (e, s) {
       AppLogger.error('recordExpense failed', error: e, stackTrace: s);
-      return const FailureResult(DatabaseFailure('Could not record the expense.'));
+      return const FailureResult(
+        DatabaseFailure('Could not record the expense.'),
+      );
     }
   }
 
@@ -304,8 +311,7 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
                 occurredAt: now,
               ),
             );
-        await (_db.update(_db.expenses)
-              ..where((t) => t.id.equals(expenseId)))
+        await (_db.update(_db.expenses)..where((t) => t.id.equals(expenseId)))
             .write(ExpensesCompanion(deletedAt: Value(now)));
         await _syncOutbox.enqueue(
           organizationId: organizationId,
@@ -333,7 +339,9 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
       return FailureResult(ValidationFailure(e.message));
     } catch (e, s) {
       AppLogger.error('deleteExpense failed', error: e, stackTrace: s);
-      return const FailureResult(DatabaseFailure('Could not delete the expense.'));
+      return const FailureResult(
+        DatabaseFailure('Could not delete the expense.'),
+      );
     }
   }
 

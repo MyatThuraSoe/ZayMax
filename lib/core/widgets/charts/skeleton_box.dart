@@ -1,6 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-/// A skeleton/placeholder widget for loading states
+/// A pulsing skeleton/placeholder widget for loading states.
 class SkeletonBox extends StatefulWidget {
   final double? width;
   final double? height;
@@ -8,12 +8,12 @@ class SkeletonBox extends StatefulWidget {
   final EdgeInsets? margin;
 
   const SkeletonBox({
-    Key? key,
+    super.key,
     this.width,
     this.height = 60,
     this.borderRadius,
     this.margin,
-  }) : super(key: key);
+  });
 
   @override
   State<SkeletonBox> createState() => _SkeletonBoxState();
@@ -21,18 +21,18 @@ class SkeletonBox extends StatefulWidget {
 
 class _SkeletonBoxState extends State<SkeletonBox>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _opacity;
+  late final AnimationController _controller;
+  late final Animation<double> _opacity;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
-      duration: const Duration(seconds: 1500),
+      duration: const Duration(milliseconds: 1100),
       vsync: this,
-    )..repeat();
+    )..repeat(reverse: true);
 
-    _opacity = Tween<double>(begin: 0.3, end: 0.7).animate(
+    _opacity = Tween<double>(begin: 0.35, end: 0.75).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
     );
   }
@@ -48,14 +48,14 @@ class _SkeletonBoxState extends State<SkeletonBox>
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    return Opacity(
-      opacity: _opacity.value,
+    return FadeTransition(
+      opacity: _opacity,
       child: Container(
         width: widget.width ?? double.infinity,
         height: widget.height,
         margin: widget.margin,
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF2A2F33) : const Color(0xFFF5F5F5),
+          color: isDark ? const Color(0xFF2A2F33) : const Color(0xFFE7E9EE),
           borderRadius: widget.borderRadius ?? BorderRadius.circular(8),
         ),
       ),

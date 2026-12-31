@@ -31,4 +31,12 @@ abstract interface class InventoryRepository {
     required String deviceId,
     required StockTransferDraft draft,
   });
+
+  /// Variants with stock on hand expiring within [withinDays] (including
+  /// already expired stock). Used by the Expiring soon card and report.
+  Future<List<InventoryItem>> expiringStock({
+    required String organizationId,
+    required String branchId,
+    int withinDays = 30,
+  });
 }

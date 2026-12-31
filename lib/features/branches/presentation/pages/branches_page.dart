@@ -301,8 +301,8 @@ class _BranchCard extends ConsumerWidget {
       ),
       (_) => ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content:
-                Text(target ? l10n.branchReopened : l10n.branchClosedNotice)),
+          content: Text(target ? l10n.branchReopened : l10n.branchClosedNotice),
+        ),
       ),
     );
   }

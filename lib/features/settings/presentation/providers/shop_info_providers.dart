@@ -30,12 +30,11 @@ class ShopInfoActions {
         PermissionFailure('You are not allowed to manage shop information.'),
       );
     }
-    final result =
-        await _ref.read(shopInfoRepositoryProvider).saveShopInfo(
-      organizationId: values.$1,
-      userId: values.$2,
-      draft: draft,
-    );
+    final result = await _ref.read(shopInfoRepositoryProvider).saveShopInfo(
+          organizationId: values.$1,
+          userId: values.$2,
+          draft: draft,
+        );
     await result.fold(
       (_) async {},
       (_) async =>

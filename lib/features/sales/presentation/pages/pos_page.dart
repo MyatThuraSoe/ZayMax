@@ -12,6 +12,8 @@ import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../../settings/domain/entities/organization_settings_entities.dart';
 import '../../../settings/presentation/providers/organization_settings_providers.dart';
 import '../../../settings/presentation/providers/shop_info_providers.dart';
+import '../../../pricing/presentation/providers/price_list_providers.dart';
+import '../../../promotions/domain/entities/promotion_entities.dart';
 import '../../../shifts/presentation/providers/shift_providers.dart';
 import '../../domain/entities/sales_entities.dart';
 import '../../domain/services/sale_rules.dart';
@@ -41,6 +43,8 @@ class _PosPageState extends ConsumerState<PosPage> {
     final products = ref.watch(posProductsProvider);
     final cart = ref.watch(posCartProvider);
     final pricing = ref.watch(posCartPricingProvider);
+    final priceLists = ref.watch(priceListsProvider).value ?? const [];
+    final selectedPriceListId = ref.watch(effectivePosPriceListIdProvider);
     final shopInfo = ref.watch(shopInfoProvider);
     final session = ref.watch(sessionControllerProvider);
     final settings = ref.watch(organizationSettingsProvider).value ??
@@ -81,6 +85,35 @@ class _PosPageState extends ConsumerState<PosPage> {
                     icon: const Icon(Icons.clear),
                   ),
           ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        Row(
+          children: [
+            const Icon(Icons.sell_outlined, size: 20),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: DropdownButton<String?>(
+                isExpanded: true,
+                value: priceLists.any((list) => list.id == selectedPriceListId)
+                    ? selectedPriceListId
+                    : null,
+                items: [
+                  const DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text('Base prices'),
+                  ),
+                  for (final list in priceLists)
+                    DropdownMenuItem<String?>(
+                      value: list.id,
+                      child: Text(
+                        list.isActive ? '${list.name} (active)' : list.name,
+                      ),
+                    ),
+                ],
+                onChanged: _changePriceList,
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: AppSpacing.md),
         Expanded(
@@ -141,6 +174,7 @@ class _PosPageState extends ConsumerState<PosPage> {
             onCheckout: _checkout,
             onHold: _holdCart,
             onHeldCarts: _showHeldCarts,
+            promotionsByVariant: pricing.promotionsByVariant,
           ),
         ),
       ],
@@ -196,11 +230,59 @@ class _PosPageState extends ConsumerState<PosPage> {
   }
 
   void _add(PosProduct product) {
-    final result = ref.read(posCartProvider.notifier).addProduct(product);
+    final result = ref.read(posCartProvider.notifier).addProduct(
+          product,
+          priceListId: ref.read(effectivePosPriceListIdProvider),
+        );
     result.fold(
       (failure) => _message(failure.message),
       (_) {},
     );
+  }
+
+  Future<void> _changePriceList(String? priceListId) async {
+    final currentId = ref.read(effectivePosPriceListIdProvider);
+    if (priceListId == currentId) return;
+    final cartState = ref.read(posCartProvider);
+    final orgId = ref.read(sessionControllerProvider).business?.id;
+    if (orgId == null) return;
+    if (cartState.lines.isNotEmpty) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Switch price list?'),
+          content: const Text(
+            'Switching the price list will reprice every item in the current cart.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Reprice cart'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    var prices = const <String, int>{};
+    if (priceListId != null) {
+      final detail =
+          await ref.read(priceListRepositoryProvider).priceListDetail(
+                organizationId: orgId,
+                priceListId: priceListId,
+              );
+      prices = {
+        if (detail != null)
+          for (final item in detail.items) item.variantId: item.priceMinor,
+      };
+    }
+    if (!mounted) return;
+    ref.read(posPriceListSelectionProvider.notifier).select(priceListId);
+    ref.read(posCartProvider.notifier).applyPriceList(priceListId, prices);
   }
 
   Future<void> _chooseCustomer() async {
@@ -392,6 +474,7 @@ class _CartPanel extends ConsumerWidget {
     required this.onCheckout,
     required this.onHold,
     required this.onHeldCarts,
+    this.promotionsByVariant = const {},
   });
 
   final PosCartState cart;
@@ -404,6 +487,7 @@ class _CartPanel extends ConsumerWidget {
   final VoidCallback onCheckout;
   final VoidCallback onHold;
   final VoidCallback onHeldCarts;
+  final Map<String, PromotionApplication> promotionsByVariant;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ZxCard(
@@ -453,7 +537,11 @@ class _CartPanel extends ConsumerWidget {
                       separatorBuilder: (_, __) => const Divider(),
                       itemBuilder: (context, index) {
                         final line = cart.lines[index];
-                        return _CartLineTile(line: line);
+                        return _CartLineTile(
+                          line: line,
+                          promotion:
+                              promotionsByVariant[line.product.variantId],
+                        );
                       },
                     ),
             ),
@@ -507,6 +595,11 @@ class _CartPanel extends ConsumerWidget {
                       label: 'Discount',
                       amount: -pricing.discountMinor,
                     ),
+                  if (pricing.promoSavingsMinor > 0)
+                    _TotalRow(
+                      label: 'Promo savings',
+                      amount: -pricing.promoSavingsMinor,
+                    ),
                   if (pricing.taxMinor > 0)
                     _TotalRow(label: 'Tax', amount: pricing.taxMinor),
                   const Divider(),
@@ -544,8 +637,9 @@ class _CartPanel extends ConsumerWidget {
 }
 
 class _CartLineTile extends ConsumerWidget {
-  const _CartLineTile({required this.line});
+  const _CartLineTile({required this.line, this.promotion});
   final PosCartLine line;
+  final PromotionApplication? promotion;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => Row(
@@ -564,6 +658,31 @@ class _CartLineTile extends ConsumerWidget {
                   '${Money(line.product.unitPriceMinor).format()} each',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
+                if (promotion != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Wrap(
+                      spacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Chip(
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          label: Text(promotion!.promotionName),
+                          avatar: const Icon(Icons.local_offer, size: 14),
+                        ),
+                        Text(
+                          '-${Money(promotion!.savingMinor).format()}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
           ),
@@ -734,8 +853,10 @@ class _HeldCartsDialog extends ConsumerWidget {
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                    content: Text(
-                                        'Could not delete held cart: $error')),
+                                  content: Text(
+                                    'Could not delete held cart: $error',
+                                  ),
+                                ),
                               );
                             }
                           }
@@ -797,13 +918,15 @@ class _CustomerDialog extends ConsumerWidget {
                               child: Icon(Icons.person_outline),
                             ),
                             title: Text(customer.name),
-                            subtitle: Text([
-                              if (customer.phone != null) customer.phone!,
-                              'Balance: ${Money(customer.balanceMinor).format()}',
-                              customer.creditLimitMinor > 0
-                                  ? 'Available credit: ${Money(customer.creditLimitMinor - customer.balanceMinor > 0 ? customer.creditLimitMinor - customer.balanceMinor : 0).format()}'
-                                  : 'Account credit disabled',
-                            ].join(' · ')),
+                            subtitle: Text(
+                              [
+                                if (customer.phone != null) customer.phone!,
+                                'Balance: ${Money(customer.balanceMinor).format()}',
+                                customer.creditLimitMinor > 0
+                                    ? 'Available credit: ${Money(customer.creditLimitMinor - customer.balanceMinor > 0 ? customer.creditLimitMinor - customer.balanceMinor : 0).format()}'
+                                    : 'Account credit disabled',
+                              ].join(' · '),
+                            ),
                             onTap: () => Navigator.pop(context, customer),
                           );
                         },
@@ -918,8 +1041,10 @@ class _DiscountDialogState extends State<_DiscountDialog> {
               widget.subtotalMinor;
       if (discountBasisPoints > widget.maxDiscountBasisPoints) {
         final limit = widget.maxDiscountBasisPoints / 100;
-        setState(() => _error =
-            'Discount exceeds the ${limit.toStringAsFixed(limit.truncateToDouble() == limit ? 0 : 1)}% limit.');
+        setState(
+          () => _error =
+              'Discount exceeds the ${limit.toStringAsFixed(limit.truncateToDouble() == limit ? 0 : 1)}% limit.',
+        );
         return;
       }
       Navigator.pop(context, draft);
@@ -955,7 +1080,8 @@ class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
     super.initState();
     _tenders = [
       _TenderInput(
-          widget.cashEnabled ? SalePaymentMethod.cash : SalePaymentMethod.card),
+        widget.cashEnabled ? SalePaymentMethod.cash : SalePaymentMethod.card,
+      ),
     ];
     _tenders.first.amount.text = widget.totalMinor.toString();
   }
@@ -1068,7 +1194,8 @@ class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
                     _error = null;
                   }),
                   title: const Text(
-                      'Charge remaining balance to customer account'),
+                    'Charge remaining balance to customer account',
+                  ),
                   subtitle: Text(
                     'Available credit: ${Money(widget.creditAvailableMinor).format()}',
                   ),
@@ -1256,7 +1383,8 @@ class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
     }
     if (payments.isEmpty && !_chargeRemainderToAccount) {
       setState(
-          () => _error = 'Enter a payment or choose to charge the account.');
+        () => _error = 'Enter a payment or choose to charge the account.',
+      );
       return;
     }
     final totalTendered = payments.fold<int>(
@@ -1271,12 +1399,14 @@ class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
         : 0;
     if (unpaidMinor > 0 && !_chargeRemainderToAccount) {
       setState(
-          () => _error = 'Enable account credit to leave a balance unpaid.');
+        () => _error = 'Enable account credit to leave a balance unpaid.',
+      );
       return;
     }
     if (unpaidMinor > widget.creditAvailableMinor) {
       setState(
-          () => _error = 'The remaining balance exceeds available credit.');
+        () => _error = 'The remaining balance exceeds available credit.',
+      );
       return;
     }
     if (nonCashTendered > widget.totalMinor) {

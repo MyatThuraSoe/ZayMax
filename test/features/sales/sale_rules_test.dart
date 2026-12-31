@@ -141,7 +141,9 @@ void main() {
 
     test('tax rounds half up using integer basis points', () {
       expect(
-          SaleRules.taxAmount(taxableMinor: 10000, taxBasisPoints: 750), 750);
+        SaleRules.taxAmount(taxableMinor: 10000, taxBasisPoints: 750),
+        750,
+      );
       expect(SaleRules.taxAmount(taxableMinor: 333, taxBasisPoints: 750), 25);
     });
 

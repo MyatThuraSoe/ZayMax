@@ -15,7 +15,7 @@ void main() {
       createdAt: DateTime.utc(2026, 12, 29),
       checkoutKey: 'checkout-1',
       lines: [
-        HeldCartLine(
+        const HeldCartLine(
           variantId: 'variant-1',
           productName: 'Product',
           sku: 'SKU-1',
@@ -25,13 +25,13 @@ void main() {
           unitPriceMinor: 1250,
         ),
       ],
-      customer: CustomerSummary(
+      customer: const CustomerSummary(
         id: 'customer-1',
         name: 'Customer',
         balanceMinor: 500,
         creditLimitMinor: 5000,
       ),
-      discount: SaleDiscountDraft(
+      discount: const SaleDiscountDraft(
         type: SaleDiscountType.percentage,
         value: 500,
         reason: 'Loyalty',

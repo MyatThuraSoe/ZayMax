@@ -167,8 +167,11 @@ class HelpTip extends StatelessWidget {
     if (text == null || text.isEmpty) return const SizedBox.shrink();
     return Tooltip(
       message: text,
-      child: Icon(Icons.help_outline,
-          size: 18, color: Theme.of(context).colorScheme.outline),
+      child: Icon(
+        Icons.help_outline,
+        size: 18,
+        color: Theme.of(context).colorScheme.outline,
+      ),
     );
   }
 }

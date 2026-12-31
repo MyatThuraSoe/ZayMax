@@ -82,8 +82,10 @@ void main() {
     );
     expect(duplicate, isA<FailureResult<String>>());
     final failure = (duplicate as FailureResult<String>).failure;
-    expect(failure.message,
-        contains('Barcode 123456 is already used by SKU SKU-1.'));
+    expect(
+      failure.message,
+      contains('Barcode 123456 is already used by SKU SKU-1.'),
+    );
     expect(await database.select(database.products).get(), hasLength(1));
   });
 

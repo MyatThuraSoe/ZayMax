@@ -62,8 +62,10 @@ void main() {
       (result as FailureResult<void>).failure.message,
       contains('current or a future month'),
     );
-    expect(await database.select(database.monthlyAccountingClosures).get(),
-        isEmpty);
+    expect(
+      await database.select(database.monthlyAccountingClosures).get(),
+      isEmpty,
+    );
   });
 
   test('supplier returns balance inventory and settlement before reopen',
@@ -395,7 +397,7 @@ void main() {
             FinancialTransactionsCompanion.insert(
               id: id,
               organizationId: organizationId,
-              branchId: Value(branchId),
+              branchId: const Value(branchId),
               transactionType: type,
               amountMinor: amount,
               idempotencyKey: 'event:$id',

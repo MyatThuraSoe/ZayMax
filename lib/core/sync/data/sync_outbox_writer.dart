@@ -21,8 +21,7 @@ class SyncOutboxWriter {
   }) =>
       _repository.enqueue(
         SyncOutboxDraft(
-          id:
-              'sync:$entityType:$entityId:${operation.code}:$localVersion',
+          id: 'sync:$entityType:$entityId:${operation.code}:$localVersion',
           organizationId: organizationId,
           entityType: entityType,
           entityId: entityId,

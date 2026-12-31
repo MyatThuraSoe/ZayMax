@@ -185,6 +185,27 @@ class _AppShellState extends ConsumerState<AppShell>
           Icons.warehouse_outlined,
           AppColors.inventory,
         ),
+      if (session.can(ZxPermission.managePromotions.code))
+        _NavDestination(
+          '/promotions',
+          l10n.navPromotions,
+          Icons.local_offer_outlined,
+          AppColors.products,
+        ),
+      if (session.can(ZxPermission.managePriceLists.code))
+        _NavDestination(
+          '/price-lists',
+          l10n.navPriceLists,
+          Icons.sell_outlined,
+          AppColors.products,
+        ),
+      if (session.can(ZxPermission.manageStockCounts.code))
+        _NavDestination(
+          '/stock-counts',
+          l10n.navStockCounts,
+          Icons.fact_check_outlined,
+          AppColors.inventory,
+        ),
       if (session.can(ZxPermission.manageExpenses.code))
         _NavDestination(
           '/expenses',
@@ -341,8 +362,11 @@ class _AppShellState extends ConsumerState<AppShell>
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       child: Chip(
-                        avatar: const Icon(Icons.circle,
-                            size: 10, color: Colors.green),
+                        avatar: const Icon(
+                          Icons.circle,
+                          size: 10,
+                          color: Colors.green,
+                        ),
                         label: Text(
                           l10n.shiftOpenChip(_shiftElapsed(shift.openedAt)),
                         ),
@@ -733,7 +757,7 @@ class _SessionLockOverlayState extends State<_SessionLockOverlay> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     return Material(
-      color: Theme.of(context).colorScheme.scrim.withOpacity(0.82),
+      color: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.82),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),

@@ -70,9 +70,9 @@ class _SupplierProfileCard extends ConsumerWidget {
           children: [
             Row(
               children: [
-                CircleAvatar(
+                const CircleAvatar(
                   radius: 40,
-                  child: const Icon(Icons.business),
+                  child: Icon(Icons.business),
                 ),
                 const SizedBox(width: AppSpacing.lg),
                 Expanded(
@@ -218,7 +218,7 @@ class _MonthlySpendChart extends ConsumerWidget {
       'Sep',
       'Oct',
       'Nov',
-      'Dec'
+      'Dec',
     ];
 
     return Padding(
@@ -232,8 +232,7 @@ class _MonthlySpendChart extends ConsumerWidget {
             value: (5000000 + (i * 500000 * (i % 2 == 0 ? 1 : 0.8))).toDouble(),
           ),
         ),
-        yAxisFormatter: (value) =>
-            Money(value.toInt()).format(withSymbol: false),
+        yAxisFormatter: (value) => Money(value.toInt()).format(),
       ),
     );
   }
@@ -276,7 +275,8 @@ class _TopProductsSuppliedCard extends ConsumerWidget {
                   leading: Text('${index + 1}'),
                   title: Text('Product ${index + 1}'),
                   subtitle: Text(
-                      '${500 - index * 40} units · ${(500 - index * 40) * 50000} Ks'),
+                    '${500 - index * 40} units · ${(500 - index * 40) * 50000} Ks',
+                  ),
                   trailing: const Icon(Icons.arrow_outward, size: 20),
                 );
               },
@@ -319,14 +319,14 @@ class _RecentPurchasesCard extends ConsumerWidget {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: 10,
-              separatorBuilder: (_, __) => Divider(),
+              separatorBuilder: (_, __) => const Divider(),
               itemBuilder: (context, index) {
                 final statuses = ['Pending', 'Received', 'Cancelled'];
                 final status = statuses[index % statuses.length];
                 final statusColors = {
-                  'Pending': Color(0xFFF57C00),
-                  'Received': Color(0xFF2E7D32),
-                  'Cancelled': Color(0xFFC62828),
+                  'Pending': const Color(0xFFF57C00),
+                  'Received': const Color(0xFF2E7D32),
+                  'Cancelled': const Color(0xFFC62828),
                 };
 
                 return ListTile(
@@ -380,20 +380,21 @@ class _PaymentHistoryCard extends ConsumerWidget {
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: 8,
-              separatorBuilder: (_, __) => Divider(),
+              separatorBuilder: (_, __) => const Divider(),
               itemBuilder: (context, index) {
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: CircleAvatar(
-                    child: const Icon(Icons.payment),
+                  leading: const CircleAvatar(
+                    child: Icon(Icons.payment),
                   ),
                   title: Text('Payment #${100 + index}'),
                   subtitle: Text(
-                      '${5000000 + index * 500000} Ks • ${10 + index * 3} days ago'),
-                  trailing: Chip(
-                    label: const Text('Paid'),
+                    '${5000000 + index * 500000} Ks • ${10 + index * 3} days ago',
+                  ),
+                  trailing: const Chip(
+                    label: Text('Paid'),
                     backgroundColor: Colors.green,
-                    labelStyle: const TextStyle(color: Colors.white),
+                    labelStyle: TextStyle(color: Colors.white),
                   ),
                 );
               },

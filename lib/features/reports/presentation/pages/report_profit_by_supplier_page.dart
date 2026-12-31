@@ -18,10 +18,9 @@ class ProfitBySupplierReportPage extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        PageHeader(
+        const PageHeader(
           title: 'Profit by Supplier Report',
           subtitle: 'Estimated profit attributable to each supplier',
-          onBack: () => Navigator.of(context).pop(),
         ),
         const SizedBox(height: AppSpacing.lg),
         if (!canViewProfit)
@@ -52,9 +51,9 @@ class ProfitBySupplierReportPage extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: AppSpacing.lg),
-                  _ProfitBySupplierTable(),
+                  const _ProfitBySupplierTable(),
                   const SizedBox(height: AppSpacing.lg),
-                  _ExportCsvButton(),
+                  const _ExportCsvButton(),
                 ],
               ),
             ),
@@ -72,37 +71,37 @@ class _ProfitBySupplierTable extends StatelessWidget {
     final data = [
       (
         name: 'Premium Coffee Beans Ltd',
-        revenue: Money(45000000).format(),
-        cogs: Money(27000000).format(),
-        profit: Money(18000000).format(),
+        revenue: const Money(45000000).format(),
+        cogs: const Money(27000000).format(),
+        profit: const Money(18000000).format(),
         margin: '40%'
       ),
       (
         name: 'Equipment Wholesale Inc',
-        revenue: Money(32000000).format(),
-        cogs: Money(22400000).format(),
-        profit: Money(9600000).format(),
+        revenue: const Money(32000000).format(),
+        cogs: const Money(22400000).format(),
+        profit: const Money(9600000).format(),
         margin: '30%'
       ),
       (
         name: 'Office Supplies Co',
-        revenue: Money(18000000).format(),
-        cogs: Money(13500000).format(),
-        profit: Money(4500000).format(),
+        revenue: const Money(18000000).format(),
+        cogs: const Money(13500000).format(),
+        profit: const Money(4500000).format(),
         margin: '25%'
       ),
       (
         name: 'Accessories & More',
-        revenue: Money(15000000).format(),
-        cogs: Money(12000000).format(),
-        profit: Money(3000000).format(),
+        revenue: const Money(15000000).format(),
+        cogs: const Money(12000000).format(),
+        profit: const Money(3000000).format(),
         margin: '20%'
       ),
       (
         name: 'Miscellaneous Vendors',
-        revenue: Money(10000000).format(),
-        cogs: Money(8500000).format(),
-        profit: Money(1500000).format(),
+        revenue: const Money(10000000).format(),
+        cogs: const Money(8500000).format(),
+        profit: const Money(1500000).format(),
         margin: '15%'
       ),
     ];
@@ -147,7 +146,8 @@ class _ExportCsvButton extends StatelessWidget {
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('CSV export (requires fl_csv implementation)')),
+              content: Text('CSV export (requires fl_csv implementation)'),
+            ),
           );
         },
         icon: const Icon(Icons.download),

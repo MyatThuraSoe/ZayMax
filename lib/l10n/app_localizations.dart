@@ -2474,6 +2474,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'VOIDED'**
   String get voidedSaleBanner;
+
+  /// No description provided for @navPromotions.
+  ///
+  /// In en, this message translates to:
+  /// **'Promotions'**
+  String get navPromotions;
+
+  /// No description provided for @navPriceLists.
+  ///
+  /// In en, this message translates to:
+  /// **'Price Lists'**
+  String get navPriceLists;
+
+  /// No description provided for @navStockCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock Counts'**
+  String get navStockCounts;
 }
 
 class _AppLocalizationsDelegate

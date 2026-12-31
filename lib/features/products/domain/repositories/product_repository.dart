@@ -10,6 +10,12 @@ abstract interface class ProductRepository {
   });
 
   Future<ProductDetail?> productById(String organizationId, String id);
+
+  /// Resolves the product that owns [variantId], for the Product 360 page.
+  Future<ProductDetail?> productByVariantId(
+    String organizationId,
+    String variantId,
+  );
   Future<ProductVariantDetail?> variantByBarcode(
     String organizationId,
     String barcode,

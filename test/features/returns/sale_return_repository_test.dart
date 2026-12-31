@@ -205,8 +205,10 @@ void main() {
       ),
     );
     expect(firstReturn, isA<Success<CompletedSaleReturn>>());
-    expect((await database.select(database.sales).getSingle()).status,
-        'partially_returned');
+    expect(
+      (await database.select(database.sales).getSingle()).status,
+      'partially_returned',
+    );
 
     final remaining = await returns.returnableSale(
       organizationId: organizationId,
@@ -232,7 +234,9 @@ void main() {
     );
     expect(secondReturn, isA<Success<CompletedSaleReturn>>());
     expect(
-        (await database.select(database.sales).getSingle()).status, 'returned');
+      (await database.select(database.sales).getSingle()).status,
+      'returned',
+    );
   });
 
   test('discount is allocated to line and split refunds reconcile exactly',

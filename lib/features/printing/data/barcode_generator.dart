@@ -13,9 +13,7 @@ class BarcodeGenerator {
         .replaceAll(RegExp(r'[^A-Z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
     final suffix = _uuid.v4().replaceAll('-', '').substring(0, 10);
-    final code = normalized.isEmpty
-        ? 'ZM-$suffix'
-        : '$normalized-$suffix';
+    final code = normalized.isEmpty ? 'ZM-$suffix' : '$normalized-$suffix';
     Barcode.code128().verify(code);
     return code;
   }

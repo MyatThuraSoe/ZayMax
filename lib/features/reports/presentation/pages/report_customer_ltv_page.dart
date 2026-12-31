@@ -10,22 +10,21 @@ class CustomerLtvReportPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Column(
+    return const Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
           title: 'Customer LTV Report',
           subtitle: 'Customer Lifetime Value analysis',
-          onBack: () => Navigator.of(context).pop(),
         ),
-        const SizedBox(height: AppSpacing.lg),
+        SizedBox(height: AppSpacing.lg),
         Expanded(
           child: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _CustomerLtvTable(),
-                const SizedBox(height: AppSpacing.lg),
+                SizedBox(height: AppSpacing.lg),
                 _ExportCsvButton(),
               ],
             ),
@@ -44,41 +43,41 @@ class _CustomerLtvTable extends StatelessWidget {
     final data = [
       (
         name: 'ABC Trading Co.',
-        spend: Money(45000000).format(),
+        spend: const Money(45000000).format(),
         orders: 24,
-        avgOrder: Money(1875000).format(),
+        avgOrder: const Money(1875000).format(),
         first: '2023-01-15',
         last: '2024-01-10'
       ),
       (
         name: 'XYZ Restaurants',
-        spend: Money(38500000).format(),
+        spend: const Money(38500000).format(),
         orders: 19,
-        avgOrder: Money(2026315).format(),
+        avgOrder: const Money(2026315).format(),
         first: '2023-03-20',
         last: '2024-01-08'
       ),
       (
         name: 'Coffee House Ltd',
-        spend: Money(32100000).format(),
+        spend: const Money(32100000).format(),
         orders: 15,
-        avgOrder: Money(2140000).format(),
+        avgOrder: const Money(2140000).format(),
         first: '2023-06-10',
         last: '2024-01-12'
       ),
       (
         name: 'Office Supplies Plus',
-        spend: Money(28750000).format(),
+        spend: const Money(28750000).format(),
         orders: 12,
-        avgOrder: Money(2395833).format(),
+        avgOrder: const Money(2395833).format(),
         first: '2023-09-01',
         last: '2024-01-11'
       ),
       (
         name: 'Hotel Services Group',
-        spend: Money(25500000).format(),
+        spend: const Money(25500000).format(),
         orders: 10,
-        avgOrder: Money(2550000).format(),
+        avgOrder: const Money(2550000).format(),
         first: '2023-11-15',
         last: '2024-01-09'
       ),
@@ -126,7 +125,8 @@ class _ExportCsvButton extends StatelessWidget {
         onPressed: () {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('CSV export (requires fl_csv implementation)')),
+              content: Text('CSV export (requires fl_csv implementation)'),
+            ),
           );
         },
         icon: const Icon(Icons.download),

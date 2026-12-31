@@ -57,10 +57,12 @@ class ReportsPage extends ConsumerWidget {
               OutlinedButton.icon(
                 onPressed: () => _pickRange(context, ref, period),
                 icon: const Icon(Icons.date_range),
-                label: Text(l10n.reportDateRange(
-                  _date(period.from),
-                  _date(period.to.subtract(const Duration(days: 1))),
-                )),
+                label: Text(
+                  l10n.reportDateRange(
+                    _date(period.from),
+                    _date(period.to.subtract(const Duration(days: 1))),
+                  ),
+                ),
               ),
             ],
           ),
@@ -192,9 +194,11 @@ class ReportsPage extends ConsumerWidget {
                     spacing: 24,
                     children: [
                       Text(
-                          '${l10n.inflows}: ${Money(row.inflowMinor).format()}'),
+                        '${l10n.inflows}: ${Money(row.inflowMinor).format()}',
+                      ),
                       Text(
-                          '${l10n.outflows}: ${Money(row.outflowMinor).format()}'),
+                        '${l10n.outflows}: ${Money(row.outflowMinor).format()}',
+                      ),
                       Text('${l10n.net}: ${Money(row.netMinor).format()}'),
                     ],
                   ),
@@ -303,14 +307,17 @@ class ReportsPage extends ConsumerWidget {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content:
-                Text(AppLocalizations.of(context)!.reportExported(filePath))),
+          content: Text(AppLocalizations.of(context)!.reportExported(filePath)),
+        ),
       );
     } catch (error) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
           content:
-              Text(AppLocalizations.of(context)!.reportExportError('$error'))));
+              Text(AppLocalizations.of(context)!.reportExportError('$error')),
+        ),
+      );
     }
   }
 

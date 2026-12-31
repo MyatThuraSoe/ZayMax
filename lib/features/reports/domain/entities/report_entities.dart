@@ -54,7 +54,11 @@ class ProfitSummary {
 
 @immutable
 class DailySalesPoint {
-  const DailySalesPoint({required this.date, required this.revenueMinor, required this.transactionCount});
+  const DailySalesPoint({
+    required this.date,
+    required this.revenueMinor,
+    required this.transactionCount,
+  });
   final DateTime date;
   final int revenueMinor;
   final int transactionCount;
@@ -80,7 +84,10 @@ class TopProduct {
 
 @immutable
 class ExpenseSummaryByCategory {
-  const ExpenseSummaryByCategory({required this.categoryName, required this.totalMinor});
+  const ExpenseSummaryByCategory({
+    required this.categoryName,
+    required this.totalMinor,
+  });
   final String categoryName;
   final int totalMinor;
 }

@@ -233,7 +233,7 @@ class _SocialLink extends StatelessWidget {
           const SnackBar(content: Text('Could not open this link.')),
         );
       }
-    } catch (Exception) {
+    } catch (_) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not open this link.')),

@@ -332,7 +332,8 @@ class SessionController extends Notifier<SessionState> {
     return state.can(permission)
         ? null
         : const PermissionFailure(
-            'You do not have permission for this action.');
+            'You do not have permission for this action.',
+          );
   }
 
   /// Application-layer branch guard used by feature Actions before calling

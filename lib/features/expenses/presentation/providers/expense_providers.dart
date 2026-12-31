@@ -13,7 +13,8 @@ final expenseRepositoryProvider = Provider<ExpenseRepository>((ref) {
   return ExpenseRepositoryImpl(ref.watch(appDatabaseProvider));
 });
 
-final expenseCategoriesProvider = StreamProvider<List<ExpenseCategorySummary>>((ref) {
+final expenseCategoriesProvider =
+    StreamProvider<List<ExpenseCategorySummary>>((ref) {
   final organizationId = ref.watch(sessionControllerProvider).business?.id;
   if (organizationId == null) return Stream.value(const []);
   return ref.watch(expenseRepositoryProvider).watchCategories(
@@ -63,9 +64,8 @@ class ExpenseActions {
     final organizationId = session.business?.id;
     final branchId = session.branch?.id;
     final userId = session.user?.id;
-    final branchFailure = _ref
-        .read(sessionControllerProvider.notifier)
-        .requireBranch(branchId);
+    final branchFailure =
+        _ref.read(sessionControllerProvider.notifier).requireBranch(branchId);
     if (organizationId == null ||
         userId == null ||
         branchFailure != null ||

@@ -8,6 +8,7 @@ import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../../products/presentation/widgets/expiry_chip.dart';
 import '../../domain/entities/inventory_entities.dart';
 import '../providers/inventory_providers.dart';
 
@@ -296,7 +297,21 @@ class _InventoryTable extends StatelessWidget {
                     DataCell(Text('${item.lowStockThreshold}')),
                     if (showCost)
                       DataCell(Text(Money(item.stockValueMinor).format())),
-                    DataCell(_StockStatus(item: item)),
+                    DataCell(
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _StockStatus(item: item),
+                          if (item.hasExpiry)
+                            ExpiryStatusChip(
+                              status: item.expiryStatus,
+                              expiryDate: item.expiryDate,
+                            ),
+                        ],
+                      ),
+                    ),
                     if (canManage)
                       DataCell(
                         IconButton(

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../services/expiry_status.dart';
+
 @immutable
 class LookupItem {
   const LookupItem({required this.id, required this.name, this.symbol});
@@ -21,6 +23,8 @@ class ProductVariantDetail {
     this.barcode,
     this.lowStockThreshold = 5,
     this.isActive = true,
+    this.hasExpiry = false,
+    this.expiryDate,
   });
 
   final String id;
@@ -33,8 +37,13 @@ class ProductVariantDetail {
   final String? barcode;
   final int lowStockThreshold;
   final bool isActive;
+  final bool hasExpiry;
+  final DateTime? expiryDate;
 
   int get marginMinor => sellingPriceMinor - costPriceMinor;
+
+  ExpiryStatus get expiryStatus =>
+      hasExpiry ? ExpiryRules.statusFor(expiryDate) : ExpiryStatus.none;
 }
 
 @immutable
@@ -88,6 +97,8 @@ class VariantDraft {
     this.wholesalePriceMinor,
     this.barcode,
     this.lowStockThreshold = 5,
+    this.hasExpiry = false,
+    this.expiryDate,
   });
 
   final String sku;
@@ -98,6 +109,8 @@ class VariantDraft {
   final int? wholesalePriceMinor;
   final String? barcode;
   final int lowStockThreshold;
+  final bool hasExpiry;
+  final DateTime? expiryDate;
 }
 
 @immutable

@@ -77,7 +77,9 @@ class PurchasesPage extends ConsumerWidget {
                             DataColumn(label: Text(l10n.status)),
                             DataColumn(label: Text(l10n.total), numeric: true),
                             DataColumn(
-                                label: Text(l10n.balance), numeric: true),
+                              label: Text(l10n.balance),
+                              numeric: true,
+                            ),
                           ],
                           rows: [
                             for (final purchase in rows)

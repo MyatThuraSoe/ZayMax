@@ -93,8 +93,7 @@ class PurchaseReceiptEvents extends Table {
   TextColumn get organizationId => text().references(Organizations, #id)();
   TextColumn get branchId => text().references(Branches, #id)();
   TextColumn get purchaseId => text().references(Purchases, #id)();
-  TextColumn get purchaseItemId =>
-      text().references(PurchaseItems, #id)();
+  TextColumn get purchaseItemId => text().references(PurchaseItems, #id)();
   IntColumn get quantity => integer()();
   IntColumn get amountMinor => integer()();
   TextColumn get idempotencyKey => text().unique()();
@@ -117,8 +116,7 @@ class SupplierReturns extends Table {
   IntColumn get totalMinor => integer()();
   IntColumn get reimbursementMinor =>
       integer().withDefault(const Constant(0))();
-  TextColumn get settlementType =>
-      text().withDefault(const Constant('none'))();
+  TextColumn get settlementType => text().withDefault(const Constant('none'))();
   TextColumn get reason => text()();
   TextColumn get note => text().nullable()();
   TextColumn get idempotencyKey => text().unique()();

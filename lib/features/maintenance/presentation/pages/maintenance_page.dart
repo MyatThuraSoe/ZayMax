@@ -204,7 +204,8 @@ class MaintenancePage extends ConsumerWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-              '${l10n.restoreDone} ${l10n.backupCreatedAt(safetyBackupPath)}'),
+            '${l10n.restoreDone} ${l10n.backupCreatedAt(safetyBackupPath)}',
+          ),
         ),
       );
     } catch (error) {

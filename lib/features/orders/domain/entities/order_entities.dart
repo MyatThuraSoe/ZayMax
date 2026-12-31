@@ -6,6 +6,7 @@ enum OrderSource {
   phone('phone', 'Phone'),
   walkIn('walk_in', 'Walk-in'),
   other('other', 'Other');
+
   const OrderSource(this.code, this.label);
   final String code;
   final String label;
@@ -18,6 +19,7 @@ enum OrderStatus {
   ready('ready', 'Ready'),
   completed('completed', 'Completed'),
   cancelled('cancelled', 'Cancelled');
+
   const OrderStatus(this.code, this.label);
   final String code;
   final String label;

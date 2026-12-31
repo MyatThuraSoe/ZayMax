@@ -16,8 +16,8 @@ class ShiftAttribution {
     required String userId,
     DateTime? at,
   }) async {
-    final settings =
-        await OrganizationSettingsRepositoryImpl(_database).read(organizationId);
+    final settings = await OrganizationSettingsRepositoryImpl(_database)
+        .read(organizationId);
     final moment = at ?? DateTime.now();
     final query = _database.select(_database.cashShifts)
       ..where(

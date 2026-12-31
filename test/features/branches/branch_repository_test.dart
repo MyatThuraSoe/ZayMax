@@ -181,7 +181,8 @@ void main() {
     expect(await database.select(database.branches).get(), hasLength(2));
   });
 
-  test('branch assignment rejects a branch from another organization', () async {
+  test('branch assignment rejects a branch from another organization',
+      () async {
     const otherOwnerId = 'owner-2';
     const otherOrganizationId = 'org-2';
     const otherBranchId = 'branch-other';
