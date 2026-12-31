@@ -129,6 +129,27 @@ class SystemSettingsPage extends ConsumerWidget {
                 _SettingsGroup(
                   title: 'Backup',
                   children: [
+                    _SettingSwitch(
+                      title: 'Automatic backups',
+                      help:
+                          'Create backups automatically on the schedule below.',
+                      value: value.backupEnabled,
+                      settingKey: OrgSettingKeys.backupEnabled,
+                    ),
+                    _SettingText(
+                      title: 'Backup destination folder',
+                      help:
+                          'Leave empty for the default app backups folder. A USB or network path is allowed.',
+                      value: value.backupDestination,
+                      settingKey: OrgSettingKeys.backupDestination,
+                    ),
+                    _SettingSwitch(
+                      title: 'Encrypt scheduled backups',
+                      help:
+                          'Seals automatic backups with the passphrase stored on this device.',
+                      value: value.backupEncryptionEnabled,
+                      settingKey: OrgSettingKeys.backupEncryptionEnabled,
+                    ),
                     _SettingChoice(
                       title: 'Backup frequency',
                       help: 'Choose how often automatic backups are scheduled.',
@@ -163,6 +184,7 @@ class SystemSettingsPage extends ConsumerWidget {
                       help: 'Zero disables the automatic idle lock.',
                       value: value.idleLockMinutes,
                       settingKey: OrgSettingKeys.idleLockMinutes,
+                      maximum: 1440,
                     ),
                     const ListTile(
                       leading: Icon(Icons.info_outline),

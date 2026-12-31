@@ -2492,6 +2492,684 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Stock Counts'**
   String get navStockCounts;
+
+  /// No description provided for @backupStatusTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup status'**
+  String get backupStatusTitle;
+
+  /// No description provided for @backupEnabledLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic backups'**
+  String get backupEnabledLabel;
+
+  /// No description provided for @backupEnabledHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Create backups automatically on the schedule below.'**
+  String get backupEnabledHelp;
+
+  /// No description provided for @backupLastSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Last success: {date}'**
+  String backupLastSuccess(Object date);
+
+  /// No description provided for @backupLastAttempt.
+  ///
+  /// In en, this message translates to:
+  /// **'Last attempt: {date}'**
+  String backupLastAttempt(Object date);
+
+  /// No description provided for @backupNever.
+  ///
+  /// In en, this message translates to:
+  /// **'Never'**
+  String get backupNever;
+
+  /// No description provided for @backupLastError.
+  ///
+  /// In en, this message translates to:
+  /// **'Last error: {error}'**
+  String backupLastError(Object error);
+
+  /// No description provided for @backupNextDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Next due: {date}'**
+  String backupNextDue(Object date);
+
+  /// No description provided for @backupNotScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Not scheduled (automatic backups are paused).'**
+  String get backupNotScheduled;
+
+  /// No description provided for @backupPassphraseMissingError.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted backup is enabled but no passphrase is set.'**
+  String get backupPassphraseMissingError;
+
+  /// No description provided for @backupRunNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Run now'**
+  String get backupRunNow;
+
+  /// No description provided for @backupRunNowRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running backup...'**
+  String get backupRunNowRunning;
+
+  /// No description provided for @backupRunNowSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup created: {path}'**
+  String backupRunNowSuccess(Object path);
+
+  /// No description provided for @backupRunNowFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup failed: {error}'**
+  String backupRunNowFailed(Object error);
+
+  /// No description provided for @backupScheduleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup schedule'**
+  String get backupScheduleTitle;
+
+  /// No description provided for @backupFrequencyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Frequency'**
+  String get backupFrequencyLabel;
+
+  /// No description provided for @backupFrequencyDaily.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily'**
+  String get backupFrequencyDaily;
+
+  /// No description provided for @backupFrequencyWeekly.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekly'**
+  String get backupFrequencyWeekly;
+
+  /// No description provided for @backupFrequencyMonthly.
+  ///
+  /// In en, this message translates to:
+  /// **'Monthly'**
+  String get backupFrequencyMonthly;
+
+  /// No description provided for @backupTimeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Time of day (HH:mm)'**
+  String get backupTimeLabel;
+
+  /// No description provided for @backupRetentionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Retention (automatic backups)'**
+  String get backupRetentionLabel;
+
+  /// No description provided for @backupDestinationLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Destination folder'**
+  String get backupDestinationLabel;
+
+  /// No description provided for @backupDestinationDefault.
+  ///
+  /// In en, this message translates to:
+  /// **'Default app backups folder'**
+  String get backupDestinationDefault;
+
+  /// No description provided for @backupDestinationChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose folder'**
+  String get backupDestinationChoose;
+
+  /// No description provided for @backupDestinationClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Use default'**
+  String get backupDestinationClear;
+
+  /// No description provided for @backupEncryptionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypt scheduled backups'**
+  String get backupEncryptionLabel;
+
+  /// No description provided for @backupEncryptionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Backups are sealed with AES-GCM using a passphrase stored on this device.'**
+  String get backupEncryptionHelp;
+
+  /// No description provided for @backupPassphraseSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Set passphrase'**
+  String get backupPassphraseSet;
+
+  /// No description provided for @backupPassphraseChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change passphrase'**
+  String get backupPassphraseChange;
+
+  /// No description provided for @backupPassphraseClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear passphrase'**
+  String get backupPassphraseClear;
+
+  /// No description provided for @backupPassphraseConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'Passphrase configured on this device.'**
+  String get backupPassphraseConfigured;
+
+  /// No description provided for @backupPassphraseNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'No passphrase configured on this device.'**
+  String get backupPassphraseNotConfigured;
+
+  /// No description provided for @backupPassphraseDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled backup passphrase'**
+  String get backupPassphraseDialogTitle;
+
+  /// No description provided for @backupPassphraseField.
+  ///
+  /// In en, this message translates to:
+  /// **'Passphrase'**
+  String get backupPassphraseField;
+
+  /// No description provided for @backupPassphraseConfirmField.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm passphrase'**
+  String get backupPassphraseConfirmField;
+
+  /// No description provided for @backupPassphraseTooShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Use at least 8 characters.'**
+  String get backupPassphraseTooShort;
+
+  /// No description provided for @backupPassphraseMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'The passphrases do not match.'**
+  String get backupPassphraseMismatch;
+
+  /// No description provided for @backupPassphraseSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup passphrase saved on this device.'**
+  String get backupPassphraseSaved;
+
+  /// No description provided for @backupPassphraseCleared.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup passphrase cleared.'**
+  String get backupPassphraseCleared;
+
+  /// No description provided for @backupPassphraseClearConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the stored backup passphrase? Future encrypted automatic backups will fail until a passphrase is set again.'**
+  String get backupPassphraseClearConfirm;
+
+  /// No description provided for @manualBackupPassphraseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional passphrase'**
+  String get manualBackupPassphraseTitle;
+
+  /// No description provided for @manualBackupPassphraseHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a passphrase to seal this backup (.zmxenc). Leave empty for a plain SQLite file.'**
+  String get manualBackupPassphraseHelp;
+
+  /// No description provided for @backupSealedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'SEALED'**
+  String get backupSealedBadge;
+
+  /// No description provided for @backupKindDatabase.
+  ///
+  /// In en, this message translates to:
+  /// **'DB'**
+  String get backupKindDatabase;
+
+  /// No description provided for @backupKindJson.
+  ///
+  /// In en, this message translates to:
+  /// **'JSON'**
+  String get backupKindJson;
+
+  /// No description provided for @backupSourceManual.
+  ///
+  /// In en, this message translates to:
+  /// **'MANUAL'**
+  String get backupSourceManual;
+
+  /// No description provided for @backupSourceAutomatic.
+  ///
+  /// In en, this message translates to:
+  /// **'AUTO'**
+  String get backupSourceAutomatic;
+
+  /// No description provided for @backupBrowserTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup browser'**
+  String get backupBrowserTitle;
+
+  /// No description provided for @backupBrowserEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No backups found in the destination folder.'**
+  String get backupBrowserEmpty;
+
+  /// No description provided for @backupBrowserRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get backupBrowserRefresh;
+
+  /// No description provided for @backupBrowserDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get backupBrowserDelete;
+
+  /// No description provided for @backupBrowserDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete backup?'**
+  String get backupBrowserDeleteTitle;
+
+  /// No description provided for @backupBrowserDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}? This cannot be undone.'**
+  String backupBrowserDeleteConfirm(Object name);
+
+  /// No description provided for @backupBrowserDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup deleted.'**
+  String get backupBrowserDeleted;
+
+  /// No description provided for @backupBrowserRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get backupBrowserRestore;
+
+  /// No description provided for @backupSizeBytes.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} bytes'**
+  String backupSizeBytes(Object size);
+
+  /// No description provided for @restorePassphraseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sealed backup'**
+  String get restorePassphraseTitle;
+
+  /// No description provided for @restorePassphrasePrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup is sealed. Enter its passphrase.'**
+  String get restorePassphrasePrompt;
+
+  /// No description provided for @restoreWrongPassphrase.
+  ///
+  /// In en, this message translates to:
+  /// **'That passphrase is incorrect or the backup is damaged.'**
+  String get restoreWrongPassphrase;
+
+  /// No description provided for @backupSqliteFileType.
+  ///
+  /// In en, this message translates to:
+  /// **'ZayMax database backup'**
+  String get backupSqliteFileType;
+
+  /// No description provided for @backupJsonFileType.
+  ///
+  /// In en, this message translates to:
+  /// **'ZayMax JSON backup'**
+  String get backupJsonFileType;
+
+  /// No description provided for @jsonExportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'JSON export and import'**
+  String get jsonExportTitle;
+
+  /// No description provided for @jsonExportDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Export all business data as a readable JSON file, or import a previous export. Local secrets and device settings are never exported.'**
+  String get jsonExportDescription;
+
+  /// No description provided for @jsonExportAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Export all (JSON)'**
+  String get jsonExportAction;
+
+  /// No description provided for @jsonImportAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Import JSON'**
+  String get jsonImportAction;
+
+  /// No description provided for @jsonExportDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Exported {rows} rows to {path}.'**
+  String jsonExportDone(Object rows, Object path);
+
+  /// No description provided for @jsonExportError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not export data: {error}'**
+  String jsonExportError(Object error);
+
+  /// No description provided for @jsonImportPreviewTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import preview'**
+  String get jsonImportPreviewTitle;
+
+  /// No description provided for @jsonImportExportedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Exported at: {date}'**
+  String jsonImportExportedAt(Object date);
+
+  /// No description provided for @jsonImportOrganization.
+  ///
+  /// In en, this message translates to:
+  /// **'Business id: {id}'**
+  String jsonImportOrganization(Object id);
+
+  /// No description provided for @jsonImportDifferentBusiness.
+  ///
+  /// In en, this message translates to:
+  /// **'This export belongs to another business. Check \"This is the same business\" to import it anyway.'**
+  String get jsonImportDifferentBusiness;
+
+  /// No description provided for @jsonImportSameBusiness.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the same business'**
+  String get jsonImportSameBusiness;
+
+  /// No description provided for @jsonImportTotalRows.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} rows'**
+  String jsonImportTotalRows(Object count);
+
+  /// No description provided for @jsonImportModeMerge.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge (safe)'**
+  String get jsonImportModeMerge;
+
+  /// No description provided for @jsonImportModeReplace.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace everything'**
+  String get jsonImportModeReplace;
+
+  /// No description provided for @jsonImportMergeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Adds missing rows and keeps the newer version on conflicts. Importing the same file twice changes nothing.'**
+  String get jsonImportMergeHelp;
+
+  /// No description provided for @jsonImportReplaceHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes this business\'s data, then imports the file. A safety database backup is created first.'**
+  String get jsonImportReplaceHelp;
+
+  /// No description provided for @jsonImportReplaceType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type REPLACE to continue'**
+  String get jsonImportReplaceType;
+
+  /// No description provided for @jsonImportReplaceCheckbox.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand this is irreversible'**
+  String get jsonImportReplaceCheckbox;
+
+  /// No description provided for @jsonImportConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get jsonImportConfirm;
+
+  /// No description provided for @jsonImportDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Import finished ({mode}): {applied} applied, {skipped} skipped.'**
+  String jsonImportDone(Object mode, Object applied, Object skipped);
+
+  /// No description provided for @jsonImportAppliedDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Applied: {details}'**
+  String jsonImportAppliedDetails(Object details);
+
+  /// No description provided for @jsonImportFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Import failed: {error}'**
+  String jsonImportFailed(Object error);
+
+  /// No description provided for @jsonImportInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This file is not a valid ZayMax JSON backup: {error}'**
+  String jsonImportInvalid(Object error);
+
+  /// No description provided for @manageSettingsRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'You need the manage settings permission for this action.'**
+  String get manageSettingsRequired;
+
+  /// No description provided for @continueAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get continueAction;
+
+  /// No description provided for @undo.
+  ///
+  /// In en, this message translates to:
+  /// **'UNDO'**
+  String get undo;
+
+  /// No description provided for @delete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get delete;
+
+  /// No description provided for @deletedItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted {name}'**
+  String deletedItem(Object name);
+
+  /// No description provided for @attachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment'**
+  String get attachment;
+
+  /// No description provided for @viewAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'View attachment'**
+  String get viewAttachment;
+
+  /// No description provided for @attachmentMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment file is missing.'**
+  String get attachmentMissing;
+
+  /// No description provided for @attachmentOpenError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open attachment.'**
+  String get attachmentOpenError;
+
+  /// No description provided for @openAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Open externally'**
+  String get openAttachment;
+
+  /// No description provided for @attachmentRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment removed.'**
+  String get attachmentRemoved;
+
+  /// No description provided for @removeAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get removeAttachment;
+
+  /// No description provided for @noAttachmentSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'No receipt attached'**
+  String get noAttachmentSelected;
+
+  /// No description provided for @attachmentPickFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not pick attachment.'**
+  String get attachmentPickFailed;
+
+  /// No description provided for @attachReceipt.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach receipt'**
+  String get attachReceipt;
+
+  /// No description provided for @changeAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Change receipt'**
+  String get changeAttachment;
+
+  /// No description provided for @posShortcutsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard shortcuts'**
+  String get posShortcutsTitle;
+
+  /// No description provided for @posShortcutF2.
+  ///
+  /// In en, this message translates to:
+  /// **'F2'**
+  String get posShortcutF2;
+
+  /// No description provided for @posShortcutF2Desc.
+  ///
+  /// In en, this message translates to:
+  /// **'Focus search'**
+  String get posShortcutF2Desc;
+
+  /// No description provided for @posShortcutF4.
+  ///
+  /// In en, this message translates to:
+  /// **'F4'**
+  String get posShortcutF4;
+
+  /// No description provided for @posShortcutF4Desc.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold current cart'**
+  String get posShortcutF4Desc;
+
+  /// No description provided for @posShortcutF9.
+  ///
+  /// In en, this message translates to:
+  /// **'F9'**
+  String get posShortcutF9;
+
+  /// No description provided for @posShortcutF9Desc.
+  ///
+  /// In en, this message translates to:
+  /// **'Checkout'**
+  String get posShortcutF9Desc;
+
+  /// No description provided for @posShortcutEsc.
+  ///
+  /// In en, this message translates to:
+  /// **'Esc'**
+  String get posShortcutEsc;
+
+  /// No description provided for @posShortcutEscDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search / close dialog'**
+  String get posShortcutEscDesc;
+
+  /// No description provided for @posShortcutQuestion.
+  ///
+  /// In en, this message translates to:
+  /// **'?'**
+  String get posShortcutQuestion;
+
+  /// No description provided for @posShortcutQuestionDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Show this help'**
+  String get posShortcutQuestionDesc;
+
+  /// No description provided for @posShortcutEnter.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter'**
+  String get posShortcutEnter;
+
+  /// No description provided for @posShortcutEnterDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Add product by barcode/SKU'**
+  String get posShortcutEnterDesc;
 }
 
 class _AppLocalizationsDelegate

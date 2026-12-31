@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/undo/undo_service.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../data/customer_repository_impl.dart';
@@ -26,9 +27,17 @@ class CustomerSearch extends Notifier<String> {
 final customersProvider = StreamProvider<List<CustomerListItem>>((ref) {
   final organizationId = ref.watch(sessionControllerProvider).business?.id;
   if (organizationId == null) return Stream.value(const []);
-  return ref.watch(customerRepositoryProvider).watchCustomers(
+  final hidden = ref.watch(undoControllerProvider);
+  return ref
+      .watch(customerRepositoryProvider)
+      .watchCustomers(
         organizationId: organizationId,
         query: ref.watch(customerSearchProvider),
+      )
+      .map(
+        (items) => items
+            .where((item) => !hidden.contains('customer:${item.id}'))
+            .toList(),
       );
 });
 
@@ -120,6 +129,46 @@ class CustomerActions {
           userId: userId,
           customerId: customerId,
           isActive: active,
+        );
+  }
+
+  Future<Result<void>> deleteCustomer(String customerId) {
+    final session = _ref.read(sessionControllerProvider);
+    final organizationId = session.business?.id;
+    final userId = session.user?.id;
+    if (organizationId == null ||
+        userId == null ||
+        !session.can(ZxPermission.manageCustomers.code)) {
+      return Future.value(
+        const FailureResult(
+          PermissionFailure('You are not allowed to manage customers.'),
+        ),
+      );
+    }
+    return _ref.read(customerRepositoryProvider).deleteCustomer(
+          organizationId: organizationId,
+          userId: userId,
+          customerId: customerId,
+        );
+  }
+
+  Future<Result<void>> restoreCustomer(String customerId) {
+    final session = _ref.read(sessionControllerProvider);
+    final organizationId = session.business?.id;
+    final userId = session.user?.id;
+    if (organizationId == null ||
+        userId == null ||
+        !session.can(ZxPermission.manageCustomers.code)) {
+      return Future.value(
+        const FailureResult(
+          PermissionFailure('You are not allowed to manage customers.'),
+        ),
+      );
+    }
+    return _ref.read(customerRepositoryProvider).restoreCustomer(
+          organizationId: organizationId,
+          userId: userId,
+          customerId: customerId,
         );
   }
 }

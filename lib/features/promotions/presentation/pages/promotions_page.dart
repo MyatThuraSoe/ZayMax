@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
+import '../../../../core/undo/undo_service.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../../products/domain/entities/catalog_entities.dart';
@@ -182,43 +183,25 @@ class PromotionsPage extends ConsumerWidget {
                                               ),
                                               IconButton(
                                                 tooltip: 'Delete',
-                                                onPressed: () async {
-                                                  final result = await ref
+                                                onPressed: () =>
+                                                    showUndoDeleteSnackBar(
+                                                  context: context,
+                                                  ref: ref,
+                                                  key:
+                                                      'promotion:${promotion.id}',
+                                                  message:
+                                                      '${promotion.name} deleted.',
+                                                  commit: () => ref
                                                       .read(
                                                         promotionActionsProvider,
                                                       )
-                                                      .delete(promotion.id);
-                                                  if (!context.mounted) return;
-                                                  result.fold(
-                                                    (failure) => _snack(
-                                                      context,
-                                                      failure.message,
-                                                    ),
-                                                    (_) => ScaffoldMessenger.of(
-                                                      context,
-                                                    ).showSnackBar(
-                                                      SnackBar(
-                                                        content: Text(
-                                                          '${promotion.name} deleted.',
-                                                        ),
-                                                        duration:
-                                                            const Duration(
-                                                          seconds: 5,
-                                                        ),
-                                                        action: SnackBarAction(
-                                                          label: 'Undo',
-                                                          onPressed: () => ref
-                                                              .read(
-                                                                promotionActionsProvider,
-                                                              )
-                                                              .restore(
-                                                                promotion.id,
-                                                              ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                  );
-                                                },
+                                                      .delete(promotion.id),
+                                                  restore: () => ref
+                                                      .read(
+                                                        promotionActionsProvider,
+                                                      )
+                                                      .restore(promotion.id),
+                                                ),
                                                 icon: const Icon(
                                                   Icons.delete_outline,
                                                   size: 19,

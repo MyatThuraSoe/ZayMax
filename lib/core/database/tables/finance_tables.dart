@@ -35,6 +35,7 @@ class Expenses extends Table {
   TextColumn get paymentMethod => text().withDefault(const Constant('cash'))();
   TextColumn get reference => text().nullable()();
   TextColumn get note => text().nullable()();
+  TextColumn get attachmentPath => text().nullable()();
   TextColumn get idempotencyKey => text().unique()();
   TextColumn get createdBy => text().references(Users, #id)();
   DateTimeColumn get incurredAt => dateTime()();

@@ -9,6 +9,8 @@ import '../../core/database/app_database.dart';
 import '../../core/permissions/permissions.dart';
 import '../../features/authentication/presentation/providers/auth_providers.dart';
 import '../../features/branches/presentation/pages/employee_management_dialog.dart';
+import '../../features/sales/presentation/providers/sales_providers.dart';
+import '../../features/settings/presentation/providers/organization_settings_providers.dart';
 import '../../features/shifts/presentation/providers/shift_providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
@@ -29,7 +31,6 @@ class AppShell extends ConsumerStatefulWidget {
 
 class _AppShellState extends ConsumerState<AppShell>
     with WidgetsBindingObserver {
-  static const _idleTimeout = Duration(minutes: 10);
   bool _showMenuLabels = true;
   Timer? _idleTimer;
   Timer? _shiftWarningTimer;
@@ -52,11 +53,22 @@ class _AppShellState extends ConsumerState<AppShell>
     super.dispose();
   }
 
+  Duration _idleTimeoutFromSettings() {
+    final settings = ref.read(organizationSettingsProvider).value;
+    final minutes = settings?.idleLockMinutes ?? 0;
+    if (minutes <= 0) {
+      return Duration.zero;
+    }
+    return Duration(minutes: minutes);
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (DateTime.now().difference(_lastActivity) >= _idleTimeout) {
-        ref.read(sessionControllerProvider.notifier).lock();
+      final timeout = _idleTimeoutFromSettings();
+      if (timeout.inSeconds > 0 &&
+          DateTime.now().difference(_lastActivity) >= timeout) {
+        _lockForIdle();
       } else {
         _resetIdleTimer();
       }
@@ -64,11 +76,22 @@ class _AppShellState extends ConsumerState<AppShell>
   }
 
   void _resetIdleTimer() {
+    final timeout = _idleTimeoutFromSettings();
     _lastActivity = DateTime.now();
     _idleTimer?.cancel();
-    _idleTimer = Timer(_idleTimeout, () {
-      ref.read(sessionControllerProvider.notifier).lock();
-    });
+    if (timeout.inSeconds > 0) {
+      _idleTimer = Timer(timeout, () {
+        _lockForIdle();
+      });
+    }
+  }
+
+  void _lockForIdle() {
+    // Hold the current cart on the POS page before locking, so nothing is lost.
+    if (widget.currentLocation == '/pos') {
+      ref.read(posCartProvider.notifier).holdCurrent(label: 'Idle auto-lock');
+    }
+    ref.read(sessionControllerProvider.notifier).lock();
   }
 
   Future<bool> _unlock(String password) =>

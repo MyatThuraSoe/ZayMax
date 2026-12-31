@@ -30368,6 +30368,12 @@ class $ExpensesTable extends Expenses
   late final GeneratedColumn<String> note = GeneratedColumn<String>(
       'note', aliasedName, true,
       type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _attachmentPathMeta =
+      const VerificationMeta('attachmentPath');
+  @override
+  late final GeneratedColumn<String> attachmentPath = GeneratedColumn<String>(
+      'attachment_path', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
   static const VerificationMeta _idempotencyKeyMeta =
       const VerificationMeta('idempotencyKey');
   @override
@@ -30433,6 +30439,7 @@ class $ExpensesTable extends Expenses
         paymentMethod,
         reference,
         note,
+        attachmentPath,
         idempotencyKey,
         createdBy,
         incurredAt,
@@ -30514,6 +30521,12 @@ class $ExpensesTable extends Expenses
       context.handle(
           _noteMeta, note.isAcceptableOrUnknown(data['note']!, _noteMeta));
     }
+    if (data.containsKey('attachment_path')) {
+      context.handle(
+          _attachmentPathMeta,
+          attachmentPath.isAcceptableOrUnknown(
+              data['attachment_path']!, _attachmentPathMeta));
+    }
     if (data.containsKey('idempotency_key')) {
       context.handle(
           _idempotencyKeyMeta,
@@ -30581,6 +30594,8 @@ class $ExpensesTable extends Expenses
           .read(DriftSqlType.string, data['${effectivePrefix}reference']),
       note: attachedDatabase.typeMapping
           .read(DriftSqlType.string, data['${effectivePrefix}note']),
+      attachmentPath: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}attachment_path']),
       idempotencyKey: attachedDatabase.typeMapping.read(
           DriftSqlType.string, data['${effectivePrefix}idempotency_key'])!,
       createdBy: attachedDatabase.typeMapping
@@ -30615,6 +30630,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
   final String paymentMethod;
   final String? reference;
   final String? note;
+  final String? attachmentPath;
   final String idempotencyKey;
   final String createdBy;
   final DateTime incurredAt;
@@ -30633,6 +30649,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
       required this.paymentMethod,
       this.reference,
       this.note,
+      this.attachmentPath,
       required this.idempotencyKey,
       required this.createdBy,
       required this.incurredAt,
@@ -30656,6 +30673,9 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
     }
     if (!nullToAbsent || note != null) {
       map['note'] = Variable<String>(note);
+    }
+    if (!nullToAbsent || attachmentPath != null) {
+      map['attachment_path'] = Variable<String>(attachmentPath);
     }
     map['idempotency_key'] = Variable<String>(idempotencyKey);
     map['created_by'] = Variable<String>(createdBy);
@@ -30683,6 +30703,9 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
           ? const Value.absent()
           : Value(reference),
       note: note == null && nullToAbsent ? const Value.absent() : Value(note),
+      attachmentPath: attachmentPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attachmentPath),
       idempotencyKey: Value(idempotencyKey),
       createdBy: Value(createdBy),
       incurredAt: Value(incurredAt),
@@ -30709,6 +30732,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
       paymentMethod: serializer.fromJson<String>(json['paymentMethod']),
       reference: serializer.fromJson<String?>(json['reference']),
       note: serializer.fromJson<String?>(json['note']),
+      attachmentPath: serializer.fromJson<String?>(json['attachmentPath']),
       idempotencyKey: serializer.fromJson<String>(json['idempotencyKey']),
       createdBy: serializer.fromJson<String>(json['createdBy']),
       incurredAt: serializer.fromJson<DateTime>(json['incurredAt']),
@@ -30732,6 +30756,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
       'paymentMethod': serializer.toJson<String>(paymentMethod),
       'reference': serializer.toJson<String?>(reference),
       'note': serializer.toJson<String?>(note),
+      'attachmentPath': serializer.toJson<String?>(attachmentPath),
       'idempotencyKey': serializer.toJson<String>(idempotencyKey),
       'createdBy': serializer.toJson<String>(createdBy),
       'incurredAt': serializer.toJson<DateTime>(incurredAt),
@@ -30753,6 +30778,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
           String? paymentMethod,
           Value<String?> reference = const Value.absent(),
           Value<String?> note = const Value.absent(),
+          Value<String?> attachmentPath = const Value.absent(),
           String? idempotencyKey,
           String? createdBy,
           DateTime? incurredAt,
@@ -30771,6 +30797,8 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
         paymentMethod: paymentMethod ?? this.paymentMethod,
         reference: reference.present ? reference.value : this.reference,
         note: note.present ? note.value : this.note,
+        attachmentPath:
+            attachmentPath.present ? attachmentPath.value : this.attachmentPath,
         idempotencyKey: idempotencyKey ?? this.idempotencyKey,
         createdBy: createdBy ?? this.createdBy,
         incurredAt: incurredAt ?? this.incurredAt,
@@ -30800,6 +30828,9 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
           : this.paymentMethod,
       reference: data.reference.present ? data.reference.value : this.reference,
       note: data.note.present ? data.note.value : this.note,
+      attachmentPath: data.attachmentPath.present
+          ? data.attachmentPath.value
+          : this.attachmentPath,
       idempotencyKey: data.idempotencyKey.present
           ? data.idempotencyKey.value
           : this.idempotencyKey,
@@ -30826,6 +30857,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
           ..write('paymentMethod: $paymentMethod, ')
           ..write('reference: $reference, ')
           ..write('note: $note, ')
+          ..write('attachmentPath: $attachmentPath, ')
           ..write('idempotencyKey: $idempotencyKey, ')
           ..write('createdBy: $createdBy, ')
           ..write('incurredAt: $incurredAt, ')
@@ -30849,6 +30881,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
       paymentMethod,
       reference,
       note,
+      attachmentPath,
       idempotencyKey,
       createdBy,
       incurredAt,
@@ -30870,6 +30903,7 @@ class ExpenseRow extends DataClass implements Insertable<ExpenseRow> {
           other.paymentMethod == this.paymentMethod &&
           other.reference == this.reference &&
           other.note == this.note &&
+          other.attachmentPath == this.attachmentPath &&
           other.idempotencyKey == this.idempotencyKey &&
           other.createdBy == this.createdBy &&
           other.incurredAt == this.incurredAt &&
@@ -30890,6 +30924,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
   final Value<String> paymentMethod;
   final Value<String?> reference;
   final Value<String?> note;
+  final Value<String?> attachmentPath;
   final Value<String> idempotencyKey;
   final Value<String> createdBy;
   final Value<DateTime> incurredAt;
@@ -30909,6 +30944,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
     this.paymentMethod = const Value.absent(),
     this.reference = const Value.absent(),
     this.note = const Value.absent(),
+    this.attachmentPath = const Value.absent(),
     this.idempotencyKey = const Value.absent(),
     this.createdBy = const Value.absent(),
     this.incurredAt = const Value.absent(),
@@ -30929,6 +30965,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
     this.paymentMethod = const Value.absent(),
     this.reference = const Value.absent(),
     this.note = const Value.absent(),
+    this.attachmentPath = const Value.absent(),
     required String idempotencyKey,
     required String createdBy,
     required DateTime incurredAt,
@@ -30957,6 +30994,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
     Expression<String>? paymentMethod,
     Expression<String>? reference,
     Expression<String>? note,
+    Expression<String>? attachmentPath,
     Expression<String>? idempotencyKey,
     Expression<String>? createdBy,
     Expression<DateTime>? incurredAt,
@@ -30977,6 +31015,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
       if (paymentMethod != null) 'payment_method': paymentMethod,
       if (reference != null) 'reference': reference,
       if (note != null) 'note': note,
+      if (attachmentPath != null) 'attachment_path': attachmentPath,
       if (idempotencyKey != null) 'idempotency_key': idempotencyKey,
       if (createdBy != null) 'created_by': createdBy,
       if (incurredAt != null) 'incurred_at': incurredAt,
@@ -30999,6 +31038,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
       Value<String>? paymentMethod,
       Value<String?>? reference,
       Value<String?>? note,
+      Value<String?>? attachmentPath,
       Value<String>? idempotencyKey,
       Value<String>? createdBy,
       Value<DateTime>? incurredAt,
@@ -31018,6 +31058,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
       paymentMethod: paymentMethod ?? this.paymentMethod,
       reference: reference ?? this.reference,
       note: note ?? this.note,
+      attachmentPath: attachmentPath ?? this.attachmentPath,
       idempotencyKey: idempotencyKey ?? this.idempotencyKey,
       createdBy: createdBy ?? this.createdBy,
       incurredAt: incurredAt ?? this.incurredAt,
@@ -31062,6 +31103,9 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
     if (note.present) {
       map['note'] = Variable<String>(note.value);
     }
+    if (attachmentPath.present) {
+      map['attachment_path'] = Variable<String>(attachmentPath.value);
+    }
     if (idempotencyKey.present) {
       map['idempotency_key'] = Variable<String>(idempotencyKey.value);
     }
@@ -31102,6 +31146,7 @@ class ExpensesCompanion extends UpdateCompanion<ExpenseRow> {
           ..write('paymentMethod: $paymentMethod, ')
           ..write('reference: $reference, ')
           ..write('note: $note, ')
+          ..write('attachmentPath: $attachmentPath, ')
           ..write('idempotencyKey: $idempotencyKey, ')
           ..write('createdBy: $createdBy, ')
           ..write('incurredAt: $incurredAt, ')
@@ -33592,6 +33637,428 @@ class MonthlyAccountingClosuresCompanion
   }
 }
 
+class $BackupMetadataTable extends BackupMetadata
+    with TableInfo<$BackupMetadataTable, BackupMetadataRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BackupMetadataTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _organizationIdMeta =
+      const VerificationMeta('organizationId');
+  @override
+  late final GeneratedColumn<String> organizationId = GeneratedColumn<String>(
+      'organization_id', aliasedName, false,
+      type: DriftSqlType.string,
+      requiredDuringInsert: true,
+      defaultConstraints:
+          GeneratedColumn.constraintIsAlways('REFERENCES organizations (id)'));
+  static const VerificationMeta _lastAttemptAtMeta =
+      const VerificationMeta('lastAttemptAt');
+  @override
+  late final GeneratedColumn<DateTime> lastAttemptAt =
+      GeneratedColumn<DateTime>('last_attempt_at', aliasedName, true,
+          type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _lastSuccessAtMeta =
+      const VerificationMeta('lastSuccessAt');
+  @override
+  late final GeneratedColumn<DateTime> lastSuccessAt =
+      GeneratedColumn<DateTime>('last_success_at', aliasedName, true,
+          type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _lastErrorMeta =
+      const VerificationMeta('lastError');
+  @override
+  late final GeneratedColumn<String> lastError = GeneratedColumn<String>(
+      'last_error', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _lastBackupPathMeta =
+      const VerificationMeta('lastBackupPath');
+  @override
+  late final GeneratedColumn<String> lastBackupPath = GeneratedColumn<String>(
+      'last_backup_path', aliasedName, true,
+      type: DriftSqlType.string, requiredDuringInsert: false);
+  static const VerificationMeta _nextDueAtMeta =
+      const VerificationMeta('nextDueAt');
+  @override
+  late final GeneratedColumn<DateTime> nextDueAt = GeneratedColumn<DateTime>(
+      'next_due_at', aliasedName, true,
+      type: DriftSqlType.dateTime, requiredDuringInsert: false);
+  static const VerificationMeta _updatedAtMeta =
+      const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+      'updated_at', aliasedName, false,
+      type: DriftSqlType.dateTime,
+      requiredDuringInsert: false,
+      clientDefault: DateTime.now);
+  @override
+  List<GeneratedColumn> get $columns => [
+        organizationId,
+        lastAttemptAt,
+        lastSuccessAt,
+        lastError,
+        lastBackupPath,
+        nextDueAt,
+        updatedAt
+      ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'backup_metadata';
+  @override
+  VerificationContext validateIntegrity(Insertable<BackupMetadataRow> instance,
+      {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('organization_id')) {
+      context.handle(
+          _organizationIdMeta,
+          organizationId.isAcceptableOrUnknown(
+              data['organization_id']!, _organizationIdMeta));
+    } else if (isInserting) {
+      context.missing(_organizationIdMeta);
+    }
+    if (data.containsKey('last_attempt_at')) {
+      context.handle(
+          _lastAttemptAtMeta,
+          lastAttemptAt.isAcceptableOrUnknown(
+              data['last_attempt_at']!, _lastAttemptAtMeta));
+    }
+    if (data.containsKey('last_success_at')) {
+      context.handle(
+          _lastSuccessAtMeta,
+          lastSuccessAt.isAcceptableOrUnknown(
+              data['last_success_at']!, _lastSuccessAtMeta));
+    }
+    if (data.containsKey('last_error')) {
+      context.handle(_lastErrorMeta,
+          lastError.isAcceptableOrUnknown(data['last_error']!, _lastErrorMeta));
+    }
+    if (data.containsKey('last_backup_path')) {
+      context.handle(
+          _lastBackupPathMeta,
+          lastBackupPath.isAcceptableOrUnknown(
+              data['last_backup_path']!, _lastBackupPathMeta));
+    }
+    if (data.containsKey('next_due_at')) {
+      context.handle(
+          _nextDueAtMeta,
+          nextDueAt.isAcceptableOrUnknown(
+              data['next_due_at']!, _nextDueAtMeta));
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta,
+          updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {organizationId};
+  @override
+  BackupMetadataRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BackupMetadataRow(
+      organizationId: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}organization_id'])!,
+      lastAttemptAt: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}last_attempt_at']),
+      lastSuccessAt: attachedDatabase.typeMapping.read(
+          DriftSqlType.dateTime, data['${effectivePrefix}last_success_at']),
+      lastError: attachedDatabase.typeMapping
+          .read(DriftSqlType.string, data['${effectivePrefix}last_error']),
+      lastBackupPath: attachedDatabase.typeMapping.read(
+          DriftSqlType.string, data['${effectivePrefix}last_backup_path']),
+      nextDueAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}next_due_at']),
+      updatedAt: attachedDatabase.typeMapping
+          .read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+    );
+  }
+
+  @override
+  $BackupMetadataTable createAlias(String alias) {
+    return $BackupMetadataTable(attachedDatabase, alias);
+  }
+}
+
+class BackupMetadataRow extends DataClass
+    implements Insertable<BackupMetadataRow> {
+  final String organizationId;
+  final DateTime? lastAttemptAt;
+  final DateTime? lastSuccessAt;
+  final String? lastError;
+  final String? lastBackupPath;
+  final DateTime? nextDueAt;
+  final DateTime updatedAt;
+  const BackupMetadataRow(
+      {required this.organizationId,
+      this.lastAttemptAt,
+      this.lastSuccessAt,
+      this.lastError,
+      this.lastBackupPath,
+      this.nextDueAt,
+      required this.updatedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['organization_id'] = Variable<String>(organizationId);
+    if (!nullToAbsent || lastAttemptAt != null) {
+      map['last_attempt_at'] = Variable<DateTime>(lastAttemptAt);
+    }
+    if (!nullToAbsent || lastSuccessAt != null) {
+      map['last_success_at'] = Variable<DateTime>(lastSuccessAt);
+    }
+    if (!nullToAbsent || lastError != null) {
+      map['last_error'] = Variable<String>(lastError);
+    }
+    if (!nullToAbsent || lastBackupPath != null) {
+      map['last_backup_path'] = Variable<String>(lastBackupPath);
+    }
+    if (!nullToAbsent || nextDueAt != null) {
+      map['next_due_at'] = Variable<DateTime>(nextDueAt);
+    }
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  BackupMetadataCompanion toCompanion(bool nullToAbsent) {
+    return BackupMetadataCompanion(
+      organizationId: Value(organizationId),
+      lastAttemptAt: lastAttemptAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastAttemptAt),
+      lastSuccessAt: lastSuccessAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastSuccessAt),
+      lastError: lastError == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastError),
+      lastBackupPath: lastBackupPath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(lastBackupPath),
+      nextDueAt: nextDueAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(nextDueAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory BackupMetadataRow.fromJson(Map<String, dynamic> json,
+      {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BackupMetadataRow(
+      organizationId: serializer.fromJson<String>(json['organizationId']),
+      lastAttemptAt: serializer.fromJson<DateTime?>(json['lastAttemptAt']),
+      lastSuccessAt: serializer.fromJson<DateTime?>(json['lastSuccessAt']),
+      lastError: serializer.fromJson<String?>(json['lastError']),
+      lastBackupPath: serializer.fromJson<String?>(json['lastBackupPath']),
+      nextDueAt: serializer.fromJson<DateTime?>(json['nextDueAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'organizationId': serializer.toJson<String>(organizationId),
+      'lastAttemptAt': serializer.toJson<DateTime?>(lastAttemptAt),
+      'lastSuccessAt': serializer.toJson<DateTime?>(lastSuccessAt),
+      'lastError': serializer.toJson<String?>(lastError),
+      'lastBackupPath': serializer.toJson<String?>(lastBackupPath),
+      'nextDueAt': serializer.toJson<DateTime?>(nextDueAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  BackupMetadataRow copyWith(
+          {String? organizationId,
+          Value<DateTime?> lastAttemptAt = const Value.absent(),
+          Value<DateTime?> lastSuccessAt = const Value.absent(),
+          Value<String?> lastError = const Value.absent(),
+          Value<String?> lastBackupPath = const Value.absent(),
+          Value<DateTime?> nextDueAt = const Value.absent(),
+          DateTime? updatedAt}) =>
+      BackupMetadataRow(
+        organizationId: organizationId ?? this.organizationId,
+        lastAttemptAt:
+            lastAttemptAt.present ? lastAttemptAt.value : this.lastAttemptAt,
+        lastSuccessAt:
+            lastSuccessAt.present ? lastSuccessAt.value : this.lastSuccessAt,
+        lastError: lastError.present ? lastError.value : this.lastError,
+        lastBackupPath:
+            lastBackupPath.present ? lastBackupPath.value : this.lastBackupPath,
+        nextDueAt: nextDueAt.present ? nextDueAt.value : this.nextDueAt,
+        updatedAt: updatedAt ?? this.updatedAt,
+      );
+  BackupMetadataRow copyWithCompanion(BackupMetadataCompanion data) {
+    return BackupMetadataRow(
+      organizationId: data.organizationId.present
+          ? data.organizationId.value
+          : this.organizationId,
+      lastAttemptAt: data.lastAttemptAt.present
+          ? data.lastAttemptAt.value
+          : this.lastAttemptAt,
+      lastSuccessAt: data.lastSuccessAt.present
+          ? data.lastSuccessAt.value
+          : this.lastSuccessAt,
+      lastError: data.lastError.present ? data.lastError.value : this.lastError,
+      lastBackupPath: data.lastBackupPath.present
+          ? data.lastBackupPath.value
+          : this.lastBackupPath,
+      nextDueAt: data.nextDueAt.present ? data.nextDueAt.value : this.nextDueAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BackupMetadataRow(')
+          ..write('organizationId: $organizationId, ')
+          ..write('lastAttemptAt: $lastAttemptAt, ')
+          ..write('lastSuccessAt: $lastSuccessAt, ')
+          ..write('lastError: $lastError, ')
+          ..write('lastBackupPath: $lastBackupPath, ')
+          ..write('nextDueAt: $nextDueAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(organizationId, lastAttemptAt, lastSuccessAt,
+      lastError, lastBackupPath, nextDueAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BackupMetadataRow &&
+          other.organizationId == this.organizationId &&
+          other.lastAttemptAt == this.lastAttemptAt &&
+          other.lastSuccessAt == this.lastSuccessAt &&
+          other.lastError == this.lastError &&
+          other.lastBackupPath == this.lastBackupPath &&
+          other.nextDueAt == this.nextDueAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class BackupMetadataCompanion extends UpdateCompanion<BackupMetadataRow> {
+  final Value<String> organizationId;
+  final Value<DateTime?> lastAttemptAt;
+  final Value<DateTime?> lastSuccessAt;
+  final Value<String?> lastError;
+  final Value<String?> lastBackupPath;
+  final Value<DateTime?> nextDueAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const BackupMetadataCompanion({
+    this.organizationId = const Value.absent(),
+    this.lastAttemptAt = const Value.absent(),
+    this.lastSuccessAt = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.lastBackupPath = const Value.absent(),
+    this.nextDueAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BackupMetadataCompanion.insert({
+    required String organizationId,
+    this.lastAttemptAt = const Value.absent(),
+    this.lastSuccessAt = const Value.absent(),
+    this.lastError = const Value.absent(),
+    this.lastBackupPath = const Value.absent(),
+    this.nextDueAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : organizationId = Value(organizationId);
+  static Insertable<BackupMetadataRow> custom({
+    Expression<String>? organizationId,
+    Expression<DateTime>? lastAttemptAt,
+    Expression<DateTime>? lastSuccessAt,
+    Expression<String>? lastError,
+    Expression<String>? lastBackupPath,
+    Expression<DateTime>? nextDueAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (organizationId != null) 'organization_id': organizationId,
+      if (lastAttemptAt != null) 'last_attempt_at': lastAttemptAt,
+      if (lastSuccessAt != null) 'last_success_at': lastSuccessAt,
+      if (lastError != null) 'last_error': lastError,
+      if (lastBackupPath != null) 'last_backup_path': lastBackupPath,
+      if (nextDueAt != null) 'next_due_at': nextDueAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BackupMetadataCompanion copyWith(
+      {Value<String>? organizationId,
+      Value<DateTime?>? lastAttemptAt,
+      Value<DateTime?>? lastSuccessAt,
+      Value<String?>? lastError,
+      Value<String?>? lastBackupPath,
+      Value<DateTime?>? nextDueAt,
+      Value<DateTime>? updatedAt,
+      Value<int>? rowid}) {
+    return BackupMetadataCompanion(
+      organizationId: organizationId ?? this.organizationId,
+      lastAttemptAt: lastAttemptAt ?? this.lastAttemptAt,
+      lastSuccessAt: lastSuccessAt ?? this.lastSuccessAt,
+      lastError: lastError ?? this.lastError,
+      lastBackupPath: lastBackupPath ?? this.lastBackupPath,
+      nextDueAt: nextDueAt ?? this.nextDueAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (organizationId.present) {
+      map['organization_id'] = Variable<String>(organizationId.value);
+    }
+    if (lastAttemptAt.present) {
+      map['last_attempt_at'] = Variable<DateTime>(lastAttemptAt.value);
+    }
+    if (lastSuccessAt.present) {
+      map['last_success_at'] = Variable<DateTime>(lastSuccessAt.value);
+    }
+    if (lastError.present) {
+      map['last_error'] = Variable<String>(lastError.value);
+    }
+    if (lastBackupPath.present) {
+      map['last_backup_path'] = Variable<String>(lastBackupPath.value);
+    }
+    if (nextDueAt.present) {
+      map['next_due_at'] = Variable<DateTime>(nextDueAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BackupMetadataCompanion(')
+          ..write('organizationId: $organizationId, ')
+          ..write('lastAttemptAt: $lastAttemptAt, ')
+          ..write('lastSuccessAt: $lastSuccessAt, ')
+          ..write('lastError: $lastError, ')
+          ..write('lastBackupPath: $lastBackupPath, ')
+          ..write('nextDueAt: $nextDueAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -33677,6 +34144,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $AccountingJournalEntriesTable(this);
   late final $MonthlyAccountingClosuresTable monthlyAccountingClosures =
       $MonthlyAccountingClosuresTable(this);
+  late final $BackupMetadataTable backupMetadata = $BackupMetadataTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -33741,7 +34209,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         financialTransactions,
         accountingAccounts,
         accountingJournalEntries,
-        monthlyAccountingClosures
+        monthlyAccountingClosures,
+        backupMetadata
       ];
   @override
   DriftDatabaseOptions get options =>
@@ -36304,6 +36773,21 @@ final class $$OrganizationsTableReferences extends BaseReferences<_$AppDatabase,
     return ProcessedTableManager(
         manager.$state.copyWith(prefetchedData: cache));
   }
+
+  static MultiTypedResultKey<$BackupMetadataTable, List<BackupMetadataRow>>
+      _backupMetadataRefsTable(_$AppDatabase db) =>
+          MultiTypedResultKey.fromTable(db.backupMetadata,
+              aliasName: 'organizations__id__backup_metadata__organization_id');
+
+  $$BackupMetadataTableProcessedTableManager get backupMetadataRefs {
+    final manager = $$BackupMetadataTableTableManager($_db, $_db.backupMetadata)
+        .filter(
+            (f) => f.organizationId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_backupMetadataRefsTable($_db));
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: cache));
+  }
 }
 
 class $$OrganizationsTableFilterComposer
@@ -37209,6 +37693,27 @@ class $$OrganizationsTableFilterComposer
                   $removeJoinBuilderFromRootComposer:
                       $removeJoinBuilderFromRootComposer,
                 ));
+    return f(composer);
+  }
+
+  Expression<bool> backupMetadataRefs(
+      Expression<bool> Function($$BackupMetadataTableFilterComposer f) f) {
+    final $$BackupMetadataTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.id,
+        referencedTable: $db.backupMetadata,
+        getReferencedColumn: (t) => t.organizationId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$BackupMetadataTableFilterComposer(
+              $db: $db,
+              $table: $db.backupMetadata,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
     return f(composer);
   }
 }
@@ -38203,6 +38708,27 @@ class $$OrganizationsTableAnnotationComposer
                 ));
     return f(composer);
   }
+
+  Expression<T> backupMetadataRefs<T extends Object>(
+      Expression<T> Function($$BackupMetadataTableAnnotationComposer a) f) {
+    final $$BackupMetadataTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.id,
+        referencedTable: $db.backupMetadata,
+        getReferencedColumn: (t) => t.organizationId,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$BackupMetadataTableAnnotationComposer(
+              $db: $db,
+              $table: $db.backupMetadata,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return f(composer);
+  }
 }
 
 class $$OrganizationsTableTableManager extends RootTableManager<
@@ -38256,7 +38782,8 @@ class $$OrganizationsTableTableManager extends RootTableManager<
         bool financialTransactionsRefs,
         bool accountingAccountsRefs,
         bool accountingJournalEntriesRefs,
-        bool monthlyAccountingClosuresRefs})> {
+        bool monthlyAccountingClosuresRefs,
+        bool backupMetadataRefs})> {
   $$OrganizationsTableTableManager(_$AppDatabase db, $OrganizationsTable table)
       : super(TableManagerState(
           db: db,
@@ -38389,7 +38916,8 @@ class $$OrganizationsTableTableManager extends RootTableManager<
               financialTransactionsRefs = false,
               accountingAccountsRefs = false,
               accountingJournalEntriesRefs = false,
-              monthlyAccountingClosuresRefs = false}) {
+              monthlyAccountingClosuresRefs = false,
+              backupMetadataRefs = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [
@@ -38431,7 +38959,8 @@ class $$OrganizationsTableTableManager extends RootTableManager<
                 if (financialTransactionsRefs) db.financialTransactions,
                 if (accountingAccountsRefs) db.accountingAccounts,
                 if (accountingJournalEntriesRefs) db.accountingJournalEntries,
-                if (monthlyAccountingClosuresRefs) db.monthlyAccountingClosures
+                if (monthlyAccountingClosuresRefs) db.monthlyAccountingClosures,
+                if (backupMetadataRefs) db.backupMetadata
               ],
               addJoins: <
                   T extends TableManagerState<
@@ -39003,6 +39532,21 @@ class $$OrganizationsTableTableManager extends RootTableManager<
                                 .monthlyAccountingClosuresRefs,
                         currentColumn: 'id',
                         referencedColumn: 'organization_id',
+                        typedResults: items),
+                  if (backupMetadataRefs)
+                    await $_getPrefetchedDataByColumns<
+                            OrganizationRow,
+                            $OrganizationsTable,
+                            BackupMetadataRow,
+                            $BackupMetadataTable>(
+                        currentTable: table,
+                        referencedTable: $$OrganizationsTableReferences
+                            ._backupMetadataRefsTable(db),
+                        managerFromTypedResult: (p0) =>
+                            $$OrganizationsTableReferences(db, table, p0)
+                                .backupMetadataRefs,
+                        currentColumn: 'id',
+                        referencedColumn: 'organization_id',
                         typedResults: items)
                 ];
               },
@@ -39062,7 +39606,8 @@ typedef $$OrganizationsTableProcessedTableManager = ProcessedTableManager<
         bool financialTransactionsRefs,
         bool accountingAccountsRefs,
         bool accountingJournalEntriesRefs,
-        bool monthlyAccountingClosuresRefs})>;
+        bool monthlyAccountingClosuresRefs,
+        bool backupMetadataRefs})>;
 typedef $$BranchesTableCreateCompanionBuilder = BranchesCompanion Function({
   required String id,
   required String organizationId,
@@ -69721,6 +70266,7 @@ typedef $$ExpensesTableCreateCompanionBuilder = ExpensesCompanion Function({
   Value<String> paymentMethod,
   Value<String?> reference,
   Value<String?> note,
+  Value<String?> attachmentPath,
   required String idempotencyKey,
   required String createdBy,
   required DateTime incurredAt,
@@ -69741,6 +70287,7 @@ typedef $$ExpensesTableUpdateCompanionBuilder = ExpensesCompanion Function({
   Value<String> paymentMethod,
   Value<String?> reference,
   Value<String?> note,
+  Value<String?> attachmentPath,
   Value<String> idempotencyKey,
   Value<String> createdBy,
   Value<DateTime> incurredAt,
@@ -69844,6 +70391,10 @@ class $$ExpensesTableFilterComposer
 
   ColumnFilters<String> get note => $composableBuilder(
       column: $table.note, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get attachmentPath => $composableBuilder(
+      column: $table.attachmentPath,
+      builder: (column) => ColumnFilters(column));
 
   ColumnFilters<String> get idempotencyKey => $composableBuilder(
       column: $table.idempotencyKey,
@@ -69977,6 +70528,10 @@ class $$ExpensesTableOrderingComposer
   ColumnOrderings<String> get note => $composableBuilder(
       column: $table.note, builder: (column) => ColumnOrderings(column));
 
+  ColumnOrderings<String> get attachmentPath => $composableBuilder(
+      column: $table.attachmentPath,
+      builder: (column) => ColumnOrderings(column));
+
   ColumnOrderings<String> get idempotencyKey => $composableBuilder(
       column: $table.idempotencyKey,
       builder: (column) => ColumnOrderings(column));
@@ -70106,6 +70661,9 @@ class $$ExpensesTableAnnotationComposer
 
   GeneratedColumn<String> get note =>
       $composableBuilder(column: $table.note, builder: (column) => column);
+
+  GeneratedColumn<String> get attachmentPath => $composableBuilder(
+      column: $table.attachmentPath, builder: (column) => column);
 
   GeneratedColumn<String> get idempotencyKey => $composableBuilder(
       column: $table.idempotencyKey, builder: (column) => column);
@@ -70244,6 +70802,7 @@ class $$ExpensesTableTableManager extends RootTableManager<
             Value<String> paymentMethod = const Value.absent(),
             Value<String?> reference = const Value.absent(),
             Value<String?> note = const Value.absent(),
+            Value<String?> attachmentPath = const Value.absent(),
             Value<String> idempotencyKey = const Value.absent(),
             Value<String> createdBy = const Value.absent(),
             Value<DateTime> incurredAt = const Value.absent(),
@@ -70264,6 +70823,7 @@ class $$ExpensesTableTableManager extends RootTableManager<
             paymentMethod: paymentMethod,
             reference: reference,
             note: note,
+            attachmentPath: attachmentPath,
             idempotencyKey: idempotencyKey,
             createdBy: createdBy,
             incurredAt: incurredAt,
@@ -70284,6 +70844,7 @@ class $$ExpensesTableTableManager extends RootTableManager<
             Value<String> paymentMethod = const Value.absent(),
             Value<String?> reference = const Value.absent(),
             Value<String?> note = const Value.absent(),
+            Value<String?> attachmentPath = const Value.absent(),
             required String idempotencyKey,
             required String createdBy,
             required DateTime incurredAt,
@@ -70304,6 +70865,7 @@ class $$ExpensesTableTableManager extends RootTableManager<
             paymentMethod: paymentMethod,
             reference: reference,
             note: note,
+            attachmentPath: attachmentPath,
             idempotencyKey: idempotencyKey,
             createdBy: createdBy,
             incurredAt: incurredAt,
@@ -72593,6 +73155,318 @@ typedef $$MonthlyAccountingClosuresTableProcessedTableManager
         MonthlyAccountingClosureRow,
         PrefetchHooks Function(
             {bool organizationId, bool closedBy, bool reopenedBy})>;
+typedef $$BackupMetadataTableCreateCompanionBuilder = BackupMetadataCompanion
+    Function({
+  required String organizationId,
+  Value<DateTime?> lastAttemptAt,
+  Value<DateTime?> lastSuccessAt,
+  Value<String?> lastError,
+  Value<String?> lastBackupPath,
+  Value<DateTime?> nextDueAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+typedef $$BackupMetadataTableUpdateCompanionBuilder = BackupMetadataCompanion
+    Function({
+  Value<String> organizationId,
+  Value<DateTime?> lastAttemptAt,
+  Value<DateTime?> lastSuccessAt,
+  Value<String?> lastError,
+  Value<String?> lastBackupPath,
+  Value<DateTime?> nextDueAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+final class $$BackupMetadataTableReferences extends BaseReferences<
+    _$AppDatabase, $BackupMetadataTable, BackupMetadataRow> {
+  $$BackupMetadataTableReferences(
+      super.$_db, super.$_table, super.$_typedResult);
+
+  static $OrganizationsTable _organizationIdTable(_$AppDatabase db) =>
+      db.organizations
+          .createAlias('backup_metadata__organization_id__organizations__id');
+
+  $$OrganizationsTableProcessedTableManager get organizationId {
+    final $_column = $_itemColumn<String>('organization_id')!;
+
+    final manager = $$OrganizationsTableTableManager($_db, $_db.organizations)
+        .filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_organizationIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+        manager.$state.copyWith(prefetchedData: [item]));
+  }
+}
+
+class $$BackupMetadataTableFilterComposer
+    extends Composer<_$AppDatabase, $BackupMetadataTable> {
+  $$BackupMetadataTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<DateTime> get lastAttemptAt => $composableBuilder(
+      column: $table.lastAttemptAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get lastSuccessAt => $composableBuilder(
+      column: $table.lastSuccessAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get lastError => $composableBuilder(
+      column: $table.lastError, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get lastBackupPath => $composableBuilder(
+      column: $table.lastBackupPath,
+      builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get nextDueAt => $composableBuilder(
+      column: $table.nextDueAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  $$OrganizationsTableFilterComposer get organizationId {
+    final $$OrganizationsTableFilterComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.organizationId,
+        referencedTable: $db.organizations,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$OrganizationsTableFilterComposer(
+              $db: $db,
+              $table: $db.organizations,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$BackupMetadataTableOrderingComposer
+    extends Composer<_$AppDatabase, $BackupMetadataTable> {
+  $$BackupMetadataTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<DateTime> get lastAttemptAt => $composableBuilder(
+      column: $table.lastAttemptAt,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get lastSuccessAt => $composableBuilder(
+      column: $table.lastSuccessAt,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get lastError => $composableBuilder(
+      column: $table.lastError, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get lastBackupPath => $composableBuilder(
+      column: $table.lastBackupPath,
+      builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get nextDueAt => $composableBuilder(
+      column: $table.nextDueAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+      column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  $$OrganizationsTableOrderingComposer get organizationId {
+    final $$OrganizationsTableOrderingComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.organizationId,
+        referencedTable: $db.organizations,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$OrganizationsTableOrderingComposer(
+              $db: $db,
+              $table: $db.organizations,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$BackupMetadataTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BackupMetadataTable> {
+  $$BackupMetadataTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<DateTime> get lastAttemptAt => $composableBuilder(
+      column: $table.lastAttemptAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastSuccessAt => $composableBuilder(
+      column: $table.lastSuccessAt, builder: (column) => column);
+
+  GeneratedColumn<String> get lastError =>
+      $composableBuilder(column: $table.lastError, builder: (column) => column);
+
+  GeneratedColumn<String> get lastBackupPath => $composableBuilder(
+      column: $table.lastBackupPath, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get nextDueAt =>
+      $composableBuilder(column: $table.nextDueAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$OrganizationsTableAnnotationComposer get organizationId {
+    final $$OrganizationsTableAnnotationComposer composer = $composerBuilder(
+        composer: this,
+        getCurrentColumn: (t) => t.organizationId,
+        referencedTable: $db.organizations,
+        getReferencedColumn: (t) => t.id,
+        builder: (joinBuilder,
+                {$addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer}) =>
+            $$OrganizationsTableAnnotationComposer(
+              $db: $db,
+              $table: $db.organizations,
+              $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+              joinBuilder: joinBuilder,
+              $removeJoinBuilderFromRootComposer:
+                  $removeJoinBuilderFromRootComposer,
+            ));
+    return composer;
+  }
+}
+
+class $$BackupMetadataTableTableManager extends RootTableManager<
+    _$AppDatabase,
+    $BackupMetadataTable,
+    BackupMetadataRow,
+    $$BackupMetadataTableFilterComposer,
+    $$BackupMetadataTableOrderingComposer,
+    $$BackupMetadataTableAnnotationComposer,
+    $$BackupMetadataTableCreateCompanionBuilder,
+    $$BackupMetadataTableUpdateCompanionBuilder,
+    (BackupMetadataRow, $$BackupMetadataTableReferences),
+    BackupMetadataRow,
+    PrefetchHooks Function({bool organizationId})> {
+  $$BackupMetadataTableTableManager(
+      _$AppDatabase db, $BackupMetadataTable table)
+      : super(TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BackupMetadataTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BackupMetadataTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BackupMetadataTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> organizationId = const Value.absent(),
+            Value<DateTime?> lastAttemptAt = const Value.absent(),
+            Value<DateTime?> lastSuccessAt = const Value.absent(),
+            Value<String?> lastError = const Value.absent(),
+            Value<String?> lastBackupPath = const Value.absent(),
+            Value<DateTime?> nextDueAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              BackupMetadataCompanion(
+            organizationId: organizationId,
+            lastAttemptAt: lastAttemptAt,
+            lastSuccessAt: lastSuccessAt,
+            lastError: lastError,
+            lastBackupPath: lastBackupPath,
+            nextDueAt: nextDueAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          createCompanionCallback: ({
+            required String organizationId,
+            Value<DateTime?> lastAttemptAt = const Value.absent(),
+            Value<DateTime?> lastSuccessAt = const Value.absent(),
+            Value<String?> lastError = const Value.absent(),
+            Value<String?> lastBackupPath = const Value.absent(),
+            Value<DateTime?> nextDueAt = const Value.absent(),
+            Value<DateTime> updatedAt = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) =>
+              BackupMetadataCompanion.insert(
+            organizationId: organizationId,
+            lastAttemptAt: lastAttemptAt,
+            lastSuccessAt: lastSuccessAt,
+            lastError: lastError,
+            lastBackupPath: lastBackupPath,
+            nextDueAt: nextDueAt,
+            updatedAt: updatedAt,
+            rowid: rowid,
+          ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (
+                    e.readTable<$BackupMetadataTable, BackupMetadataRow>(table),
+                    $$BackupMetadataTableReferences(db, table, e)
+                  ))
+              .toList(),
+          prefetchHooksCallback: ({organizationId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins: <
+                  T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic>>(state) {
+                if (organizationId) {
+                  state = state.withJoin(
+                    currentTable: table,
+                    currentColumn: table.organizationId,
+                    referencedTable: $$BackupMetadataTableReferences
+                        ._organizationIdTable(db),
+                    referencedColumn: $$BackupMetadataTableReferences
+                        ._organizationIdTable(db)
+                        .id,
+                  ) as T;
+                }
+
+                return state;
+              },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ));
+}
+
+typedef $$BackupMetadataTableProcessedTableManager = ProcessedTableManager<
+    _$AppDatabase,
+    $BackupMetadataTable,
+    BackupMetadataRow,
+    $$BackupMetadataTableFilterComposer,
+    $$BackupMetadataTableOrderingComposer,
+    $$BackupMetadataTableAnnotationComposer,
+    $$BackupMetadataTableCreateCompanionBuilder,
+    $$BackupMetadataTableUpdateCompanionBuilder,
+    (BackupMetadataRow, $$BackupMetadataTableReferences),
+    BackupMetadataRow,
+    PrefetchHooks Function({bool organizationId})>;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -72719,4 +73593,6 @@ class $AppDatabaseManager {
   $$MonthlyAccountingClosuresTableTableManager get monthlyAccountingClosures =>
       $$MonthlyAccountingClosuresTableTableManager(
           _db, _db.monthlyAccountingClosures);
+  $$BackupMetadataTableTableManager get backupMetadata =>
+      $$BackupMetadataTableTableManager(_db, _db.backupMetadata);
 }

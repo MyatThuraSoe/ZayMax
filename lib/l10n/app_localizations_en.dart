@@ -1316,4 +1316,395 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get navStockCounts => 'Stock Counts';
+
+  @override
+  String get backupStatusTitle => 'Backup status';
+
+  @override
+  String get backupEnabledLabel => 'Automatic backups';
+
+  @override
+  String get backupEnabledHelp =>
+      'Create backups automatically on the schedule below.';
+
+  @override
+  String backupLastSuccess(Object date) {
+    return 'Last success: $date';
+  }
+
+  @override
+  String backupLastAttempt(Object date) {
+    return 'Last attempt: $date';
+  }
+
+  @override
+  String get backupNever => 'Never';
+
+  @override
+  String backupLastError(Object error) {
+    return 'Last error: $error';
+  }
+
+  @override
+  String backupNextDue(Object date) {
+    return 'Next due: $date';
+  }
+
+  @override
+  String get backupNotScheduled =>
+      'Not scheduled (automatic backups are paused).';
+
+  @override
+  String get backupPassphraseMissingError =>
+      'Encrypted backup is enabled but no passphrase is set.';
+
+  @override
+  String get backupRunNow => 'Run now';
+
+  @override
+  String get backupRunNowRunning => 'Running backup...';
+
+  @override
+  String backupRunNowSuccess(Object path) {
+    return 'Backup created: $path';
+  }
+
+  @override
+  String backupRunNowFailed(Object error) {
+    return 'Backup failed: $error';
+  }
+
+  @override
+  String get backupScheduleTitle => 'Backup schedule';
+
+  @override
+  String get backupFrequencyLabel => 'Frequency';
+
+  @override
+  String get backupFrequencyDaily => 'Daily';
+
+  @override
+  String get backupFrequencyWeekly => 'Weekly';
+
+  @override
+  String get backupFrequencyMonthly => 'Monthly';
+
+  @override
+  String get backupTimeLabel => 'Time of day (HH:mm)';
+
+  @override
+  String get backupRetentionLabel => 'Retention (automatic backups)';
+
+  @override
+  String get backupDestinationLabel => 'Destination folder';
+
+  @override
+  String get backupDestinationDefault => 'Default app backups folder';
+
+  @override
+  String get backupDestinationChoose => 'Choose folder';
+
+  @override
+  String get backupDestinationClear => 'Use default';
+
+  @override
+  String get backupEncryptionLabel => 'Encrypt scheduled backups';
+
+  @override
+  String get backupEncryptionHelp =>
+      'Backups are sealed with AES-GCM using a passphrase stored on this device.';
+
+  @override
+  String get backupPassphraseSet => 'Set passphrase';
+
+  @override
+  String get backupPassphraseChange => 'Change passphrase';
+
+  @override
+  String get backupPassphraseClear => 'Clear passphrase';
+
+  @override
+  String get backupPassphraseConfigured =>
+      'Passphrase configured on this device.';
+
+  @override
+  String get backupPassphraseNotConfigured =>
+      'No passphrase configured on this device.';
+
+  @override
+  String get backupPassphraseDialogTitle => 'Scheduled backup passphrase';
+
+  @override
+  String get backupPassphraseField => 'Passphrase';
+
+  @override
+  String get backupPassphraseConfirmField => 'Confirm passphrase';
+
+  @override
+  String get backupPassphraseTooShort => 'Use at least 8 characters.';
+
+  @override
+  String get backupPassphraseMismatch => 'The passphrases do not match.';
+
+  @override
+  String get backupPassphraseSaved => 'Backup passphrase saved on this device.';
+
+  @override
+  String get backupPassphraseCleared => 'Backup passphrase cleared.';
+
+  @override
+  String get backupPassphraseClearConfirm =>
+      'Clear the stored backup passphrase? Future encrypted automatic backups will fail until a passphrase is set again.';
+
+  @override
+  String get manualBackupPassphraseTitle => 'Optional passphrase';
+
+  @override
+  String get manualBackupPassphraseHelp =>
+      'Enter a passphrase to seal this backup (.zmxenc). Leave empty for a plain SQLite file.';
+
+  @override
+  String get backupSealedBadge => 'SEALED';
+
+  @override
+  String get backupKindDatabase => 'DB';
+
+  @override
+  String get backupKindJson => 'JSON';
+
+  @override
+  String get backupSourceManual => 'MANUAL';
+
+  @override
+  String get backupSourceAutomatic => 'AUTO';
+
+  @override
+  String get backupBrowserTitle => 'Backup browser';
+
+  @override
+  String get backupBrowserEmpty =>
+      'No backups found in the destination folder.';
+
+  @override
+  String get backupBrowserRefresh => 'Refresh';
+
+  @override
+  String get backupBrowserDelete => 'Delete';
+
+  @override
+  String get backupBrowserDeleteTitle => 'Delete backup?';
+
+  @override
+  String backupBrowserDeleteConfirm(Object name) {
+    return 'Delete $name? This cannot be undone.';
+  }
+
+  @override
+  String get backupBrowserDeleted => 'Backup deleted.';
+
+  @override
+  String get backupBrowserRestore => 'Restore';
+
+  @override
+  String backupSizeBytes(Object size) {
+    return '$size bytes';
+  }
+
+  @override
+  String get restorePassphraseTitle => 'Sealed backup';
+
+  @override
+  String get restorePassphrasePrompt =>
+      'This backup is sealed. Enter its passphrase.';
+
+  @override
+  String get restoreWrongPassphrase =>
+      'That passphrase is incorrect or the backup is damaged.';
+
+  @override
+  String get backupSqliteFileType => 'ZayMax database backup';
+
+  @override
+  String get backupJsonFileType => 'ZayMax JSON backup';
+
+  @override
+  String get jsonExportTitle => 'JSON export and import';
+
+  @override
+  String get jsonExportDescription =>
+      'Export all business data as a readable JSON file, or import a previous export. Local secrets and device settings are never exported.';
+
+  @override
+  String get jsonExportAction => 'Export all (JSON)';
+
+  @override
+  String get jsonImportAction => 'Import JSON';
+
+  @override
+  String jsonExportDone(Object rows, Object path) {
+    return 'Exported $rows rows to $path.';
+  }
+
+  @override
+  String jsonExportError(Object error) {
+    return 'Could not export data: $error';
+  }
+
+  @override
+  String get jsonImportPreviewTitle => 'Import preview';
+
+  @override
+  String jsonImportExportedAt(Object date) {
+    return 'Exported at: $date';
+  }
+
+  @override
+  String jsonImportOrganization(Object id) {
+    return 'Business id: $id';
+  }
+
+  @override
+  String get jsonImportDifferentBusiness =>
+      'This export belongs to another business. Check \"This is the same business\" to import it anyway.';
+
+  @override
+  String get jsonImportSameBusiness => 'This is the same business';
+
+  @override
+  String jsonImportTotalRows(Object count) {
+    return '$count rows';
+  }
+
+  @override
+  String get jsonImportModeMerge => 'Merge (safe)';
+
+  @override
+  String get jsonImportModeReplace => 'Replace everything';
+
+  @override
+  String get jsonImportMergeHelp =>
+      'Adds missing rows and keeps the newer version on conflicts. Importing the same file twice changes nothing.';
+
+  @override
+  String get jsonImportReplaceHelp =>
+      'Deletes this business\'s data, then imports the file. A safety database backup is created first.';
+
+  @override
+  String get jsonImportReplaceType => 'Type REPLACE to continue';
+
+  @override
+  String get jsonImportReplaceCheckbox => 'I understand this is irreversible';
+
+  @override
+  String get jsonImportConfirm => 'Import';
+
+  @override
+  String jsonImportDone(Object mode, Object applied, Object skipped) {
+    return 'Import finished ($mode): $applied applied, $skipped skipped.';
+  }
+
+  @override
+  String jsonImportAppliedDetails(Object details) {
+    return 'Applied: $details';
+  }
+
+  @override
+  String jsonImportFailed(Object error) {
+    return 'Import failed: $error';
+  }
+
+  @override
+  String jsonImportInvalid(Object error) {
+    return 'This file is not a valid ZayMax JSON backup: $error';
+  }
+
+  @override
+  String get manageSettingsRequired =>
+      'You need the manage settings permission for this action.';
+
+  @override
+  String get continueAction => 'Continue';
+
+  @override
+  String get undo => 'UNDO';
+
+  @override
+  String get delete => 'Delete';
+
+  @override
+  String deletedItem(Object name) {
+    return 'Deleted $name';
+  }
+
+  @override
+  String get attachment => 'Attachment';
+
+  @override
+  String get viewAttachment => 'View attachment';
+
+  @override
+  String get attachmentMissing => 'Attachment file is missing.';
+
+  @override
+  String get attachmentOpenError => 'Could not open attachment.';
+
+  @override
+  String get openAttachment => 'Open externally';
+
+  @override
+  String get attachmentRemoved => 'Attachment removed.';
+
+  @override
+  String get removeAttachment => 'Remove';
+
+  @override
+  String get noAttachmentSelected => 'No receipt attached';
+
+  @override
+  String get attachmentPickFailed => 'Could not pick attachment.';
+
+  @override
+  String get attachReceipt => 'Attach receipt';
+
+  @override
+  String get changeAttachment => 'Change receipt';
+
+  @override
+  String get posShortcutsTitle => 'Keyboard shortcuts';
+
+  @override
+  String get posShortcutF2 => 'F2';
+
+  @override
+  String get posShortcutF2Desc => 'Focus search';
+
+  @override
+  String get posShortcutF4 => 'F4';
+
+  @override
+  String get posShortcutF4Desc => 'Hold current cart';
+
+  @override
+  String get posShortcutF9 => 'F9';
+
+  @override
+  String get posShortcutF9Desc => 'Checkout';
+
+  @override
+  String get posShortcutEsc => 'Esc';
+
+  @override
+  String get posShortcutEscDesc => 'Clear search / close dialog';
+
+  @override
+  String get posShortcutQuestion => '?';
+
+  @override
+  String get posShortcutQuestionDesc => 'Show this help';
+
+  @override
+  String get posShortcutEnter => 'Enter';
+
+  @override
+  String get posShortcutEnterDesc => 'Add product by barcode/SKU';
 }

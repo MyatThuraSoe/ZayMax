@@ -20,6 +20,9 @@ abstract final class OrgSettingKeys {
   static const backupFrequency = 'backup_frequency';
   static const backupTime = 'backup_time';
   static const backupRetentionCount = 'backup_retention_count';
+  static const backupEnabled = 'backup_enabled';
+  static const backupDestination = 'backup_destination';
+  static const backupEncryptionEnabled = 'backup_encryption_enabled';
   static const idleLockMinutes = 'idle_lock_minutes';
 
   static const boolKeys = {
@@ -27,6 +30,8 @@ abstract final class OrgSettingKeys {
     requireManagerApprovalSharedDrawer,
     blindDrawerClose,
     requireOpenShiftForCash,
+    backupEnabled,
+    backupEncryptionEnabled,
   };
 
   static const intKeys = {
@@ -40,7 +45,11 @@ abstract final class OrgSettingKeys {
     idleLockMinutes,
   };
 
-  static const stringKeys = {backupFrequency, backupTime};
+  static const stringKeys = {
+    backupFrequency,
+    backupTime,
+    backupDestination,
+  };
   static const allKeys = {...boolKeys, ...intKeys, ...stringKeys};
 }
 
@@ -60,6 +69,9 @@ class OrganizationSettings {
     this.backupFrequency = 'daily',
     this.backupTime = '02:00',
     this.backupRetentionCount = 30,
+    this.backupEnabled = true,
+    this.backupDestination = '',
+    this.backupEncryptionEnabled = false,
     this.idleLockMinutes = 0,
   });
 
@@ -76,6 +88,9 @@ class OrganizationSettings {
   final String backupFrequency;
   final String backupTime;
   final int backupRetentionCount;
+  final bool backupEnabled;
+  final String backupDestination;
+  final bool backupEncryptionEnabled;
   final int idleLockMinutes;
 
   static const defaults = OrganizationSettings();
@@ -123,6 +138,10 @@ class OrganizationSettings {
       backupFrequency: readString(OrgSettingKeys.backupFrequency, 'daily'),
       backupTime: readString(OrgSettingKeys.backupTime, '02:00'),
       backupRetentionCount: readInt(OrgSettingKeys.backupRetentionCount, 30),
+      backupEnabled: readBool(OrgSettingKeys.backupEnabled, true),
+      backupDestination: readString(OrgSettingKeys.backupDestination, ''),
+      backupEncryptionEnabled:
+          readBool(OrgSettingKeys.backupEncryptionEnabled, false),
       idleLockMinutes: readInt(OrgSettingKeys.idleLockMinutes, 0),
     );
   }

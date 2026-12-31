@@ -750,11 +750,11 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get profitReportsAccessDenied =>
-      'Profit and COGS details are hidden because your role does not include permission to view profit reports. Ask an administrator to grant access.';
+      'အမြတ်အစွန်း အစီရင်ခံစာများကို ကြည့်ရှုခွင့် မရှိပါ။';
 
   @override
   String get costPricesAccessDenied =>
-      'Inventory cost details are hidden because your role does not include permission to view cost prices. Ask an administrator to grant access.';
+      'ကုန်ကျစရိတ်စျေးနှုန်းများကို ကြည့်ရှုခွင့် မရှိပါ။';
 
   @override
   String get cogs => 'ရောင်းကုန်တန်ဖိုး';
@@ -1325,4 +1325,397 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get navStockCounts => 'စာရင်းရေတွက်ခြင်း';
+
+  @override
+  String get backupStatusTitle => 'အရန်ကူးယူမှု အခြေအနေ';
+
+  @override
+  String get backupEnabledLabel => 'အလိုအလျောက် အရန်ကူးယူမှု';
+
+  @override
+  String get backupEnabledHelp =>
+      'အောက်ပါအချိန်ဇယားအတိုင်း အလိုအလျောက် အရန်ကူးယူပါ။';
+
+  @override
+  String backupLastSuccess(Object date) {
+    return 'နောက်ဆုံးအောင်မြင်ချိန်: $date';
+  }
+
+  @override
+  String backupLastAttempt(Object date) {
+    return 'နောက်ဆုံးကြိုးစားချိန်: $date';
+  }
+
+  @override
+  String get backupNever => 'မရှိသေးပါ';
+
+  @override
+  String backupLastError(Object error) {
+    return 'နောက်ဆုံးအမှား: $error';
+  }
+
+  @override
+  String backupNextDue(Object date) {
+    return 'နောက်တစ်ကြိမ် လုပ်ရန်ကျန်ချိန်: $date';
+  }
+
+  @override
+  String get backupNotScheduled =>
+      'အချိန်မသတ်မှတ်ထားပါ (အလိုအလျောက် အရန်ကူးယူမှု ရပ်ထားသည်)။';
+
+  @override
+  String get backupPassphraseMissingError =>
+      'စကားဝှက်ဖြင့် ကုဒ်လုပ်ထားသော အရန်ကူးယူမှုကို ဖွင့်ထားသော်လည်း စကားဝှက် မသတ်မှတ်ရသေးပါ။';
+
+  @override
+  String get backupRunNow => 'ယခုလုပ်ဆောင်ရန်';
+
+  @override
+  String get backupRunNowRunning => 'အရန်ကူးယူနေသည်...';
+
+  @override
+  String backupRunNowSuccess(Object path) {
+    return 'အရန်ကူးယူပြီးပါပြီ: $path';
+  }
+
+  @override
+  String backupRunNowFailed(Object error) {
+    return 'အရန်ကူးယူမှု မအောင်မြင်ပါ: $error';
+  }
+
+  @override
+  String get backupScheduleTitle => 'အရန်ကူးယူမှု အချိန်ဇယား';
+
+  @override
+  String get backupFrequencyLabel => 'အကြိမ်အရေအတွက်';
+
+  @override
+  String get backupFrequencyDaily => 'နေ့စဉ်';
+
+  @override
+  String get backupFrequencyWeekly => 'အပတ်စဉ်';
+
+  @override
+  String get backupFrequencyMonthly => 'လစဉ်';
+
+  @override
+  String get backupTimeLabel => 'အချိန် (HH:mm)';
+
+  @override
+  String get backupRetentionLabel => 'သိမ်းဆည်းမည့် အရေအတွက် (အလိုအလျောက်)';
+
+  @override
+  String get backupDestinationLabel => 'သိမ်းဆည်းမည့် ဖိုလ်ဒါ';
+
+  @override
+  String get backupDestinationDefault => 'အက်ပ်၏ မူလ အရန်ဖိုလ်ဒါ';
+
+  @override
+  String get backupDestinationChoose => 'ဖိုလ်ဒါရွေးရန်';
+
+  @override
+  String get backupDestinationClear => 'မူလအတိုင်းသုံးရန်';
+
+  @override
+  String get backupEncryptionLabel => 'အချိန်ဇယား အရန်များကို ကုဒ်လုပ်ရန်';
+
+  @override
+  String get backupEncryptionHelp =>
+      'ဤစက်ပစ္စည်းတွင် သိမ်းထားသော စကားဝှက်ဖြင့် AES-GCM ဖြင့် ကုဒ်လုပ်ပါမည်။';
+
+  @override
+  String get backupPassphraseSet => 'စကားဝှက်သတ်မှတ်ရန်';
+
+  @override
+  String get backupPassphraseChange => 'စကားဝှက်ပြောင်းရန်';
+
+  @override
+  String get backupPassphraseClear => 'စကားဝှက်ဖျက်ရန်';
+
+  @override
+  String get backupPassphraseConfigured =>
+      'ဤစက်ပစ္စည်းတွင် စကားဝှက် သတ်မှတ်ထားပြီးဖြစ်သည်။';
+
+  @override
+  String get backupPassphraseNotConfigured =>
+      'ဤစက်ပစ္စည်းတွင် စကားဝှက် မသတ်မှတ်ရသေးပါ။';
+
+  @override
+  String get backupPassphraseDialogTitle => 'အချိန်ဇယား အရန် စကားဝှက်';
+
+  @override
+  String get backupPassphraseField => 'စကားဝှက်';
+
+  @override
+  String get backupPassphraseConfirmField => 'စကားဝှက် အတည်ပြုရန်';
+
+  @override
+  String get backupPassphraseTooShort => 'အနည်းဆုံး စာလုံး ၈ လုံး သုံးပါ။';
+
+  @override
+  String get backupPassphraseMismatch => 'စကားဝှက်များ မတူညီပါ။';
+
+  @override
+  String get backupPassphraseSaved =>
+      'အရန်စကားဝှက်ကို ဤစက်ပစ္စည်းတွင် သိမ်းဆည်းပြီးပါပြီ။';
+
+  @override
+  String get backupPassphraseCleared => 'အရန်စကားဝှက်ကို ဖျက်ပြီးပါပြီ။';
+
+  @override
+  String get backupPassphraseClearConfirm =>
+      'သိမ်းထားသော အရန်စကားဝှက်ကို ဖျက်မည်လား။ စကားဝှက် ပြန်မသတ်မှတ်မချင်း ကုဒ်လုပ်ထားသော အလိုအလျောက်အရန်များ မအောင်မြင်ပါ။';
+
+  @override
+  String get manualBackupPassphraseTitle => 'စကားဝှက် (မလိုအပ်ပါ)';
+
+  @override
+  String get manualBackupPassphraseHelp =>
+      'ဤအရန်ကို ကုဒ်လုပ်ရန် (.zmxenc) စကားဝှက်ထည့်ပါ။ ရိုးရိုး SQLite ဖိုင်အတွက် လွတ်ထားပါ။';
+
+  @override
+  String get backupSealedBadge => 'SEALED';
+
+  @override
+  String get backupKindDatabase => 'DB';
+
+  @override
+  String get backupKindJson => 'JSON';
+
+  @override
+  String get backupSourceManual => 'MANUAL';
+
+  @override
+  String get backupSourceAutomatic => 'AUTO';
+
+  @override
+  String get backupBrowserTitle => 'အရန်ဖိုင်များ ကြည့်ရန်';
+
+  @override
+  String get backupBrowserEmpty =>
+      'သိမ်းဆည်းမည့် ဖိုလ်ဒါတွင် အရန်ဖိုင် မတွေ့ပါ။';
+
+  @override
+  String get backupBrowserRefresh => 'ပြန်လည်စစ်ဆေးရန်';
+
+  @override
+  String get backupBrowserDelete => 'ဖျက်ရန်';
+
+  @override
+  String get backupBrowserDeleteTitle => 'အရန်ဖိုင်ကို ဖျက်မည်လား။';
+
+  @override
+  String backupBrowserDeleteConfirm(Object name) {
+    return '$name ကို ဖျက်မည်လား။ ပြန်လည်ရယူ၍ မရနိုင်ပါ။';
+  }
+
+  @override
+  String get backupBrowserDeleted => 'အရန်ဖိုင်ကို ဖျက်ပြီးပါပြီ။';
+
+  @override
+  String get backupBrowserRestore => 'ပြန်လည်ရယူရန်';
+
+  @override
+  String backupSizeBytes(Object size) {
+    return '$size bytes';
+  }
+
+  @override
+  String get restorePassphraseTitle => 'ကုဒ်လုပ်ထားသော အရန်';
+
+  @override
+  String get restorePassphrasePrompt =>
+      'ဤအရန်ကို ကုဒ်လုပ်ထားသည်။ စကားဝှက် ထည့်ပါ။';
+
+  @override
+  String get restoreWrongPassphrase =>
+      'စကားဝှက် မမှန်ကန်ပါ သို့မဟုတ် အရန်ဖိုင် ပျက်စီးနေပါသည်။';
+
+  @override
+  String get backupSqliteFileType => 'ZayMax ဒေတာဘေ့စ် အရန်';
+
+  @override
+  String get backupJsonFileType => 'ZayMax JSON အရန်';
+
+  @override
+  String get jsonExportTitle => 'JSON ထုတ်ယူ / တင်သွင်း';
+
+  @override
+  String get jsonExportDescription =>
+      'လုပ်ငန်းဒေတာအားလုံးကို JSON ဖိုင်အဖြစ် ထုတ်ယူပါ သို့မဟုတ် ယခင်ထုတ်ယူထားသောဖိုင်ကို တင်သွင်းပါ။ စက်ပစ္စည်းဆိုင်ရာ လျှို့ဝှက်ချက်များနှင့် ဆက်တင်များကို ထုတ်ယူမည်မဟုတ်ပါ။';
+
+  @override
+  String get jsonExportAction => 'အားလုံး ထုတ်ယူရန် (JSON)';
+
+  @override
+  String get jsonImportAction => 'JSON တင်သွင်းရန်';
+
+  @override
+  String jsonExportDone(Object rows, Object path) {
+    return 'အတန်း $rows တန်းကို $path သို့ ထုတ်ယူပြီးပါပြီ။';
+  }
+
+  @override
+  String jsonExportError(Object error) {
+    return 'ဒေတာ ထုတ်ယူ၍ မရပါ: $error';
+  }
+
+  @override
+  String get jsonImportPreviewTitle => 'တင်သွင်းမှု အစမ်းကြည့်ရန်';
+
+  @override
+  String jsonImportExportedAt(Object date) {
+    return 'ထုတ်ယူချိန်: $date';
+  }
+
+  @override
+  String jsonImportOrganization(Object id) {
+    return 'လုပ်ငန်း ID: $id';
+  }
+
+  @override
+  String get jsonImportDifferentBusiness =>
+      'ဤဖိုင်သည် အခြားလုပ်ငန်းတစ်ခု၏ ထုတ်ယူမှုဖြစ်သည်။ ဆက်လက်တင်သွင်းရန် \"ဤသည်မှာ အလုပ်တူဖြစ်သည်\" ကို အမှန်ခြစ်ပါ။';
+
+  @override
+  String get jsonImportSameBusiness => 'ဤသည်မှာ အလုပ်တူဖြစ်သည်';
+
+  @override
+  String jsonImportTotalRows(Object count) {
+    return 'အတန်း $count တန်း';
+  }
+
+  @override
+  String get jsonImportModeMerge => 'ပေါင်းစပ်ရန် (လုံခြုံသည်)';
+
+  @override
+  String get jsonImportModeReplace => 'အားလုံးအစားထိုးရန်';
+
+  @override
+  String get jsonImportMergeHelp =>
+      'မရှိသေးသော အတန်းများကို ထည့်ပြီး ထပ်နေပါက ပိုသစ်သောမူကို ထားရှိသည်။ ဖိုင်တစ်ခုတည်းကို နှစ်ကြိမ်တင်သွင်းလျှင် ဘာမှမပြောင်းပါ။';
+
+  @override
+  String get jsonImportReplaceHelp =>
+      'ဤလုပ်ငန်း၏ ဒေတာများကို ဖျက်ပြီး ဖိုင်ကို တင်သွင်းသည်။ မတိုင်မီ လုံခြုံရေး ဒေတာဘေ့စ်အရန် ဖန်တီးထားမည်ဖြစ်သည်။';
+
+  @override
+  String get jsonImportReplaceType => 'ဆက်လက်ရန် REPLACE ဟု ရိုက်ပါ';
+
+  @override
+  String get jsonImportReplaceCheckbox =>
+      'ဤလုပ်ဆောင်ချက်ကို နောက်ပြန်၍ မရနိုင်ကြောင်း နားလည်ပါသည်';
+
+  @override
+  String get jsonImportConfirm => 'တင်သွင်းရန်';
+
+  @override
+  String jsonImportDone(Object mode, Object applied, Object skipped) {
+    return 'တင်သွင်းမှု ပြီးစီးပါပြီ ($mode): $applied ထည့်သွင်း၊ $skipped ကျော်လွှား။';
+  }
+
+  @override
+  String jsonImportAppliedDetails(Object details) {
+    return 'ထည့်သွင်းပြီး: $details';
+  }
+
+  @override
+  String jsonImportFailed(Object error) {
+    return 'တင်သွင်းမှု မအောင်မြင်ပါ: $error';
+  }
+
+  @override
+  String jsonImportInvalid(Object error) {
+    return 'ဤဖိုင်သည် ZayMax JSON အရန်ဖိုင် မဟုတ်ပါ: $error';
+  }
+
+  @override
+  String get manageSettingsRequired =>
+      'ဤလုပ်ဆောင်ချက်အတွက် ဆက်တင်စီမံခန့်ခွဲခွင့် လိုအပ်ပါသည်။';
+
+  @override
+  String get continueAction => 'ဆက်လုပ်ရန်';
+
+  @override
+  String get undo => 'နောက်ပြန်';
+
+  @override
+  String get delete => 'ဖျက်ရန်';
+
+  @override
+  String deletedItem(Object name) {
+    return '$name ကို ဖျက်ပြီးပါပြီ';
+  }
+
+  @override
+  String get attachment => 'နictures && pyan';
+
+  @override
+  String get viewAttachment => 'နictures pyaw thwan ma';
+
+  @override
+  String get attachmentMissing => 'နictures file bo ma shi bu.';
+
+  @override
+  String get attachmentOpenError => 'နictures thi ta pyan shi bu.';
+
+  @override
+  String get openAttachment => 'PYaw thwan';
+
+  @override
+  String get attachmentRemoved => 'နictures ta pyan shi bu';
+
+  @override
+  String get removeAttachment => 'Ta pyan';
+
+  @override
+  String get noAttachmentSelected => 'Receipt bo ma shi bu';
+
+  @override
+  String get attachmentPickFailed => 'နictures pick shi bu';
+
+  @override
+  String get attachReceipt => 'Receipt sa pyin';
+
+  @override
+  String get changeAttachment => 'Receipt pyan ta pyaw';
+
+  @override
+  String get posShortcutsTitle => 'Keyboard shortcuts';
+
+  @override
+  String get posShortcutF2 => 'F2';
+
+  @override
+  String get posShortcutF2Desc => 'Focus search';
+
+  @override
+  String get posShortcutF4 => 'F4';
+
+  @override
+  String get posShortcutF4Desc => 'Hold current cart';
+
+  @override
+  String get posShortcutF9 => 'F9';
+
+  @override
+  String get posShortcutF9Desc => 'Checkout';
+
+  @override
+  String get posShortcutEsc => 'Esc';
+
+  @override
+  String get posShortcutEscDesc => 'Clear search / close dialog';
+
+  @override
+  String get posShortcutQuestion => '?';
+
+  @override
+  String get posShortcutQuestionDesc => 'Show this help';
+
+  @override
+  String get posShortcutEnter => 'Enter';
+
+  @override
+  String get posShortcutEnterDesc => 'Add product by barcode/SKU';
 }

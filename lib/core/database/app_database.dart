@@ -5,6 +5,7 @@ import '../logging/app_logger.dart';
 import '../permissions/permissions.dart';
 import 'connection/open_connection.dart';
 import 'tables/audit_tables.dart';
+import 'tables/backup_tables.dart';
 import 'tables/finance_tables.dart';
 import 'tables/identity_tables.dart';
 import 'tables/inventory_tables.dart';
@@ -79,6 +80,7 @@ part 'app_database.g.dart';
     AccountingAccounts,
     AccountingJournalEntries,
     MonthlyAccountingClosures,
+    BackupMetadata,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -98,6 +100,7 @@ class AppDatabase extends _$AppDatabase {
           await _createPerformanceIndexes();
           await _createShiftIndexes();
           await _createPhaseCIndexes();
+          await _createPhaseDIndexes();
         },
         onUpgrade: (migrator, from, to) async {
           AppLogger.info('Migrating database from v$from to v$to');
@@ -457,6 +460,26 @@ WHERE (note IS NULL OR TRIM(note) = '')
             await _createPhaseCIndexes();
             await applyPhaseCPermissionBackfill();
           }
+          if (from < 26) {
+            await migrator.createTable(backupMetadata);
+            final expenseTable = await customSelect(
+              "SELECT name FROM sqlite_master WHERE type = 'table' "
+              "AND name = 'expenses'",
+            ).get();
+            if (expenseTable.isNotEmpty) {
+              await customStatement(
+                'ALTER TABLE expenses ADD COLUMN attachment_path TEXT',
+              );
+              await customStatement(
+                'CREATE INDEX IF NOT EXISTS idx_expenses_branch_incurred '
+                'ON expenses(branch_id, incurred_at)',
+              );
+            }
+            await customStatement(
+              'CREATE INDEX IF NOT EXISTS idx_backup_metadata_updated '
+              'ON backup_metadata(updated_at)',
+            );
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -693,6 +716,17 @@ END
           'ON stock_count_lines(sheet_id)',
       'CREATE INDEX IF NOT EXISTS idx_stock_count_lines_variant '
           'ON stock_count_lines(variant_id)',
+    ]) {
+      await customStatement(statement);
+    }
+  }
+
+  Future<void> _createPhaseDIndexes() async {
+    for (final statement in [
+      'CREATE INDEX IF NOT EXISTS idx_expenses_branch_incurred '
+          'ON expenses(branch_id, incurred_at)',
+      'CREATE INDEX IF NOT EXISTS idx_backup_metadata_updated '
+          'ON backup_metadata(updated_at)',
     ]) {
       await customStatement(statement);
     }

@@ -4,6 +4,7 @@ import '../../../../core/errors/app_failure.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/sync/providers/sync_providers.dart';
+import '../../../../core/undo/undo_service.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../data/promotion_repository_impl.dart';
@@ -17,7 +18,15 @@ final promotionRepositoryProvider = Provider<PromotionRepository>((ref) {
 final promotionsProvider = StreamProvider<List<Promotion>>((ref) {
   final organizationId = ref.watch(sessionControllerProvider).business?.id;
   if (organizationId == null) return Stream.value(const []);
-  return ref.watch(promotionRepositoryProvider).watchPromotions(organizationId);
+  final hidden = ref.watch(undoControllerProvider);
+  return ref
+      .watch(promotionRepositoryProvider)
+      .watchPromotions(organizationId)
+      .map(
+        (items) => items
+            .where((item) => !hidden.contains('promotion:${item.id}'))
+            .toList(),
+      );
 });
 
 class PromotionActions {

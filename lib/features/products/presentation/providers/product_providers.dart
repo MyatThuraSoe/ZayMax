@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/errors/app_failure.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/providers/core_providers.dart';
+import '../../../../core/undo/undo_service.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../data/product_repository_impl.dart';
@@ -75,19 +76,36 @@ final productListProvider = StreamProvider<List<ProductDetail>>((ref) {
 final categoriesProvider = StreamProvider<List<LookupItem>>((ref) {
   final organizationId = ref.watch(activeOrganizationIdProvider);
   if (organizationId == null) return Stream.value(const []);
-  return ref.watch(productRepositoryProvider).watchCategories(organizationId);
+  final hidden = ref.watch(undoControllerProvider);
+  return ref
+      .watch(productRepositoryProvider)
+      .watchCategories(organizationId)
+      .map(
+        (items) => items
+            .where((item) => !hidden.contains('category:${item.id}'))
+            .toList(),
+      );
 });
 
 final brandsProvider = StreamProvider<List<LookupItem>>((ref) {
   final organizationId = ref.watch(activeOrganizationIdProvider);
   if (organizationId == null) return Stream.value(const []);
-  return ref.watch(productRepositoryProvider).watchBrands(organizationId);
+  final hidden = ref.watch(undoControllerProvider);
+  return ref.watch(productRepositoryProvider).watchBrands(organizationId).map(
+        (items) => items
+            .where((item) => !hidden.contains('brand:${item.id}'))
+            .toList(),
+      );
 });
 
 final unitsProvider = StreamProvider<List<LookupItem>>((ref) {
   final organizationId = ref.watch(activeOrganizationIdProvider);
   if (organizationId == null) return Stream.value(const []);
-  return ref.watch(productRepositoryProvider).watchUnits(organizationId);
+  final hidden = ref.watch(undoControllerProvider);
+  return ref.watch(productRepositoryProvider).watchUnits(organizationId).map(
+        (items) =>
+            items.where((item) => !hidden.contains('unit:${item.id}')).toList(),
+      );
 });
 
 /// Product 360 data for the owning product of [variantId].
@@ -193,6 +211,73 @@ class ProductActions {
       FailureResult.new,
       (organizationId) =>
           _repository.saveUnit(organizationId, name, symbol, id: id),
+    );
+  }
+
+  Future<Result<void>> deleteCategory(String categoryId) => _lookupMutation(
+        (organizationId, userId) => _repository.deleteCategory(
+          organizationId: organizationId,
+          userId: userId,
+          categoryId: categoryId,
+        ),
+      );
+
+  Future<Result<void>> restoreCategory(String categoryId) => _lookupMutation(
+        (organizationId, userId) => _repository.restoreCategory(
+          organizationId: organizationId,
+          userId: userId,
+          categoryId: categoryId,
+        ),
+      );
+
+  Future<Result<void>> deleteBrand(String brandId) => _lookupMutation(
+        (organizationId, userId) => _repository.deleteBrand(
+          organizationId: organizationId,
+          userId: userId,
+          brandId: brandId,
+        ),
+      );
+
+  Future<Result<void>> restoreBrand(String brandId) => _lookupMutation(
+        (organizationId, userId) => _repository.restoreBrand(
+          organizationId: organizationId,
+          userId: userId,
+          brandId: brandId,
+        ),
+      );
+
+  Future<Result<void>> deleteUnit(String unitId) => _lookupMutation(
+        (organizationId, userId) => _repository.deleteUnit(
+          organizationId: organizationId,
+          userId: userId,
+          unitId: unitId,
+        ),
+      );
+
+  Future<Result<void>> restoreUnit(String unitId) => _lookupMutation(
+        (organizationId, userId) => _repository.restoreUnit(
+          organizationId: organizationId,
+          userId: userId,
+          unitId: unitId,
+        ),
+      );
+
+  Future<Result<void>> _lookupMutation(
+    Future<Result<void>> Function(String organizationId, String userId)
+        operation,
+  ) {
+    final guard = _guard(ZxPermission.deleteProducts);
+    final userId = _ref.read(sessionControllerProvider).user?.id;
+    if (userId == null) {
+      return Future.value(
+        const FailureResult(
+          PermissionFailure('Sign in before changing the catalog.'),
+        ),
+      );
+    }
+    return guard.fold(
+      (failure) => Future<Result<void>>.value(FailureResult(failure)),
+      (organizationId) => operation(organizationId, userId),
     );
   }
 

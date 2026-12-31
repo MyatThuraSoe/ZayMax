@@ -103,6 +103,13 @@ class OrganizationSettingsRepositoryImpl
         ),
       );
     }
+    if (key == OrgSettingKeys.idleLockMinutes && (value < 0 || value > 1440)) {
+      return Future.value(
+        const FailureResult(
+          ValidationFailure('Idle lock minutes must be between 0 and 1440.'),
+        ),
+      );
+    }
     return _set(
       organizationId: organizationId,
       userId: userId,
@@ -131,6 +138,7 @@ class OrganizationSettingsRepositoryImpl
         const {'daily', 'weekly', 'monthly'}.contains(value),
       OrgSettingKeys.backupTime =>
         RegExp(r'^(?:[01]\d|2[0-3]):[0-5]\d$').hasMatch(value),
+      OrgSettingKeys.backupDestination => value.trim().length <= 500,
       _ => false,
     };
     if (!isValid) {
@@ -197,6 +205,10 @@ class OrganizationSettingsRepositoryImpl
           OrgSettingKeys.backupFrequency => defaults.backupFrequency,
           OrgSettingKeys.backupTime => defaults.backupTime,
           OrgSettingKeys.backupRetentionCount => defaults.backupRetentionCount,
+          OrgSettingKeys.backupEnabled => defaults.backupEnabled,
+          OrgSettingKeys.backupDestination => defaults.backupDestination,
+          OrgSettingKeys.backupEncryptionEnabled =>
+            defaults.backupEncryptionEnabled,
           OrgSettingKeys.idleLockMinutes => defaults.idleLockMinutes,
           _ => value,
         };

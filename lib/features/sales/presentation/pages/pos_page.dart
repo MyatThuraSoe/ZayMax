@@ -182,10 +182,13 @@ class _PosPageState extends ConsumerState<PosPage> {
 
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.f2): _checkout,
-        const SingleActivator(LogicalKeyboardKey.escape): _clearCart,
+        const SingleActivator(LogicalKeyboardKey.f2): _focusSearch,
+        const SingleActivator(LogicalKeyboardKey.f4): _holdCart,
+        const SingleActivator(LogicalKeyboardKey.f9): _checkout,
+        const SingleActivator(LogicalKeyboardKey.escape): _clearSearch,
         const SingleActivator(LogicalKeyboardKey.keyK, control: true):
             _focusSearch,
+        const SingleActivator(LogicalKeyboardKey.slash): _showShortcutsDialog,
       },
       child: wide
           ? Row(
@@ -207,13 +210,44 @@ class _PosPageState extends ConsumerState<PosPage> {
     );
   }
 
-  void _clearCart() {
-    if (ref.read(posCartProvider).lines.isNotEmpty) {
-      ref.read(posCartProvider.notifier).clear();
-    }
+  void _clearSearch() {
+    _search.clear();
+    ref.read(posSearchProvider.notifier).clear();
+    _searchFocus.requestFocus();
   }
 
   void _focusSearch() => _searchFocus.requestFocus();
+
+  void _showShortcutsDialog() {
+    final shortcutsL10n = AppLocalizations.of(context)!;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(shortcutsL10n.posShortcutsTitle),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _ShortcutRow(shortcutsL10n.posShortcutF2, shortcutsL10n.posShortcutF2Desc),
+              _ShortcutRow(shortcutsL10n.posShortcutF4, shortcutsL10n.posShortcutF4Desc),
+              _ShortcutRow(shortcutsL10n.posShortcutF9, shortcutsL10n.posShortcutF9Desc),
+              _ShortcutRow(shortcutsL10n.posShortcutEsc, shortcutsL10n.posShortcutEscDesc),
+              _ShortcutRow(shortcutsL10n.posShortcutQuestion, shortcutsL10n.posShortcutQuestionDesc),
+              _ShortcutRow(shortcutsL10n.posShortcutEnter, shortcutsL10n.posShortcutEnterDesc),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(shortcutsL10n.close),
+          ),
+        ],
+      ),
+    );
+  }
 
   void _addExactBarcodeMatch() {
     final query = _search.text.trim();
@@ -1476,5 +1510,31 @@ class _SaleCompleteDialog extends StatelessWidget {
             child: const Text('New sale'),
           ),
         ],
+      );
+}
+
+class _ShortcutRow extends StatelessWidget {
+  const _ShortcutRow(this.shortcutKey, this.desc);
+  final String shortcutKey;
+  final String desc;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 64,
+              child: Text(
+                shortcutKey,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.outline,
+                    ),
+              ),
+            ),
+            Expanded(child: Text(desc)),
+          ],
+        ),
       );
 }

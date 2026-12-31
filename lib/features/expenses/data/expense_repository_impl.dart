@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audit/audit_event_writer.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
@@ -127,6 +128,7 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
                   paymentMethod: r.readTable(_db.expenses).paymentMethod,
                   incurredAt: r.readTable(_db.expenses).incurredAt,
                   createdByName: r.readTable(_db.users).displayName,
+                  attachmentPath: r.readTable(_db.expenses).attachmentPath,
                 ),
               )
               .toList(),
@@ -202,6 +204,7 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
                 paymentMethod: Value(draft.paymentMethod),
                 reference: Value(draft.reference?.trim()),
                 note: Value(draft.note?.trim()),
+                attachmentPath: Value(_cleanAttachment(draft.attachmentPath)),
                 idempotencyKey: draft.idempotencyKey,
                 createdBy: userId,
                 incurredAt: draft.incurredAt,
@@ -234,12 +237,29 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
             'category_id': draft.categoryId,
             'amount_minor': draft.amountMinor,
             'incurred_at': draft.incurredAt.toIso8601String(),
+            if (_cleanAttachment(draft.attachmentPath) != null)
+              'attachment_path': _cleanAttachment(draft.attachmentPath),
           },
           baseVersion: 0,
           localVersion: 1,
           deviceId: deviceId,
           userId: userId,
         );
+        final attachmentPath = _cleanAttachment(draft.attachmentPath);
+        if (attachmentPath != null) {
+          await AuditEventWriter(_db).record(
+            organizationId: organizationId,
+            branchId: branchId,
+            actorUserId: userId,
+            action: 'EXPENSE_ATTACHMENT_ADDED',
+            entityType: 'expense',
+            entityId: id,
+            occurredAt: draft.incurredAt,
+            details: {
+              'attachment_name': _attachmentName(attachmentPath),
+            },
+          );
+        }
         return id;
       });
       return Success(expenseId);
@@ -306,13 +326,33 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
                 referenceId: Value(expenseId),
                 amountMinor: expense.amountMinor,
                 paymentMethod: Value(expense.paymentMethod),
-                idempotencyKey: 'expense_reversal:$expenseId',
+                idempotencyKey:
+                    'expense_reversal:$expenseId:${now.microsecondsSinceEpoch}',
                 createdBy: Value(userId),
                 occurredAt: now,
               ),
             );
         await (_db.update(_db.expenses)..where((t) => t.id.equals(expenseId)))
-            .write(ExpensesCompanion(deletedAt: Value(now)));
+            .write(
+          ExpensesCompanion(
+            deletedAt: Value(now),
+            updatedAt: Value(now),
+            version: Value(expense.version + 1),
+          ),
+        );
+        await AuditEventWriter(_db).record(
+          organizationId: organizationId,
+          branchId: expense.branchId,
+          actorUserId: userId,
+          action: 'EXPENSE_DELETED',
+          entityType: 'expense',
+          entityId: expenseId,
+          occurredAt: now,
+          details: {
+            'amount_minor': expense.amountMinor,
+            'deleted': true,
+          },
+        );
         await _syncOutbox.enqueue(
           organizationId: organizationId,
           entityType: 'expense',
@@ -322,8 +362,8 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
             'id': expenseId,
             'deleted_at': now.toIso8601String(),
           },
-          baseVersion: 0,
-          localVersion: 1,
+          baseVersion: expense.version,
+          localVersion: expense.version + 1,
           deviceId: deviceId,
           userId: userId,
         );
@@ -343,6 +383,219 @@ class ExpenseRepositoryImpl implements ExpenseRepository {
         DatabaseFailure('Could not delete the expense.'),
       );
     }
+  }
+
+  @override
+  Future<Result<void>> restoreExpense({
+    required String organizationId,
+    required String expenseId,
+    required String userId,
+  }) async {
+    try {
+      await _requireManageExpenses(
+        userId: userId,
+        organizationId: organizationId,
+      );
+      final now = DateTime.now();
+      final deviceId = await DeviceIdentityService(_db).getOrCreate();
+      await _db.transaction(() async {
+        await _requireManageExpenses(
+          userId: userId,
+          organizationId: organizationId,
+        );
+        final expense = await (_db.select(_db.expenses)
+              ..where(
+                (t) =>
+                    t.id.equals(expenseId) &
+                    t.organizationId.equals(organizationId),
+              ))
+            .getSingleOrNull();
+        if (expense == null) {
+          throw const _ExpenseRuleException('Expense not found.');
+        }
+        if (expense.deletedAt == null) return;
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: expense.branchId,
+          action: 'restore expenses in this branch',
+        );
+        await _db.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
+        await _db.into(_db.financialTransactions).insert(
+              FinancialTransactionsCompanion.insert(
+                id: _uuid.v4(),
+                organizationId: organizationId,
+                branchId: Value(expense.branchId),
+                transactionType: 'expense_restore',
+                referenceType: const Value('expense'),
+                referenceId: Value(expenseId),
+                amountMinor: expense.amountMinor,
+                paymentMethod: Value(expense.paymentMethod),
+                idempotencyKey:
+                    'expense_restore:$expenseId:${now.microsecondsSinceEpoch}',
+                createdBy: Value(userId),
+                occurredAt: now,
+              ),
+            );
+        await (_db.update(_db.expenses)..where((t) => t.id.equals(expenseId)))
+            .write(
+          ExpensesCompanion(
+            deletedAt: const Value(null),
+            updatedAt: Value(now),
+            version: Value(expense.version + 1),
+          ),
+        );
+        await AuditEventWriter(_db).record(
+          organizationId: organizationId,
+          branchId: expense.branchId,
+          actorUserId: userId,
+          action: 'EXPENSE_RESTORED',
+          entityType: 'expense',
+          entityId: expenseId,
+          occurredAt: now,
+          details: {
+            'amount_minor': expense.amountMinor,
+            'deleted': false,
+          },
+        );
+        await _syncOutbox.enqueue(
+          organizationId: organizationId,
+          entityType: 'expense',
+          entityId: expenseId,
+          operation: SyncOperation.upsert,
+          payload: {
+            'id': expenseId,
+            'restored': true,
+            'updated_at': now.toIso8601String(),
+          },
+          baseVersion: expense.version,
+          localVersion: expense.version + 1,
+          deviceId: deviceId,
+          userId: userId,
+        );
+      });
+      return const Success(null);
+    } on _ExpensePermissionException catch (e) {
+      return FailureResult(PermissionFailure(e.message));
+    } on BranchAccessException catch (e) {
+      return FailureResult(e.toFailure());
+    } on _ExpenseRuleException catch (e) {
+      return FailureResult(NotFoundFailure(e.message));
+    } on StateError catch (e) {
+      return FailureResult(ValidationFailure(e.message));
+    } catch (e, s) {
+      AppLogger.error('restoreExpense failed', error: e, stackTrace: s);
+      return const FailureResult(
+        DatabaseFailure('Could not restore the expense.'),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> setExpenseAttachment({
+    required String organizationId,
+    required String expenseId,
+    required String userId,
+    required String? attachmentPath,
+  }) async {
+    try {
+      await _requireManageExpenses(
+        userId: userId,
+        organizationId: organizationId,
+      );
+      final cleaned = _cleanAttachment(attachmentPath);
+      final now = DateTime.now();
+      final deviceId = await DeviceIdentityService(_db).getOrCreate();
+      await _db.transaction(() async {
+        await _requireManageExpenses(
+          userId: userId,
+          organizationId: organizationId,
+        );
+        final expense = await (_db.select(_db.expenses)
+              ..where(
+                (t) =>
+                    t.id.equals(expenseId) &
+                    t.organizationId.equals(organizationId) &
+                    t.deletedAt.isNull(),
+              ))
+            .getSingleOrNull();
+        if (expense == null) {
+          throw const _ExpenseRuleException('Expense not found.');
+        }
+        await _branchAccess.require(
+          userId: userId,
+          organizationId: organizationId,
+          branchId: expense.branchId,
+          action: 'change expense attachments in this branch',
+        );
+        if (_cleanAttachment(expense.attachmentPath) == cleaned) return;
+        await (_db.update(_db.expenses)..where((t) => t.id.equals(expenseId)))
+            .write(
+          ExpensesCompanion(
+            attachmentPath: Value(cleaned),
+            updatedAt: Value(now),
+            version: Value(expense.version + 1),
+          ),
+        );
+        await AuditEventWriter(_db).record(
+          organizationId: organizationId,
+          branchId: expense.branchId,
+          actorUserId: userId,
+          action: cleaned == null
+              ? 'EXPENSE_ATTACHMENT_REMOVED'
+              : 'EXPENSE_ATTACHMENT_ADDED',
+          entityType: 'expense',
+          entityId: expenseId,
+          occurredAt: now,
+          details: cleaned == null
+              ? const {'removed': true}
+              : {'attachment_name': _attachmentName(cleaned)},
+        );
+        await _syncOutbox.enqueue(
+          organizationId: organizationId,
+          entityType: 'expense',
+          entityId: expenseId,
+          operation: SyncOperation.upsert,
+          payload: {
+            'id': expenseId,
+            'attachment_path': cleaned,
+            'updated_at': now.toIso8601String(),
+          },
+          baseVersion: expense.version,
+          localVersion: expense.version + 1,
+          deviceId: deviceId,
+          userId: userId,
+        );
+      });
+      return const Success(null);
+    } on _ExpensePermissionException catch (e) {
+      return FailureResult(PermissionFailure(e.message));
+    } on BranchAccessException catch (e) {
+      return FailureResult(e.toFailure());
+    } on _ExpenseRuleException catch (e) {
+      return FailureResult(NotFoundFailure(e.message));
+    } on StateError catch (e) {
+      return FailureResult(ValidationFailure(e.message));
+    } catch (e, s) {
+      AppLogger.error('setExpenseAttachment failed', error: e, stackTrace: s);
+      return const FailureResult(
+        DatabaseFailure('Could not update the expense attachment.'),
+      );
+    }
+  }
+
+  static String? _cleanAttachment(String? path) {
+    final trimmed = path?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
+  }
+
+  static String _attachmentName(String path) {
+    final parts = path.split(RegExp(r'[\\/]'));
+    final name = parts.isEmpty ? path : parts.last;
+    return name.length > 120 ? name.substring(name.length - 120) : name;
   }
 
   Future<ExpenseRow?> _expenseByIdempotencyKey({

@@ -8,6 +8,10 @@ import '../../../core/logging/app_logger.dart';
 import '../../../core/permissions/branch_access.dart';
 import '../../../core/permissions/permission_check.dart';
 import '../../../core/permissions/permissions.dart';
+import '../../../core/sync/data/device_identity.dart';
+import '../../../core/sync/data/sync_outbox_repository_impl.dart';
+import '../../../core/sync/data/sync_outbox_writer.dart';
+import '../../../core/sync/domain/sync_entities.dart';
 import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
@@ -297,6 +301,113 @@ ORDER BY s.is_active DESC, s.name
     } catch (error, stack) {
       AppLogger.error(
         'Supplier status update failed',
+        error: error,
+        stackTrace: stack,
+      );
+      return const FailureResult(
+        DatabaseFailure('Could not update supplier status.'),
+      );
+    }
+  }
+
+  @override
+  Future<Result<void>> deleteSupplier({
+    required String organizationId,
+    required String userId,
+    required String supplierId,
+  }) =>
+      _setSupplierDeleted(
+        organizationId: organizationId,
+        userId: userId,
+        supplierId: supplierId,
+        deleted: true,
+      );
+
+  @override
+  Future<Result<void>> restoreSupplier({
+    required String organizationId,
+    required String userId,
+    required String supplierId,
+  }) =>
+      _setSupplierDeleted(
+        organizationId: organizationId,
+        userId: userId,
+        supplierId: supplierId,
+        deleted: false,
+      );
+
+  Future<Result<void>> _setSupplierDeleted({
+    required String organizationId,
+    required String userId,
+    required String supplierId,
+    required bool deleted,
+  }) async {
+    try {
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.managePurchases.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure('You do not have permission to manage suppliers.'),
+        );
+      }
+      final deviceId = await DeviceIdentityService(_database).getOrCreate();
+      final now = DateTime.now();
+      final changed = await _database.transaction<bool>(() async {
+        final existing = await (_database.select(_database.suppliers)
+              ..where(
+                (row) =>
+                    row.id.equals(supplierId) &
+                    row.organizationId.equals(organizationId),
+              ))
+            .getSingleOrNull();
+        if (existing == null) return false;
+        await (_database.update(_database.suppliers)
+              ..where((row) => row.id.equals(supplierId)))
+            .write(
+          SuppliersCompanion(
+            deletedAt: Value(deleted ? now : null),
+            isActive: Value(deleted ? false : true),
+            updatedAt: Value(now),
+            version: Value(existing.version + 1),
+          ),
+        );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: null,
+          actorUserId: userId,
+          action: deleted ? 'SUPPLIER_DELETED' : 'SUPPLIER_RESTORED',
+          entityType: 'supplier',
+          entityId: supplierId,
+          occurredAt: now,
+          details: {'deleted': deleted},
+        );
+        await SyncOutboxWriter(SyncOutboxRepositoryImpl(_database)).enqueue(
+          organizationId: organizationId,
+          entityType: 'supplier',
+          entityId: supplierId,
+          operation: deleted ? SyncOperation.delete : SyncOperation.upsert,
+          payload: {
+            'id': supplierId,
+            'deleted': deleted,
+            'updated_at': now.toIso8601String(),
+          },
+          baseVersion: existing.version,
+          localVersion: existing.version + 1,
+          deviceId: deviceId,
+          userId: userId,
+        );
+        return true;
+      });
+      if (!changed) {
+        return const FailureResult(NotFoundFailure('Supplier not found.'));
+      }
+      return const Success(null);
+    } catch (error, stack) {
+      AppLogger.error(
+        'Supplier deletion state update failed',
         error: error,
         stackTrace: stack,
       );

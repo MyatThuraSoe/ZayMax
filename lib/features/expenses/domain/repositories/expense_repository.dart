@@ -26,6 +26,19 @@ abstract interface class ExpenseRepository {
     required ExpenseDraft draft,
   });
 
+  Future<Result<void>> restoreExpense({
+    required String organizationId,
+    required String expenseId,
+    required String userId,
+  });
+
+  Future<Result<void>> setExpenseAttachment({
+    required String organizationId,
+    required String expenseId,
+    required String userId,
+    required String? attachmentPath,
+  });
+
   Future<Result<void>> deleteExpense({
     required String organizationId,
     required String expenseId,

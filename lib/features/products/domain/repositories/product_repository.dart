@@ -46,6 +46,36 @@ abstract interface class ProductRepository {
     String symbol, {
     String? id,
   });
+  Future<Result<void>> deleteCategory({
+    required String organizationId,
+    required String userId,
+    required String categoryId,
+  });
+  Future<Result<void>> restoreCategory({
+    required String organizationId,
+    required String userId,
+    required String categoryId,
+  });
+  Future<Result<void>> deleteBrand({
+    required String organizationId,
+    required String userId,
+    required String brandId,
+  });
+  Future<Result<void>> restoreBrand({
+    required String organizationId,
+    required String userId,
+    required String brandId,
+  });
+  Future<Result<void>> deleteUnit({
+    required String organizationId,
+    required String userId,
+    required String unitId,
+  });
+  Future<Result<void>> restoreUnit({
+    required String organizationId,
+    required String userId,
+    required String unitId,
+  });
   Future<void> ensureDefaultUnits(String organizationId);
   Future<String> generateSku(String organizationId, String productName);
   Stream<List<PriceChangeSummary>> watchPriceChanges({

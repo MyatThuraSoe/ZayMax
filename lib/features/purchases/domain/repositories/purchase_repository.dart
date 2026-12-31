@@ -36,6 +36,18 @@ abstract interface class PurchaseRepository {
     required bool isActive,
   });
 
+  Future<Result<void>> deleteSupplier({
+    required String organizationId,
+    required String userId,
+    required String supplierId,
+  });
+
+  Future<Result<void>> restoreSupplier({
+    required String organizationId,
+    required String userId,
+    required String supplierId,
+  });
+
   Stream<List<PurchaseProduct>> watchPurchaseProducts({
     required String organizationId,
     String query = '',

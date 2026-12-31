@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
+import '../../../../core/undo/undo_service.dart';
+import '../../../../core/utils/result.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../domain/entities/catalog_entities.dart';
@@ -37,6 +39,7 @@ class LookupsPage extends ConsumerWidget {
               Expanded(
                 child: _LookupColumn(
                   title: 'Categories',
+                  keyPrefix: 'category',
                   items: ref.watch(categoriesProvider),
                   canEdit: canEdit,
                   onAdd: (name, _) =>
@@ -44,24 +47,34 @@ class LookupsPage extends ConsumerWidget {
                   onRename: (id, name, _) => ref
                       .read(productActionsProvider)
                       .saveCategory(name, id: id),
+                  onDelete: (id) =>
+                      ref.read(productActionsProvider).deleteCategory(id),
+                  onRestore: (id) =>
+                      ref.read(productActionsProvider).restoreCategory(id),
                 ),
               ),
               const SizedBox(width: AppSpacing.lg),
               Expanded(
                 child: _LookupColumn(
                   title: 'Brands',
+                  keyPrefix: 'brand',
                   items: ref.watch(brandsProvider),
                   canEdit: canEdit,
                   onAdd: (name, _) =>
                       ref.read(productActionsProvider).saveBrand(name),
                   onRename: (id, name, _) =>
                       ref.read(productActionsProvider).saveBrand(name, id: id),
+                  onDelete: (id) =>
+                      ref.read(productActionsProvider).deleteBrand(id),
+                  onRestore: (id) =>
+                      ref.read(productActionsProvider).restoreBrand(id),
                 ),
               ),
               const SizedBox(width: AppSpacing.lg),
               Expanded(
                 child: _LookupColumn(
                   title: 'Units',
+                  keyPrefix: 'unit',
                   items: ref.watch(unitsProvider),
                   canEdit: canEdit,
                   hasSymbol: true,
@@ -71,6 +84,10 @@ class LookupsPage extends ConsumerWidget {
                   onRename: (id, name, symbol) => ref
                       .read(productActionsProvider)
                       .saveUnit(name, symbol ?? '', id: id),
+                  onDelete: (id) =>
+                      ref.read(productActionsProvider).deleteUnit(id),
+                  onRestore: (id) =>
+                      ref.read(productActionsProvider).restoreUnit(id),
                 ),
               ),
             ],
@@ -88,22 +105,28 @@ typedef _RenameCallback = Future<dynamic> Function(
   String? symbol,
 );
 
-class _LookupColumn extends StatelessWidget {
+class _LookupColumn extends ConsumerWidget {
   const _LookupColumn({
     required this.title,
+    required this.keyPrefix,
     required this.items,
     required this.canEdit,
     required this.onAdd,
     required this.onRename,
+    required this.onDelete,
+    required this.onRestore,
     this.hasSymbol = false,
   });
 
   final String title;
+  final String keyPrefix;
   final AsyncValue<List<LookupItem>> items;
   final bool canEdit;
   final bool hasSymbol;
   final _AddCallback onAdd;
   final _RenameCallback onRename;
+  final Future<Result<void>> Function(String id) onDelete;
+  final Future<Result<void>> Function(String id) onRestore;
 
   Future<void> _edit(BuildContext context, {LookupItem? existing}) async {
     final name = TextEditingController(text: existing?.name ?? '');
@@ -162,7 +185,7 @@ class _LookupColumn extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     return ZxCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -204,11 +227,34 @@ class _LookupColumn extends StatelessWidget {
                           subtitle:
                               item.symbol == null ? null : Text(item.symbol!),
                           trailing: canEdit
-                              ? IconButton(
-                                  icon:
-                                      const Icon(Icons.edit_outlined, size: 18),
-                                  onPressed: () =>
-                                      _edit(context, existing: item),
+                              ? Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'Edit',
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        size: 18,
+                                      ),
+                                      onPressed: () =>
+                                          _edit(context, existing: item),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Delete',
+                                      icon: const Icon(
+                                        Icons.delete_outline,
+                                        size: 18,
+                                      ),
+                                      onPressed: () => showUndoDeleteSnackBar(
+                                        context: context,
+                                        ref: ref,
+                                        key: '$keyPrefix:${item.id}',
+                                        message: 'Deleted ${item.name}',
+                                        commit: () => onDelete(item.id),
+                                        restore: () => onRestore(item.id),
+                                      ),
+                                    ),
+                                  ],
                                 )
                               : null,
                         );

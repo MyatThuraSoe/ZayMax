@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
+import '../../../../core/undo/undo_service.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -70,6 +71,10 @@ class CustomersPage extends ConsumerWidget {
                               numeric: true,
                             ),
                             DataColumn(label: Text(l10n.status)),
+                            if (canManage)
+                              const DataColumn(
+                                label: SizedBox.shrink(),
+                              ),
                           ],
                           rows: [
                             for (final customer in rows)
@@ -93,6 +98,33 @@ class CustomersPage extends ConsumerWidget {
                                       visualDensity: VisualDensity.compact,
                                     ),
                                   ),
+                                  if (canManage)
+                                    DataCell(
+                                      IconButton(
+                                        tooltip: l10n.delete,
+                                        icon: const Icon(Icons.delete_outline),
+                                        onPressed: () => showUndoDeleteSnackBar(
+                                          context: context,
+                                          ref: ref,
+                                          key: 'customer:${customer.id}',
+                                          message: l10n.deletedItem(
+                                            customer.name,
+                                          ),
+                                          commit: () => ref
+                                              .read(
+                                                customerActionsProvider,
+                                              )
+                                              .deleteCustomer(customer.id),
+                                          restore: () => ref
+                                              .read(
+                                                customerActionsProvider,
+                                              )
+                                              .restoreCustomer(
+                                                customer.id,
+                                              ),
+                                        ),
+                                      ),
+                                    ),
                                 ],
                               ),
                           ],

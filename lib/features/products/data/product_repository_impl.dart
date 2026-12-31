@@ -1,9 +1,16 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/audit/audit_event_writer.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
+import '../../../core/permissions/permission_check.dart';
+import '../../../core/permissions/permissions.dart';
+import '../../../core/sync/data/device_identity.dart';
+import '../../../core/sync/data/sync_outbox_repository_impl.dart';
+import '../../../core/sync/data/sync_outbox_writer.dart';
+import '../../../core/sync/domain/sync_entities.dart';
 import '../../../core/utils/result.dart';
 import '../domain/entities/catalog_entities.dart';
 import '../domain/repositories/product_repository.dart';
@@ -12,6 +19,8 @@ class _BarcodeConflictException implements Exception {
   const _BarcodeConflictException(this.sku);
   final String sku;
 }
+
+enum _LookupKind { category, brand, unit }
 
 class ProductRepositoryImpl implements ProductRepository {
   ProductRepositoryImpl(this._database);
@@ -695,6 +704,210 @@ class ProductRepositoryImpl implements ProductRepository {
           ),
         );
     return Success(unitId);
+  }
+
+  @override
+  Future<Result<void>> deleteCategory({
+    required String organizationId,
+    required String userId,
+    required String categoryId,
+  }) =>
+      _setLookupDeleted(
+        organizationId: organizationId,
+        userId: userId,
+        kind: _LookupKind.category,
+        id: categoryId,
+        deleted: true,
+      );
+
+  @override
+  Future<Result<void>> restoreCategory({
+    required String organizationId,
+    required String userId,
+    required String categoryId,
+  }) =>
+      _setLookupDeleted(
+        organizationId: organizationId,
+        userId: userId,
+        kind: _LookupKind.category,
+        id: categoryId,
+        deleted: false,
+      );
+
+  @override
+  Future<Result<void>> deleteBrand({
+    required String organizationId,
+    required String userId,
+    required String brandId,
+  }) =>
+      _setLookupDeleted(
+        organizationId: organizationId,
+        userId: userId,
+        kind: _LookupKind.brand,
+        id: brandId,
+        deleted: true,
+      );
+
+  @override
+  Future<Result<void>> restoreBrand({
+    required String organizationId,
+    required String userId,
+    required String brandId,
+  }) =>
+      _setLookupDeleted(
+        organizationId: organizationId,
+        userId: userId,
+        kind: _LookupKind.brand,
+        id: brandId,
+        deleted: false,
+      );
+
+  @override
+  Future<Result<void>> deleteUnit({
+    required String organizationId,
+    required String userId,
+    required String unitId,
+  }) =>
+      _setLookupDeleted(
+        organizationId: organizationId,
+        userId: userId,
+        kind: _LookupKind.unit,
+        id: unitId,
+        deleted: true,
+      );
+
+  @override
+  Future<Result<void>> restoreUnit({
+    required String organizationId,
+    required String userId,
+    required String unitId,
+  }) =>
+      _setLookupDeleted(
+        organizationId: organizationId,
+        userId: userId,
+        kind: _LookupKind.unit,
+        id: unitId,
+        deleted: false,
+      );
+
+  Future<Result<void>> _setLookupDeleted({
+    required String organizationId,
+    required String userId,
+    required _LookupKind kind,
+    required String id,
+    required bool deleted,
+  }) async {
+    try {
+      final allowed = await PermissionCheck(_database).has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.deleteProducts.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure('You are not allowed to delete catalog records.'),
+        );
+      }
+      final deviceId = await DeviceIdentityService(_database).getOrCreate();
+      final now = DateTime.now();
+      final changed = await _database.transaction<bool>(() async {
+        switch (kind) {
+          case _LookupKind.category:
+            final current = await (_database.select(_database.categories)
+                  ..where(
+                    (t) =>
+                        t.id.equals(id) &
+                        t.organizationId.equals(organizationId),
+                  ))
+                .getSingleOrNull();
+            if (current == null) return false;
+            await (_database.update(_database.categories)
+                  ..where((t) => t.id.equals(id)))
+                .write(
+              CategoriesCompanion(
+                deletedAt: Value(deleted ? now : null),
+                updatedAt: Value(now),
+              ),
+            );
+          case _LookupKind.brand:
+            final current = await (_database.select(_database.brands)
+                  ..where(
+                    (t) =>
+                        t.id.equals(id) &
+                        t.organizationId.equals(organizationId),
+                  ))
+                .getSingleOrNull();
+            if (current == null) return false;
+            await (_database.update(_database.brands)
+                  ..where((t) => t.id.equals(id)))
+                .write(
+              BrandsCompanion(
+                deletedAt: Value(deleted ? now : null),
+                updatedAt: Value(now),
+              ),
+            );
+          case _LookupKind.unit:
+            final current = await (_database.select(_database.units)
+                  ..where(
+                    (t) =>
+                        t.id.equals(id) &
+                        t.organizationId.equals(organizationId),
+                  ))
+                .getSingleOrNull();
+            if (current == null) return false;
+            await (_database.update(_database.units)
+                  ..where((t) => t.id.equals(id)))
+                .write(
+              UnitsCompanion(
+                deletedAt: Value(deleted ? now : null),
+                updatedAt: Value(now),
+              ),
+            );
+        }
+        final entityType = kind.name;
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: null,
+          actorUserId: userId,
+          action: deleted
+              ? '${entityType.toUpperCase()}_DELETED'
+              : '${entityType.toUpperCase()}_RESTORED',
+          entityType: entityType,
+          entityId: id,
+          occurredAt: now,
+          details: {'deleted': deleted},
+        );
+        await SyncOutboxWriter(SyncOutboxRepositoryImpl(_database)).enqueue(
+          organizationId: organizationId,
+          entityType: entityType,
+          entityId: id,
+          operation: deleted ? SyncOperation.delete : SyncOperation.upsert,
+          payload: {
+            'id': id,
+            'deleted': deleted,
+            'updated_at': now.toIso8601String(),
+          },
+          baseVersion: 0,
+          localVersion: 1,
+          deviceId: deviceId,
+          userId: userId,
+        );
+        return true;
+      });
+      if (!changed) {
+        return const FailureResult(NotFoundFailure('Record not found.'));
+      }
+      return const Success(null);
+    } catch (error, stack) {
+      AppLogger.error(
+        'Catalog lookup mutation failed',
+        error: error,
+        stackTrace: stack,
+      );
+      return const FailureResult(
+        DatabaseFailure('Could not update the catalog record.'),
+      );
+    }
   }
 
   @override

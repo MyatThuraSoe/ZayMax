@@ -22,6 +22,7 @@ class ExpenseDraft {
     this.paymentMethod = 'cash',
     this.reference,
     this.note,
+    this.attachmentPath,
     required this.idempotencyKey,
   });
   final String categoryId;
@@ -31,6 +32,7 @@ class ExpenseDraft {
   final String paymentMethod;
   final String? reference;
   final String? note;
+  final String? attachmentPath;
   final String idempotencyKey;
 }
 
@@ -44,6 +46,7 @@ class ExpenseSummary {
     required this.paymentMethod,
     required this.incurredAt,
     required this.createdByName,
+    this.attachmentPath,
   });
   final String id;
   final String categoryName;
@@ -52,6 +55,7 @@ class ExpenseSummary {
   final String paymentMethod;
   final DateTime incurredAt;
   final String createdByName;
+  final String? attachmentPath;
 }
 
 @immutable

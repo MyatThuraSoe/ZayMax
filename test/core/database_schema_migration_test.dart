@@ -160,8 +160,10 @@ void main() {
     legacy.execute('DROP TABLE drawer_operations');
     legacy.execute('DROP TABLE cash_shifts');
     legacy.execute('DROP TABLE organization_settings');
-    // Remove Phase C (v25) objects that were created with the current schema
-    // so this fixture reflects a real v22 database.
+    legacy.execute('DROP TABLE IF EXISTS backup_metadata');
+    // Remove Phase D (v26) and Phase C (v25) objects that were created with the
+    // current schema so this fixture reflects a real v22 database.
+    legacy.execute('ALTER TABLE expenses DROP COLUMN attachment_path');
     for (final table in [
       'stock_count_lines',
       'stock_count_sheets',
@@ -314,6 +316,8 @@ void main() {
     await current.close();
 
     final legacy = sqlite3.open(file.path);
+    legacy.execute('DROP TABLE IF EXISTS backup_metadata');
+    legacy.execute('ALTER TABLE expenses DROP COLUMN attachment_path');
     for (final table in [
       'stock_count_lines',
       'stock_count_sheets',
@@ -443,5 +447,257 @@ void main() {
     expect(pairs, contains('role-branch-manager:manage_price_lists'));
     expect(pairs, contains('role-branch-manager:manage_stock_counts'));
     expect(pairs, contains('role-inventory-staff:manage_stock_counts'));
+  });
+
+  test('schema v25 migration adds attachment path and backup metadata',
+      () async {
+    final directory =
+        await Directory.systemTemp.createTemp('zaymax-v26-migration-');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}\\legacy.sqlite');
+    final current = AppDatabase.forTesting(NativeDatabase(file));
+    await current.customSelect('SELECT 1').get();
+    await current.close();
+
+    final legacy = sqlite3.open(file.path);
+    legacy.execute('DROP TABLE IF EXISTS backup_metadata');
+    legacy.execute('ALTER TABLE expenses DROP COLUMN attachment_path');
+    legacy.execute('''
+      INSERT INTO organizations (id, name, owner_user_id, created_at, updated_at)
+      VALUES ('legacy-org', 'Legacy Org', 'legacy-user',
+              '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000')
+    ''');
+    legacy.execute('''
+      INSERT INTO users (
+        id, username, display_name, password_hash, created_at, updated_at
+      ) VALUES ('legacy-user', 'legacy', 'Legacy User', 'hash',
+                '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000')
+    ''');
+    legacy.execute('''
+      INSERT INTO branches (id, organization_id, name, created_at, updated_at)
+      VALUES ('legacy-branch', 'legacy-org', 'Main',
+              '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000')
+    ''');
+    legacy.execute('''
+      INSERT INTO expense_categories (id, organization_id, name, created_at,
+                                      updated_at)
+      VALUES ('legacy-cat', 'legacy-org', 'Rent',
+              '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000')
+    ''');
+    legacy.execute('''
+      INSERT INTO expenses (
+        id, organization_id, branch_id, category_id, description,
+        amount_minor, idempotency_key, created_by, incurred_at, created_at,
+        updated_at
+      ) VALUES (
+        'legacy-expense', 'legacy-org', 'legacy-branch', 'legacy-cat',
+        'January rent', 50000, 'expense-key', 'legacy-user',
+        '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000',
+        '2026-01-01T00:00:00.000'
+      )
+    ''');
+    legacy.execute('PRAGMA user_version = 25');
+    legacy.close();
+
+    final migrated = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(migrated.close);
+    final tables = await migrated
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .get();
+    expect(
+      tables.map((row) => row.read<String>('name')),
+      contains('backup_metadata'),
+    );
+    final columns =
+        await migrated.customSelect('PRAGMA table_info(expenses)').get();
+    expect(
+      columns.map((row) => row.read<String>('name')),
+      contains('attachment_path'),
+    );
+    final expense = await migrated.customSelect(
+      'SELECT description, attachment_path FROM expenses WHERE id = ?',
+      variables: [Variable.withString('legacy-expense')],
+    ).getSingle();
+    expect(expense.read<String>('description'), 'January rent');
+    expect(expense.read<String?>('attachment_path'), null);
+    final indexes = await migrated
+        .customSelect('PRAGMA index_list("backup_metadata")')
+        .get();
+    expect(
+      indexes.map((row) => row.read<String>('name')),
+      contains('idx_backup_metadata_updated'),
+    );
+  });
+
+  test('full chain v22 to v26 preserves seeded data', () async {
+    final directory =
+        await Directory.systemTemp.createTemp('zaymax-v22-v26-chain-');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}\\legacy.sqlite');
+    final current = AppDatabase.forTesting(NativeDatabase(file));
+    await current.customSelect('SELECT 1').get();
+    await current.close();
+
+    final legacy = sqlite3.open(file.path);
+    for (final index in [
+      'idx_cash_shifts_open_per_cashier',
+      'idx_cash_shifts_org_opened',
+      'idx_drawer_operations_shift',
+      'idx_sales_shift',
+      'idx_sale_returns_shift',
+      'idx_customer_transactions_shift',
+      'idx_financial_transactions_shift',
+    ]) {
+      legacy.execute('DROP INDEX IF EXISTS $index');
+    }
+    legacy.execute('DROP TABLE IF EXISTS drawer_operations');
+    legacy.execute('DROP TABLE IF EXISTS cash_shifts');
+    legacy.execute('DROP TABLE IF EXISTS organization_settings');
+    legacy.execute('DROP TABLE IF EXISTS backup_metadata');
+    for (final table in [
+      'stock_count_lines',
+      'stock_count_sheets',
+      'price_list_items',
+      'price_lists',
+      'promotion_tiers',
+      'promotions',
+    ]) {
+      legacy.execute('DROP TABLE IF EXISTS $table');
+    }
+    for (final statement in [
+      'ALTER TABLE expenses DROP COLUMN attachment_path',
+      'ALTER TABLE users DROP COLUMN locked_until',
+      'ALTER TABLE users DROP COLUMN failed_login_count',
+      'ALTER TABLE sales DROP COLUMN voided_at',
+      'ALTER TABLE sales DROP COLUMN voided_by',
+      'ALTER TABLE sales DROP COLUMN void_reason',
+      'ALTER TABLE sales DROP COLUMN shift_id',
+      'ALTER TABLE sale_returns DROP COLUMN shift_id',
+      'ALTER TABLE customer_transactions DROP COLUMN shift_id',
+      'ALTER TABLE financial_transactions DROP COLUMN shift_id',
+      'ALTER TABLE product_variants DROP COLUMN has_expiry',
+      'ALTER TABLE product_variants DROP COLUMN expiry_date',
+      'ALTER TABLE sale_items DROP COLUMN promotion_id',
+      'ALTER TABLE sale_items DROP COLUMN promotion_saving_minor',
+      'ALTER TABLE sales DROP COLUMN price_list_id',
+      'ALTER TABLE stock_adjustments DROP COLUMN reason_code',
+      'ALTER TABLE stock_movements DROP COLUMN reason_code',
+    ]) {
+      legacy.execute(statement);
+    }
+    for (final code in [
+      'manage_shifts',
+      'void_sales',
+      'view_audit_logs',
+      'manage_promotions',
+      'manage_price_lists',
+      'manage_stock_counts',
+    ]) {
+      legacy.execute(
+        'DELETE FROM role_permissions WHERE permission_code = ?',
+        [code],
+      );
+      legacy.execute('DELETE FROM permissions WHERE code = ?', [code]);
+    }
+    legacy.execute('''
+      INSERT INTO users (
+        id, username, display_name, password_hash, created_at, updated_at
+      ) VALUES ('legacy-user', 'legacy', 'Legacy User', 'hash',
+                '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000')
+    ''');
+    legacy.execute('''
+      INSERT INTO organizations (
+        id, name, owner_user_id, created_at, updated_at
+      ) VALUES ('legacy-org', 'Legacy Org', 'legacy-user',
+                '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000')
+    ''');
+    legacy.execute('''
+      INSERT INTO branches (id, organization_id, name, is_main, created_at,
+                            updated_at)
+      VALUES ('legacy-branch', 'legacy-org', 'Main', 1,
+              '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000')
+    ''');
+    legacy.execute('''
+      INSERT INTO customers (
+        id, organization_id, name, is_active, created_at, updated_at
+      ) VALUES ('legacy-customer', 'legacy-org', 'Daw Hla', 1,
+                '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000')
+    ''');
+    legacy.execute('''
+      INSERT INTO product_variants (
+        id, organization_id, product_id, name, sku, cost_price_minor,
+        selling_price_minor, low_stock_threshold, is_active, created_at,
+        updated_at
+      ) VALUES ('legacy-variant', 'legacy-org', 'legacy-product', 'Default',
+                'SKU-1', 1000, 1500, 5, 1, '2026-01-01T00:00:00.000',
+                '2026-01-01T00:00:00.000')
+    ''');
+    legacy.execute('''
+      INSERT INTO stock_adjustments (
+        id, organization_id, branch_id, reason, note, created_at
+      ) VALUES ('legacy-adjustment', 'legacy-org', 'legacy-branch',
+                'Breakage', NULL, '2026-01-01T00:00:00.000')
+    ''');
+    legacy.execute('''
+      INSERT INTO expense_categories (
+        id, organization_id, name, is_active, created_at, updated_at
+      ) VALUES ('legacy-cat', 'legacy-org', 'Utilities', 1,
+                '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000')
+    ''');
+    legacy.execute('''
+      INSERT INTO expenses (
+        id, organization_id, branch_id, category_id, description,
+        amount_minor, idempotency_key, created_by, incurred_at, created_at,
+        updated_at
+      ) VALUES (
+        'legacy-expense', 'legacy-org', 'legacy-branch', 'legacy-cat',
+        'Power bill', 25000, 'legacy-expense-key', 'legacy-user',
+        '2026-01-01T00:00:00.000', '2026-01-01T00:00:00.000',
+        '2026-01-01T00:00:00.000'
+      )
+    ''');
+    legacy.execute('PRAGMA user_version = 22');
+    legacy.close();
+
+    final migrated = AppDatabase.forTesting(NativeDatabase(file));
+    addTearDown(migrated.close);
+    final customer = await migrated.customSelect(
+      'SELECT name, credit_limit_minor FROM customers WHERE id = ?',
+      variables: [Variable.withString('legacy-customer')],
+    ).getSingle();
+    expect(customer.read<String>('name'), 'Daw Hla');
+    expect(customer.read<int>('credit_limit_minor'), 0);
+
+    final expense = await migrated.customSelect(
+      'SELECT description, attachment_path FROM expenses WHERE id = ?',
+      variables: [Variable.withString('legacy-expense')],
+    ).getSingle();
+    expect(expense.read<String>('description'), 'Power bill');
+    expect(expense.read<String?>('attachment_path'), null);
+
+    final adjustment = await migrated.customSelect(
+      'SELECT reason_code, note FROM stock_adjustments WHERE id = ?',
+      variables: [Variable.withString('legacy-adjustment')],
+    ).getSingle();
+    expect(adjustment.read<String>('reason_code'), 'other');
+    expect(adjustment.read<String?>('note'), 'Breakage');
+
+    final version =
+        await migrated.customSelect('PRAGMA user_version').getSingle();
+    expect(version.data.values.first, 26);
+
+    final tables = await migrated
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .get();
+    expect(
+      tables.map((row) => row.read<String>('name')),
+      containsAll([
+        'cash_shifts',
+        'organization_settings',
+        'promotions',
+        'stock_count_sheets',
+        'backup_metadata',
+      ]),
+    );
   });
 }

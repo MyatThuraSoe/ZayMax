@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
+import '../../../../core/undo/undo_service.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../l10n/app_localizations.dart';
@@ -142,6 +143,22 @@ class SuppliersPage extends ConsumerWidget {
                                       ? Icons.archive_outlined
                                       : Icons.unarchive_outlined,
                                 ),
+                              ),
+                              IconButton(
+                                tooltip: l10n.delete,
+                                onPressed: () => showUndoDeleteSnackBar(
+                                  context: context,
+                                  ref: ref,
+                                  key: 'supplier:${supplier.id}',
+                                  message: l10n.deletedItem(supplier.name),
+                                  commit: () => ref
+                                      .read(purchaseActionsProvider)
+                                      .deleteSupplier(supplier.id),
+                                  restore: () => ref
+                                      .read(purchaseActionsProvider)
+                                      .restoreSupplier(supplier.id),
+                                ),
+                                icon: const Icon(Icons.delete_outline),
                               ),
                             ],
                           ],

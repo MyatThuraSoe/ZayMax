@@ -31,6 +31,18 @@ abstract interface class CustomerRepository {
     required bool isActive,
   });
 
+  Future<Result<void>> deleteCustomer({
+    required String organizationId,
+    required String userId,
+    required String customerId,
+  });
+
+  Future<Result<void>> restoreCustomer({
+    required String organizationId,
+    required String userId,
+    required String customerId,
+  });
+
   Future<Result<void>> recordPayment({
     required String organizationId,
     required String userId,

@@ -4,6 +4,7 @@ import '../../../../core/errors/app_failure.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/sync/providers/sync_providers.dart';
+import '../../../../core/undo/undo_service.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../data/price_list_repository_impl.dart';
@@ -17,7 +18,15 @@ final priceListRepositoryProvider = Provider<PriceListRepository>((ref) {
 final priceListsProvider = StreamProvider<List<PriceListSummary>>((ref) {
   final organizationId = ref.watch(sessionControllerProvider).business?.id;
   if (organizationId == null) return Stream.value(const []);
-  return ref.watch(priceListRepositoryProvider).watchPriceLists(organizationId);
+  final hidden = ref.watch(undoControllerProvider);
+  return ref
+      .watch(priceListRepositoryProvider)
+      .watchPriceLists(organizationId)
+      .map(
+        (items) => items
+            .where((item) => !hidden.contains('priceList:${item.id}'))
+            .toList(),
+      );
 });
 
 final priceListDetailProvider =

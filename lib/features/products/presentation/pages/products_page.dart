@@ -22,6 +22,7 @@ class ProductsPage extends ConsumerStatefulWidget {
 
 class _ProductsPageState extends ConsumerState<ProductsPage> {
   final _search = TextEditingController();
+  bool _urlSyncPending = false;
 
   @override
   void initState() {
@@ -29,6 +30,55 @@ class _ProductsPageState extends ConsumerState<ProductsPage> {
     Future.microtask(
       () => ref.read(productActionsProvider).ensureDefaultUnits(),
     );
+    _initFilterFromUrl();
+    _search.text = ref.read(productFilterProvider).query;
+    ref.listen(productFilterProvider, (_, filter) {
+      if (!_urlSyncPending) {
+        _urlSyncPending = true;
+        _updateUrlFromFilter(filter);
+        _urlSyncPending = false;
+      }
+    });
+  }
+
+  void _initFilterFromUrl() {
+    final params =
+        GoRouter.of(context).routeInformationProvider.value.uri.queryParameters;
+    final controller = ref.read(productFilterProvider.notifier);
+    if (params.containsKey('query')) {
+      controller.setQuery(params['query']!);
+    }
+    if (params.containsKey('category')) {
+      final cat = params['category']!;
+      controller.setCategory(cat == 'null' || cat.isEmpty ? null : cat);
+    }
+    if (params.containsKey('activeOnly')) {
+      if (params['activeOnly'] == 'true') {
+        controller.toggleActiveOnly();
+      }
+    }
+  }
+
+  void _updateUrlFromFilter(ProductFilter filter) {
+    final router = GoRouter.of(context);
+    final params = <String, String>{
+      'query': filter.query,
+      if (filter.categoryId != null) 'category': filter.categoryId!,
+      'activeOnly': filter.activeOnly.toString(),
+    };
+    final current =
+        router.routeInformationProvider.value.uri.queryParameters;
+    final differs =
+        current['query'] != filter.query ||
+        current['category'] != filter.categoryId ||
+        current['activeOnly'] != filter.activeOnly.toString();
+    if (differs) {
+      router.replace(
+        router.routeInformationProvider.value.uri
+            .replace(queryParameters: params)
+            .toString(),
+      );
+    }
   }
 
   @override

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
+import '../../../../core/undo/undo_service.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
@@ -177,20 +178,13 @@ Future<void> _delete(
   WidgetRef ref,
   PriceListSummary list,
 ) async {
-  final result = await ref.read(priceListActionsProvider).delete(list.id);
-  if (!context.mounted) return;
-  result.fold(
-    (failure) => _snack(context, failure.message),
-    (_) => ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('${list.name} deleted.'),
-        duration: const Duration(seconds: 5),
-        action: SnackBarAction(
-          label: 'Undo',
-          onPressed: () => ref.read(priceListActionsProvider).restore(list.id),
-        ),
-      ),
-    ),
+  showUndoDeleteSnackBar(
+    context: context,
+    ref: ref,
+    key: 'priceList:${list.id}',
+    message: '${list.name} deleted.',
+    commit: () => ref.read(priceListActionsProvider).delete(list.id),
+    restore: () => ref.read(priceListActionsProvider).restore(list.id),
   );
 }
 

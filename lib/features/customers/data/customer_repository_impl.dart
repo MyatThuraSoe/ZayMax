@@ -8,6 +8,10 @@ import '../../../core/logging/app_logger.dart';
 import '../../../core/permissions/branch_access.dart';
 import '../../../core/permissions/permission_check.dart';
 import '../../../core/permissions/permissions.dart';
+import '../../../core/sync/data/device_identity.dart';
+import '../../../core/sync/data/sync_outbox_repository_impl.dart';
+import '../../../core/sync/data/sync_outbox_writer.dart';
+import '../../../core/sync/domain/sync_entities.dart';
 import '../../../core/utils/result.dart';
 import '../../shifts/domain/services/shift_attribution.dart';
 import '../domain/entities/customer_entities.dart';
@@ -472,6 +476,111 @@ class CustomerRepositoryImpl implements CustomerRepository {
     } catch (error, stack) {
       AppLogger.error(
         'Could not update customer.',
+        error: error,
+        stackTrace: stack,
+      );
+      return const FailureResult(DatabaseFailure('Could not update customer.'));
+    }
+  }
+
+  @override
+  Future<Result<void>> deleteCustomer({
+    required String organizationId,
+    required String userId,
+    required String customerId,
+  }) =>
+      _setCustomerDeleted(
+        organizationId: organizationId,
+        userId: userId,
+        customerId: customerId,
+        deleted: true,
+      );
+
+  @override
+  Future<Result<void>> restoreCustomer({
+    required String organizationId,
+    required String userId,
+    required String customerId,
+  }) =>
+      _setCustomerDeleted(
+        organizationId: organizationId,
+        userId: userId,
+        customerId: customerId,
+        deleted: false,
+      );
+
+  Future<Result<void>> _setCustomerDeleted({
+    required String organizationId,
+    required String userId,
+    required String customerId,
+    required bool deleted,
+  }) async {
+    try {
+      final allowed = await _permissions.has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.manageCustomers.code,
+      );
+      if (!allowed) {
+        return const FailureResult(
+          PermissionFailure('You do not have permission to manage customers.'),
+        );
+      }
+      final deviceId = await DeviceIdentityService(_database).getOrCreate();
+      final now = DateTime.now();
+      final changed = await _database.transaction<bool>(() async {
+        final current = await (_database.select(_database.customers)
+              ..where(
+                (row) =>
+                    row.id.equals(customerId) &
+                    row.organizationId.equals(organizationId),
+              ))
+            .getSingleOrNull();
+        if (current == null) return false;
+        await (_database.update(_database.customers)
+              ..where((row) => row.id.equals(customerId)))
+            .write(
+          CustomersCompanion(
+            deletedAt: Value(deleted ? now : null),
+            isActive: Value(deleted ? false : true),
+            updatedAt: Value(now),
+            version: Value(current.version + 1),
+          ),
+        );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: null,
+          actorUserId: userId,
+          action: deleted ? 'CUSTOMER_DELETED' : 'CUSTOMER_RESTORED',
+          entityType: 'customer',
+          entityId: customerId,
+          occurredAt: now,
+          details: {'deleted': deleted},
+        );
+        await SyncOutboxWriter(SyncOutboxRepositoryImpl(_database)).enqueue(
+          organizationId: organizationId,
+          entityType: 'customer',
+          entityId: customerId,
+          operation: deleted ? SyncOperation.delete : SyncOperation.upsert,
+          payload: {
+            'id': customerId,
+            'deleted': deleted,
+            'updated_at': now.toIso8601String(),
+          },
+          baseVersion: current.version,
+          localVersion: current.version + 1,
+          deviceId: deviceId,
+          userId: userId,
+        );
+        return true;
+      });
+      if (!changed) {
+        return const FailureResult(NotFoundFailure('Customer not found.'));
+      }
+      return const Success(null);
+    } catch (error, stack) {
+      AppLogger.error(
+        'Could not change customer deletion state.',
         error: error,
         stackTrace: stack,
       );

@@ -6,6 +6,7 @@ import '../../../../core/errors/app_failure.dart';
 import '../../../../core/permissions/permissions.dart';
 import '../../../../core/providers/core_providers.dart';
 import '../../../../core/sync/providers/sync_providers.dart';
+import '../../../../core/undo/undo_service.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
 import '../../data/purchase_repository_impl.dart';
@@ -45,19 +46,35 @@ final purchaseProductsProvider = StreamProvider<List<PurchaseProduct>>((ref) {
 final supplierManagementProvider = StreamProvider<List<SupplierSummary>>((ref) {
   final organizationId = ref.watch(sessionControllerProvider).business?.id;
   if (organizationId == null) return Stream.value(const []);
-  return ref.watch(purchaseRepositoryProvider).watchSuppliers(
+  final hidden = ref.watch(undoControllerProvider);
+  return ref
+      .watch(purchaseRepositoryProvider)
+      .watchSuppliers(
         organizationId: organizationId,
         query: ref.watch(supplierSearchProvider),
         includeInactive: true,
+      )
+      .map(
+        (items) => items
+            .where((item) => !hidden.contains('supplier:${item.id}'))
+            .toList(),
       );
 });
 
 final suppliersProvider = StreamProvider<List<SupplierSummary>>((ref) {
   final organizationId = ref.watch(sessionControllerProvider).business?.id;
   if (organizationId == null) return Stream.value(const []);
-  return ref.watch(purchaseRepositoryProvider).watchSuppliers(
+  final hidden = ref.watch(undoControllerProvider);
+  return ref
+      .watch(purchaseRepositoryProvider)
+      .watchSuppliers(
         organizationId: organizationId,
         query: ref.watch(supplierSearchProvider),
+      )
+      .map(
+        (items) => items
+            .where((item) => !hidden.contains('supplier:${item.id}'))
+            .toList(),
       );
 });
 
@@ -266,6 +283,46 @@ class PurchaseActions {
           userId: userId,
           supplierId: supplierId,
           isActive: isActive,
+        );
+  }
+
+  Future<Result<void>> deleteSupplier(String supplierId) {
+    final session = _ref.read(sessionControllerProvider);
+    final organizationId = session.business?.id;
+    final userId = session.user?.id;
+    if (organizationId == null ||
+        userId == null ||
+        !session.can(ZxPermission.managePurchases.code)) {
+      return Future.value(
+        const FailureResult(
+          PermissionFailure('You are not allowed to manage suppliers.'),
+        ),
+      );
+    }
+    return _ref.read(purchaseRepositoryProvider).deleteSupplier(
+          organizationId: organizationId,
+          userId: userId,
+          supplierId: supplierId,
+        );
+  }
+
+  Future<Result<void>> restoreSupplier(String supplierId) {
+    final session = _ref.read(sessionControllerProvider);
+    final organizationId = session.business?.id;
+    final userId = session.user?.id;
+    if (organizationId == null ||
+        userId == null ||
+        !session.can(ZxPermission.managePurchases.code)) {
+      return Future.value(
+        const FailureResult(
+          PermissionFailure('You are not allowed to manage suppliers.'),
+        ),
+      );
+    }
+    return _ref.read(purchaseRepositoryProvider).restoreSupplier(
+          organizationId: organizationId,
+          userId: userId,
+          supplierId: supplierId,
         );
   }
 
