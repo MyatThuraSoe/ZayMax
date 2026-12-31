@@ -9,7 +9,10 @@ import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../l10n/app_localizations.dart';
 import '../../../authentication/presentation/providers/auth_providers.dart';
+import '../../../settings/domain/entities/organization_settings_entities.dart';
+import '../../../settings/presentation/providers/organization_settings_providers.dart';
 import '../../../settings/presentation/providers/shop_info_providers.dart';
+import '../../../shifts/presentation/providers/shift_providers.dart';
 import '../../domain/entities/sales_entities.dart';
 import '../../domain/services/sale_rules.dart';
 import '../providers/sales_providers.dart';
@@ -40,6 +43,10 @@ class _PosPageState extends ConsumerState<PosPage> {
     final pricing = ref.watch(posCartPricingProvider);
     final shopInfo = ref.watch(shopInfoProvider);
     final session = ref.watch(sessionControllerProvider);
+    final settings = ref.watch(organizationSettingsProvider).value ??
+        OrganizationSettings.defaults;
+    final openShift = ref.watch(openShiftProvider).value;
+    final cashEnabled = !settings.requireOpenShiftForCash || openShift != null;
     final wide = MediaQuery.sizeOf(context).width >= 1250;
     final productPanel = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -107,19 +114,36 @@ class _PosPageState extends ConsumerState<PosPage> {
         ),
       ],
     );
-    final cartPanel = _CartPanel(
-      cart: cart,
-      pricing: pricing,
-      canCheckout: shopInfo.hasValue,
-      pricingError: shopInfo.hasError
-          ? 'Shop pricing could not be loaded: ${shopInfo.error}'
-          : null,
-      canDiscount: session.can(ZxPermission.applyDiscounts.code),
-      onCustomer: _chooseCustomer,
-      onDiscount: _setDiscount,
-      onCheckout: _checkout,
-      onHold: _holdCart,
-      onHeldCarts: _showHeldCarts,
+    final cartPanel = Column(
+      children: [
+        if (!cashEnabled)
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.info_outline),
+              title: const Text('Open a shift to accept cash payments.'),
+              trailing: TextButton(
+                onPressed: () => context.go('/shift'),
+                child: const Text('Manage shift'),
+              ),
+            ),
+          ),
+        Expanded(
+          child: _CartPanel(
+            cart: cart,
+            pricing: pricing,
+            canCheckout: shopInfo.hasValue,
+            pricingError: shopInfo.hasError
+                ? 'Shop pricing could not be loaded: ${shopInfo.error}'
+                : null,
+            canDiscount: session.can(ZxPermission.applyDiscounts.code),
+            onCustomer: _chooseCustomer,
+            onDiscount: _setDiscount,
+            onCheckout: _checkout,
+            onHold: _holdCart,
+            onHeldCarts: _showHeldCarts,
+          ),
+        ),
+      ],
     );
 
     return CallbackShortcuts(
@@ -190,10 +214,21 @@ class _PosPageState extends ConsumerState<PosPage> {
   }
 
   Future<void> _setDiscount() async {
+    final session = ref.read(sessionControllerProvider);
+    final settings = ref.read(organizationSettingsProvider).value ??
+        OrganizationSettings.defaults;
+    final isOwner = await ref.read(currentMembershipIsOwnerProvider.future);
+    if (!mounted) return;
+    final capBasisPoints = isOwner
+        ? 10000
+        : session.can(ZxPermission.manageShifts.code)
+            ? settings.discountMaxPercentManagerBp
+            : settings.discountMaxPercentCashierBp;
     final discount = await showDialog<SaleDiscountDraft?>(
       context: context,
       builder: (_) => _DiscountDialog(
         subtotalMinor: ref.read(posCartProvider).subtotalMinor,
+        maxDiscountBasisPoints: capBasisPoints,
       ),
     );
     if (discount != null) {
@@ -233,6 +268,13 @@ class _PosPageState extends ConsumerState<PosPage> {
     }
   }
 
+  bool get _cashPaymentsEnabled {
+    final settings = ref.read(organizationSettingsProvider).value ??
+        OrganizationSettings.defaults;
+    return !settings.requireOpenShiftForCash ||
+        ref.read(openShiftProvider).value != null;
+  }
+
   Future<void> _checkout() async {
     final cart = ref.read(posCartProvider);
     final pricing = ref.read(posCartPricingProvider);
@@ -249,6 +291,7 @@ class _PosPageState extends ConsumerState<PosPage> {
         totalMinor: pricing.totalMinor,
         creditAvailableMinor:
             creditAvailableMinor > 0 ? creditAvailableMinor : 0,
+        cashEnabled: _cashPaymentsEnabled,
       ),
     );
     if (payments == null) return;
@@ -781,8 +824,12 @@ class _CustomerDialog extends ConsumerWidget {
 }
 
 class _DiscountDialog extends StatefulWidget {
-  const _DiscountDialog({required this.subtotalMinor});
+  const _DiscountDialog({
+    required this.subtotalMinor,
+    required this.maxDiscountBasisPoints,
+  });
   final int subtotalMinor;
+  final int maxDiscountBasisPoints;
 
   @override
   State<_DiscountDialog> createState() => _DiscountDialogState();
@@ -862,10 +909,19 @@ class _DiscountDialogState extends State<_DiscountDialog> {
       reason: _reason.text,
     );
     try {
-      SaleRules.discountAmount(
+      final discountMinor = SaleRules.discountAmount(
         subtotalMinor: widget.subtotalMinor,
         discount: draft,
       );
+      final discountBasisPoints =
+          (discountMinor * 10000 + widget.subtotalMinor - 1) ~/
+              widget.subtotalMinor;
+      if (discountBasisPoints > widget.maxDiscountBasisPoints) {
+        final limit = widget.maxDiscountBasisPoints / 100;
+        setState(() => _error =
+            'Discount exceeds the ${limit.toStringAsFixed(limit.truncateToDouble() == limit ? 0 : 1)}% limit.');
+        return;
+      }
       Navigator.pop(context, draft);
     } on ArgumentError catch (error) {
       setState(() => _error = error.message.toString());
@@ -878,25 +934,29 @@ class PosCheckoutDialog extends StatefulWidget {
     super.key,
     required this.totalMinor,
     this.creditAvailableMinor = 0,
+    this.cashEnabled = true,
   });
 
   final int totalMinor;
   final int creditAvailableMinor;
+  final bool cashEnabled;
 
   @override
   State<PosCheckoutDialog> createState() => _PosCheckoutDialogState();
 }
 
 class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
-  final List<_TenderInput> _tenders = [
-    _TenderInput(SalePaymentMethod.cash),
-  ];
+  late final List<_TenderInput> _tenders;
   var _chargeRemainderToAccount = false;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _tenders = [
+      _TenderInput(
+          widget.cashEnabled ? SalePaymentMethod.cash : SalePaymentMethod.card),
+    ];
     _tenders.first.amount.text = widget.totalMinor.toString();
   }
 
@@ -954,14 +1014,16 @@ class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
                               const InputDecoration(labelText: 'Method'),
                           items: [
                             for (final method in SalePaymentMethod.values)
-                              DropdownMenuItem(
-                                value: method,
-                                child: Text(
-                                  method.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                              if (method != SalePaymentMethod.cash ||
+                                  widget.cashEnabled)
+                                DropdownMenuItem(
+                                  value: method,
+                                  child: Text(
+                                    method.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              ),
                           ],
                           onChanged: (method) {
                             if (method != null) {
@@ -1018,7 +1080,9 @@ class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   OutlinedButton(
-                    onPressed: () => _setCashAmount(exact: true),
+                    onPressed: widget.cashEnabled
+                        ? () => _setCashAmount(exact: true)
+                        : null,
                     child: const Text('Exact'),
                   ),
                   OutlinedButton(
@@ -1115,6 +1179,7 @@ class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
   }
 
   void _enterCashKey(String key) {
+    if (!widget.cashEnabled) return;
     var cashIndex = _tenders.indexWhere(
       (tender) => tender.method == SalePaymentMethod.cash,
     );
@@ -1136,6 +1201,7 @@ class _PosCheckoutDialogState extends State<PosCheckoutDialog> {
   }
 
   void _setCashAmount({int? increment, bool exact = false}) {
+    if (!widget.cashEnabled) return;
     if (exact) {
       final nonCashTendered = _tenders
           .where((tender) => tender.method != SalePaymentMethod.cash)

@@ -9,5 +9,5 @@ class AppConfig {
   static const String appVersion = '0.4.0';
   static const String buildDate = 'December 2026';
   static const String databaseName = 'zaymax.sqlite';
-  static const int databaseSchemaVersion = 22;
+  static const int databaseSchemaVersion = 23;
 }

@@ -213,6 +213,8 @@ class SaleReceipt {
     required this.branchName,
     required this.cashierName,
     required this.lines,
+    this.status = 'completed',
+    this.voidReason,
     this.customerName,
     this.note,
   });
@@ -223,7 +225,11 @@ class SaleReceipt {
   final String cashierName;
   final String? customerName;
   final List<SaleReceiptLine> lines;
+  final String status;
+  final String? voidReason;
   final String? note;
+
+  bool get isVoided => status == 'voided';
 }
 
 @immutable

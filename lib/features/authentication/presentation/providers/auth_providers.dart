@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,6 +19,25 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
     ref.watch(appDatabaseProvider),
     ref.watch(passwordHasherProvider),
   );
+});
+
+final currentMembershipIsOwnerProvider = FutureProvider<bool>((ref) async {
+  final session = ref.watch(sessionControllerProvider);
+  final organizationId = session.business?.id;
+  final userId = session.user?.id;
+  if (organizationId == null || userId == null) return false;
+  final database = ref.watch(appDatabaseProvider);
+  final membership = await (database.select(database.memberships)
+        ..where(
+          (row) =>
+              row.organizationId.equals(organizationId) &
+              row.userId.equals(userId) &
+              row.status.equals('active') &
+              row.isOwner.equals(true) &
+              row.deletedAt.isNull(),
+        ))
+      .getSingleOrNull();
+  return membership != null;
 });
 
 enum SessionStatus {

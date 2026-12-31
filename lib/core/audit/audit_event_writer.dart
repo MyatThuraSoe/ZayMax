@@ -30,11 +30,14 @@ class AuditEventWriter {
     for (final entry in details.entries) {
       final value = entry.value;
       if (!_detailKey.hasMatch(entry.key) ||
-          (value != null && value is! num && value is! bool)) {
+          (value != null &&
+              value is! num &&
+              value is! bool &&
+              (value is! String || value.length > 120))) {
         throw ArgumentError.value(
           entry.key,
           'details',
-          'Audit details accept named numeric or boolean values only.',
+          'Audit details accept named numeric, boolean, or short text values.',
         );
       }
       safeDetails[entry.key] = value;

@@ -10,6 +10,20 @@ class AppSettings extends Table {
   Set<Column<Object>> get primaryKey => {key};
 }
 
+/// Organization-scoped settings. Device-level keys stay in [AppSettings].
+@DataClassName('OrganizationSettingRow')
+class OrganizationSettings extends Table {
+  TextColumn get organizationId => text().references(Organizations, #id)();
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+  IntColumn get version => integer().withDefault(const Constant(1))();
+  DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
+  DateTimeColumn get updatedAt => dateTime().clientDefault(DateTime.now)();
+
+  @override
+  Set<Column<Object>> get primaryKey => {organizationId, key};
+}
+
 @DataClassName('UserRow')
 class Users extends Table {
   TextColumn get id => text()();
@@ -21,6 +35,8 @@ class Users extends Table {
   TextColumn get email => text().nullable()();
   TextColumn get phone => text().nullable()();
   BoolColumn get isActive => boolean().withDefault(const Constant(true))();
+  IntColumn get failedLoginCount => integer().withDefault(const Constant(0))();
+  DateTimeColumn get lockedUntil => dateTime().nullable()();
   DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
   DateTimeColumn get updatedAt => dateTime().clientDefault(DateTime.now)();
   DateTimeColumn get deletedAt => dateTime().nullable()();

@@ -1265,4 +1265,55 @@ class AppLocalizationsMy extends AppLocalizations {
 
   @override
   String get thankYouForPurchase => 'ဝယ်ယူအားပေးမှုအတွက် ကျေးဇူးတင်ပါသည်';
+
+  @override
+  String get navCashShift => 'ငွေသားအဆိုင်း';
+
+  @override
+  String get navSystemSettings => 'ဆက်တင်များ';
+
+  @override
+  String get navAuditLogs => 'စစ်ဆေးမှတ်တမ်းများ';
+
+  @override
+  String get cashShiftTitle => 'ငွေသားအဆိုင်း';
+
+  @override
+  String get cashShiftSubtitle =>
+      'ငွေသားအံဆွဲကို စီမံပြီး အဆိုင်းမှတ်တမ်းကို ကြည့်ပါ။';
+
+  @override
+  String get systemSettingsTitle => 'စနစ်ဆက်တင်များ';
+
+  @override
+  String get systemSettingsSubtitle =>
+      'ငွေသားလုပ်ငန်း၊ လျှော့ဈေး၊ အရန်သိမ်းခြင်းနှင့် လုံခြုံရေးကို ပြင်ဆင်ပါ။';
+
+  @override
+  String get auditLogsTitle => 'စစ်ဆေးမှတ်တမ်းများ';
+
+  @override
+  String get auditLogsSubtitle =>
+      'ဤလုပ်ငန်းတွင် ပြုလုပ်ထားသော အရေးကြီးပြောင်းလဲမှုများကို ကြည့်ပါ။';
+
+  @override
+  String shiftOpenChip(Object time) {
+    return 'အဆိုင်းဖွင့်ထားသည် · $time';
+  }
+
+  @override
+  String get shiftOpenWarning =>
+      'ဤအဆိုင်းကို ဖွင့်ထားသည်မှာ ၁၂ နာရီကျော်ပါပြီ။';
+
+  @override
+  String get voidSaleAction => 'အရောင်းပယ်ဖျက်ရန်';
+
+  @override
+  String get voidSaleReasonRequired => 'အကြောင်းပြချက် (လိုအပ်သည်)';
+
+  @override
+  String get saleVoidedNotice => 'အရောင်းကို ပယ်ဖျက်ပြီးပါပြီ။';
+
+  @override
+  String get voidedSaleBanner => 'ပယ်ဖျက်ပြီး';
 }

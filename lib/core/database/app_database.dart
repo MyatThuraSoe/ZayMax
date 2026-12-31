@@ -13,6 +13,7 @@ import 'tables/product_tables.dart';
 import 'tables/purchase_tables.dart';
 import 'tables/return_tables.dart';
 import 'tables/sales_tables.dart';
+import 'tables/shift_tables.dart';
 
 part 'app_database.g.dart';
 
@@ -20,6 +21,9 @@ part 'app_database.g.dart';
   tables: [
     AuditEvents,
     AppSettings,
+    OrganizationSettings,
+    CashShifts,
+    DrawerOperations,
     Users,
     Organizations,
     Branches,
@@ -85,6 +89,7 @@ class AppDatabase extends _$AppDatabase {
           await _createAuditEventGuards();
           await _createActiveBarcodeIndex();
           await _createPerformanceIndexes();
+          await _createShiftIndexes();
         },
         onUpgrade: (migrator, from, to) async {
           AppLogger.info('Migrating database from v$from to v$to');
@@ -293,6 +298,46 @@ WHERE id IN (
             await migrator.createTable(auditEvents);
             await _createAuditEventGuards();
           }
+          if (from < 23) {
+            await migrator.createTable(cashShifts);
+            await migrator.createTable(drawerOperations);
+            await migrator.createTable(organizationSettings);
+            await customStatement(
+              'ALTER TABLE users ADD COLUMN '
+              'failed_login_count INTEGER NOT NULL DEFAULT 0',
+            );
+            await customStatement(
+              'ALTER TABLE users ADD COLUMN locked_until TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE sales ADD COLUMN '
+              'shift_id TEXT REFERENCES cash_shifts(id)',
+            );
+            await customStatement(
+              'ALTER TABLE sales ADD COLUMN void_reason TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE sales ADD COLUMN '
+              'voided_by TEXT REFERENCES users(id)',
+            );
+            await customStatement(
+              'ALTER TABLE sales ADD COLUMN voided_at TEXT',
+            );
+            await customStatement(
+              'ALTER TABLE sale_returns ADD COLUMN '
+              'shift_id TEXT REFERENCES cash_shifts(id)',
+            );
+            await customStatement(
+              'ALTER TABLE customer_transactions ADD COLUMN '
+              'shift_id TEXT REFERENCES cash_shifts(id)',
+            );
+            await customStatement(
+              'ALTER TABLE financial_transactions ADD COLUMN '
+              'shift_id TEXT REFERENCES cash_shifts(id)',
+            );
+            await _createShiftIndexes();
+            await applyPhaseAPermissionBackfill();
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
@@ -349,6 +394,22 @@ WHERE id IN (
       ),
     );
     await _backfillRolePermissions(DefaultRoles.backfillV13);
+  }
+
+  Future<void> applyPhaseAPermissionBackfill() async {
+    for (final permission in [
+      ZxPermission.manageShifts,
+      ZxPermission.voidSales,
+      ZxPermission.viewAuditLogs,
+    ]) {
+      await into(permissions).insertOnConflictUpdate(
+        PermissionsCompanion.insert(
+          code: permission.code,
+          description: permission.label,
+        ),
+      );
+    }
+    await _backfillRolePermissions(DefaultRoles.backfillV23);
   }
 
   Future<void> requireAccountingPeriodOpen({
@@ -459,6 +520,40 @@ END
           'ON purchase_items(purchase_id)',
       'CREATE INDEX IF NOT EXISTS idx_financial_transactions_org_occurred '
           'ON financial_transactions(organization_id, occurred_at)',
+      'CREATE INDEX IF NOT EXISTS idx_sales_branch_completed_at '
+          'ON sales(branch_id, completed_at)',
+      'CREATE INDEX IF NOT EXISTS idx_sales_created_by_completed_at '
+          'ON sales(created_by, completed_at)',
+      'CREATE INDEX IF NOT EXISTS idx_sale_items_variant '
+          'ON sale_items(product_variant_id)',
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_variant_created '
+          'ON stock_movements(product_variant_id, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_financial_transactions_branch_occurred '
+          'ON financial_transactions(branch_id, occurred_at)',
+      'CREATE INDEX IF NOT EXISTS idx_purchases_supplier_created '
+          'ON purchases(supplier_id, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_customers_phone ON customers(phone)',
+    ]) {
+      await customStatement(statement);
+    }
+  }
+
+  Future<void> _createShiftIndexes() async {
+    for (final statement in [
+      'CREATE UNIQUE INDEX IF NOT EXISTS idx_cash_shifts_open_per_cashier '
+          'ON cash_shifts(branch_id, cashier_id) '
+          "WHERE status = 'open' AND deleted_at IS NULL",
+      'CREATE INDEX IF NOT EXISTS idx_cash_shifts_org_opened '
+          'ON cash_shifts(organization_id, opened_at)',
+      'CREATE INDEX IF NOT EXISTS idx_drawer_operations_shift '
+          'ON drawer_operations(shift_id)',
+      'CREATE INDEX IF NOT EXISTS idx_sales_shift ON sales(shift_id)',
+      'CREATE INDEX IF NOT EXISTS idx_sale_returns_shift '
+          'ON sale_returns(shift_id)',
+      'CREATE INDEX IF NOT EXISTS idx_customer_transactions_shift '
+          'ON customer_transactions(shift_id)',
+      'CREATE INDEX IF NOT EXISTS idx_financial_transactions_shift '
+          'ON financial_transactions(shift_id)',
     ]) {
       await customStatement(statement);
     }

@@ -68,6 +68,16 @@ abstract interface class AuthRepository {
     required String membershipId,
     required String newPassword,
   });
+  Future<Result<void>> unlockEmployee({
+    required String callerUserId,
+    required String organizationId,
+    required String membershipId,
+  });
+  Future<Result<EmployeeSalesStats>> employeeSalesStats({
+    required String callerUserId,
+    required String organizationId,
+    required String employeeUserId,
+  });
   Future<Result<void>> changePassword({
     required String userId,
     required String currentPassword,

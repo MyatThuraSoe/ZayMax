@@ -46,4 +46,12 @@ abstract interface class SalesRepository {
     required String organizationId,
     required String saleId,
   });
+
+  Future<Result<void>> voidSale({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required String saleId,
+    required String reason,
+  });
 }

@@ -12,7 +12,8 @@ enum StockMovementType {
   orderReleased('order_released', 'Order cancelled'),
   transferOut('transfer_out', 'Transfer out'),
   transferIn('transfer_in', 'Transfer in'),
-  damaged('damaged', 'Damaged stock');
+  damaged('damaged', 'Damaged stock'),
+  voidRestock('void_restock', 'Void restock');
 
   const StockMovementType(this.code, this.label);
   final String code;
@@ -24,7 +25,8 @@ enum StockMovementType {
         purchaseReceived ||
         customerReturn ||
         orderReleased ||
-        transferIn => true,
+        transferIn ||
+        voidRestock => true,
         _ => false,
       };
 

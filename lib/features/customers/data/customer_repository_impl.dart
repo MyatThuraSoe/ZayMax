@@ -9,6 +9,7 @@ import '../../../core/permissions/branch_access.dart';
 import '../../../core/permissions/permission_check.dart';
 import '../../../core/permissions/permissions.dart';
 import '../../../core/utils/result.dart';
+import '../../shifts/domain/services/shift_attribution.dart';
 import '../domain/entities/customer_entities.dart';
 import '../domain/repositories/customer_repository.dart';
 
@@ -348,6 +349,12 @@ class CustomerRepositoryImpl implements CustomerRepository {
         }
         final now = DateTime.now();
         final balanceAfter = balance - payment.amountMinor;
+        final shiftId = await ShiftAttribution(_database).openShiftIdFor(
+          organizationId: organizationId,
+          branchId: payment.branchId,
+          userId: userId,
+          at: now,
+        );
         await _database.requireAccountingPeriodOpen(
           organizationId: organizationId,
           occurredAt: now,
@@ -366,6 +373,7 @@ class CustomerRepositoryImpl implements CustomerRepository {
                     ? 'Customer balance payment'
                     : 'Customer balance payment · ${_clean(payment.reference)}'),
                 createdBy: Value(userId),
+                shiftId: Value(shiftId),
                 createdAt: Value(now),
               ),
             );
@@ -382,6 +390,7 @@ class CustomerRepositoryImpl implements CustomerRepository {
                 note: Value(_clean(payment.reference)),
                 idempotencyKey: payment.idempotencyKey,
                 createdBy: Value(userId),
+                shiftId: Value(shiftId),
                 occurredAt: now,
               ),
             );

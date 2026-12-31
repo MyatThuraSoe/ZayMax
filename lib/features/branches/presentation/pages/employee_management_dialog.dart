@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/permissions/permissions.dart';
+import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_widgets.dart';
 import '../../../../core/utils/result.dart';
 import '../../../authentication/domain/entities/session_entities.dart';
@@ -141,8 +143,25 @@ class _EmployeeManagementDialogState
                     children: [
                       Text(member.displayName,
                           style: Theme.of(context).textTheme.titleMedium),
-                      Text(
-                          '${member.username} · ${member.isActive ? 'Active' : 'Deactivated'}'),
+                      Wrap(
+                        spacing: AppSpacing.xs,
+                        runSpacing: AppSpacing.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(member.username),
+                          Chip(
+                              label: Text(
+                                  member.isActive ? 'Active' : 'Inactive')),
+                          if (member.lockedUntil != null &&
+                              member.lockedUntil!.isAfter(DateTime.now()))
+                            Chip(
+                              avatar: const Icon(Icons.lock_outline, size: 16),
+                              label: Text(
+                                'Locked ${((member.lockedUntil!.difference(DateTime.now()).inSeconds + 59) ~/ 60)} min',
+                              ),
+                            ),
+                        ],
+                      ),
                     ],
                   ),
                 ),
@@ -172,6 +191,18 @@ class _EmployeeManagementDialogState
                     ),
                   ),
                   if (session.can(ZxPermission.manageEmployees.code)) ...[
+                    IconButton(
+                      tooltip: 'Sales statistics',
+                      onPressed: () => _showStats(member, organizationId),
+                      icon: const Icon(Icons.insights_outlined),
+                    ),
+                    if (member.lockedUntil != null &&
+                        member.lockedUntil!.isAfter(DateTime.now()))
+                      IconButton(
+                        tooltip: 'Unlock employee',
+                        onPressed: () => _unlock(member, organizationId),
+                        icon: const Icon(Icons.lock_open_outlined),
+                      ),
                     IconButton(
                       tooltip: 'Reset password',
                       onPressed: () => _resetPassword(member, organizationId),
@@ -365,6 +396,88 @@ class _EmployeeManagementDialogState
     if (result is Success<void>) _refreshMembers();
   }
 
+  Future<void> _unlock(BranchMember member, String organizationId) async {
+    final session = ref.read(sessionControllerProvider);
+    final result = await ref.read(authRepositoryProvider).unlockEmployee(
+          callerUserId: session.user!.id,
+          organizationId: organizationId,
+          membershipId: member.membershipId,
+        );
+    _handleResult(result);
+    if (result is Success<void>) _refreshMembers();
+  }
+
+  Future<void> _showStats(BranchMember member, String organizationId) async {
+    final session = ref.read(sessionControllerProvider);
+    final result = await ref.read(authRepositoryProvider).employeeSalesStats(
+          callerUserId: session.user!.id,
+          organizationId: organizationId,
+          employeeUserId: member.userId,
+        );
+    EmployeeSalesStats? stats;
+    String? error;
+    result.fold((failure) => error = failure.message, (value) => stats = value);
+    if (!mounted) return;
+    if (error != null || stats == null) {
+      _notify(error ?? 'Employee statistics could not be loaded.');
+      return;
+    }
+    final value = stats!;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('${member.displayName} · Sales statistics'),
+        content: SizedBox(
+          width: 680,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  children: [
+                    _EmployeeKpi(
+                        label: 'Total sales', value: '${value.totalCount}'),
+                    _EmployeeKpi(
+                        label: 'Total revenue',
+                        value: Money(value.totalRevenueMinor).format()),
+                    _EmployeeKpi(
+                        label: 'Today’s sales', value: '${value.todayCount}'),
+                    _EmployeeKpi(
+                        label: 'Today’s revenue',
+                        value: Money(value.todayRevenueMinor).format(),
+                        highlight: true),
+                  ]),
+              const SizedBox(height: AppSpacing.md),
+              Text('Recent sales',
+                  style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: AppSpacing.xs),
+              if (value.recentSales.isEmpty)
+                const Text('No completed sales for this employee.')
+              else
+                ...value.recentSales.map((sale) => ListTile(
+                      dense: true,
+                      title: Text(sale.receiptNumber),
+                      subtitle: Text('${sale.completedAt}'),
+                      trailing: Text(Money(sale.totalMinor).format()),
+                      onTap: () {
+                        Navigator.pop(context);
+                        GoRouter.of(context).go('/sales/${sale.id}');
+                      },
+                    )),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _deactivate(BranchMember member, String organizationId) async {
     final confirmed = await showDialog<bool>(
       context: context,
@@ -445,6 +558,34 @@ class _EmployeeManagementDialogState
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));
   }
+}
+
+class _EmployeeKpi extends StatelessWidget {
+  const _EmployeeKpi(
+      {required this.label, required this.value, this.highlight = false});
+  final String label;
+  final String value;
+  final bool highlight;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 145,
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: highlight
+                ? Theme.of(context).colorScheme.primary
+                : Theme.of(context).dividerColor,
+            width: highlight ? 2 : 1,
+          ),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 4),
+          Text(value, style: Theme.of(context).textTheme.titleMedium),
+        ]),
+      );
 }
 
 Widget _textField(

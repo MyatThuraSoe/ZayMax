@@ -9,6 +9,7 @@ import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
 import '../../sales/domain/services/sale_rules.dart';
+import '../../shifts/domain/services/shift_attribution.dart';
 import '../domain/entities/sale_return_entities.dart';
 import '../domain/repositories/sale_return_repository.dart';
 
@@ -211,6 +212,12 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
           organizationId: organizationId,
           occurredAt: now,
         );
+        final shiftId = await ShiftAttribution(_database).openShiftIdFor(
+          organizationId: organizationId,
+          branchId: sale.branchId,
+          userId: userId,
+          at: now,
+        );
 
         await _database.into(_database.saleReturns).insert(
               SaleReturnsCompanion.insert(
@@ -226,6 +233,7 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
                 idempotencyKey: draft.idempotencyKey,
                 createdBy: userId,
                 deviceId: Value(deviceId),
+                shiftId: Value(shiftId),
                 completedAt: Value(now),
                 createdAt: Value(now),
               ),
@@ -280,6 +288,7 @@ class SaleReturnRepositoryImpl implements SaleReturnRepository {
                 paymentMethod: const Value('cash'),
                 idempotencyKey: 'sale_return:$id:refund',
                 createdBy: Value(userId),
+                shiftId: Value(shiftId),
                 occurredAt: now,
               ),
             );

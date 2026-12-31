@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import 'identity_tables.dart';
 import 'sales_tables.dart';
+import 'shift_tables.dart';
 
 @DataClassName('SaleReturnRow')
 class SaleReturns extends Table {
@@ -18,6 +19,7 @@ class SaleReturns extends Table {
   TextColumn get idempotencyKey => text().unique()();
   TextColumn get createdBy => text().references(Users, #id)();
   TextColumn get deviceId => text().nullable()();
+  TextColumn get shiftId => text().nullable().references(CashShifts, #id)();
   DateTimeColumn get completedAt => dateTime().clientDefault(DateTime.now)();
   DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
 

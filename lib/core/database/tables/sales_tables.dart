@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import 'identity_tables.dart';
 import 'product_tables.dart';
+import 'shift_tables.dart';
 
 @DataClassName('CustomerRow')
 class Customers extends Table {
@@ -41,6 +42,10 @@ class Sales extends Table {
   TextColumn get idempotencyKey => text().unique()();
   TextColumn get createdBy => text().references(Users, #id)();
   TextColumn get deviceId => text().nullable()();
+  TextColumn get shiftId => text().nullable().references(CashShifts, #id)();
+  TextColumn get voidReason => text().nullable()();
+  TextColumn get voidedBy => text().nullable().references(Users, #id)();
+  DateTimeColumn get voidedAt => dateTime().nullable()();
   DateTimeColumn get completedAt => dateTime().clientDefault(DateTime.now)();
   DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
   DateTimeColumn get updatedAt => dateTime().clientDefault(DateTime.now)();

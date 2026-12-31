@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/authentication/presentation/providers/auth_providers.dart';
 import '../features/maintenance/presentation/providers/maintenance_providers.dart';
-import '../l10n/app_localizations.dart';
 import 'config/app_config.dart';
 import 'localization/app_locale_provider.dart';
 import 'router/app_router.dart';
@@ -26,7 +25,7 @@ class ZayMaxApp extends ConsumerWidget {
       darkTheme: AppTheme.dark(),
       themeMode: ThemeMode.system,
       locale: locale,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: appLocalizationDelegates,
       supportedLocales: supportedAppLocales,
       routerConfig: ref.watch(appRouterProvider),
     );

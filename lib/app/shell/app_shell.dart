@@ -5,9 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/database/app_database.dart';
 import '../../core/permissions/permissions.dart';
 import '../../features/authentication/presentation/providers/auth_providers.dart';
 import '../../features/branches/presentation/pages/employee_management_dialog.dart';
+import '../../features/shifts/presentation/providers/shift_providers.dart';
 import '../../l10n/app_localizations.dart';
 import '../theme/app_theme.dart';
 
@@ -30,6 +32,9 @@ class _AppShellState extends ConsumerState<AppShell>
   static const _idleTimeout = Duration(minutes: 10);
   bool _showMenuLabels = true;
   Timer? _idleTimer;
+  Timer? _shiftWarningTimer;
+  String? _scheduledShiftId;
+  final Set<String> _warnedShiftIds = {};
   DateTime _lastActivity = DateTime.now();
 
   @override
@@ -42,6 +47,7 @@ class _AppShellState extends ConsumerState<AppShell>
   @override
   void dispose() {
     _idleTimer?.cancel();
+    _shiftWarningTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -68,9 +74,34 @@ class _AppShellState extends ConsumerState<AppShell>
   Future<bool> _unlock(String password) =>
       ref.read(sessionControllerProvider.notifier).reauthenticate(password);
 
+  void _scheduleShiftWarning(CashShiftRow? shift) {
+    if (_scheduledShiftId == shift?.id) return;
+    _shiftWarningTimer?.cancel();
+    _scheduledShiftId = shift?.id;
+    if (shift == null || _warnedShiftIds.contains(shift.id)) return;
+    final remaining =
+        const Duration(hours: 12) - DateTime.now().difference(shift.openedAt);
+    void warn() {
+      if (!mounted || !_warnedShiftIds.add(shift.id)) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.shiftOpenWarning),
+        ),
+      );
+    }
+
+    if (remaining <= Duration.zero) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => warn());
+    } else {
+      _shiftWarningTimer = Timer(remaining, warn);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(sessionControllerProvider);
+    final shift = ref.watch(openShiftProvider).value;
+    _scheduleShiftWarning(shift);
     final l10n = AppLocalizations.of(context)!;
     final wide =
         MediaQuery.sizeOf(context).width >= AppConstants.desktopBreakpoint;
@@ -95,6 +126,14 @@ class _AppShellState extends ConsumerState<AppShell>
           '/sales',
           l10n.navSales,
           Icons.receipt_long_outlined,
+          AppColors.sales,
+        ),
+      if (session.can(ZxPermission.processSales.code) ||
+          session.can(ZxPermission.manageShifts.code))
+        _NavDestination(
+          '/shift',
+          l10n.navCashShift,
+          Icons.point_of_sale_outlined,
           AppColors.sales,
         ),
       if (session.can(ZxPermission.manageOrders.code))
@@ -174,6 +213,20 @@ class _AppShellState extends ConsumerState<AppShell>
           l10n.navBranches,
           Icons.store_mall_directory_outlined,
           AppColors.branches,
+        ),
+      if (session.can(ZxPermission.manageSettings.code))
+        _NavDestination(
+          '/settings/system',
+          l10n.navSystemSettings,
+          Icons.tune_outlined,
+          AppColors.settings,
+        ),
+      if (session.can(ZxPermission.viewAuditLogs.code))
+        _NavDestination(
+          '/settings/audit-logs',
+          l10n.navAuditLogs,
+          Icons.history_outlined,
+          AppColors.settings,
         ),
       if (session.can(ZxPermission.manageSettings.code))
         _NavDestination(
@@ -284,6 +337,17 @@ class _AppShellState extends ConsumerState<AppShell>
               appBar: AppBar(
                 title: Text(session.business?.name ?? 'ZayMax'),
                 actions: [
+                  if (shift != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Chip(
+                        avatar: const Icon(Icons.circle,
+                            size: 10, color: Colors.green),
+                        label: Text(
+                          l10n.shiftOpenChip(_shiftElapsed(shift.openedAt)),
+                        ),
+                      ),
+                    ),
                   if (session.allowedBranches.length > 1)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -521,6 +585,12 @@ class _AppShellState extends ConsumerState<AppShell>
           .showSnackBar(SnackBar(content: Text(l10n.passwordUpdated)));
     }
   }
+}
+
+String _shiftElapsed(DateTime openedAt) {
+  final elapsed = DateTime.now().difference(openedAt);
+  return '${elapsed.inHours.toString().padLeft(2, '0')}:'
+      '${elapsed.inMinutes.remainder(60).toString().padLeft(2, '0')}';
 }
 
 class _NavDestination {

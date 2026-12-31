@@ -1256,4 +1256,55 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get thankYouForPurchase => 'Thank you for your purchase';
+
+  @override
+  String get navCashShift => 'Cash Shift';
+
+  @override
+  String get navSystemSettings => 'Settings';
+
+  @override
+  String get navAuditLogs => 'Audit Logs';
+
+  @override
+  String get cashShiftTitle => 'Cash shift';
+
+  @override
+  String get cashShiftSubtitle =>
+      'Manage your cash drawer and review shift history.';
+
+  @override
+  String get systemSettingsTitle => 'System settings';
+
+  @override
+  String get systemSettingsSubtitle =>
+      'Configure cash operations, discounts, backup, and security.';
+
+  @override
+  String get auditLogsTitle => 'Audit logs';
+
+  @override
+  String get auditLogsSubtitle =>
+      'Review important changes made in this business.';
+
+  @override
+  String shiftOpenChip(Object time) {
+    return 'Shift open · $time';
+  }
+
+  @override
+  String get shiftOpenWarning =>
+      'This shift has been open for more than 12 hours.';
+
+  @override
+  String get voidSaleAction => 'Void sale';
+
+  @override
+  String get voidSaleReasonRequired => 'Reason (required)';
+
+  @override
+  String get saleVoidedNotice => 'Sale voided.';
+
+  @override
+  String get voidedSaleBanner => 'VOIDED';
 }

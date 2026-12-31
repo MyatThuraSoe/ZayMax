@@ -73,7 +73,7 @@ class _LocaleHarness extends ConsumerWidget {
     final locale = ref.watch(appLocaleProvider);
     return MaterialApp(
       locale: locale,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: appLocalizationDelegates,
       supportedLocales: supportedAppLocales,
       home: Builder(
         builder: (context) => Scaffold(

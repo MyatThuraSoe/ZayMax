@@ -388,5 +388,21 @@
   "onAccount": "On account",
   "change": "Change",
   "notePrefix": "Note: {note}",
-  "thankYouForPurchase": "Thank you for your purchase"
+  "thankYouForPurchase": "Thank you for your purchase",
+  "navCashShift": "Cash Shift",
+  "navSystemSettings": "Settings",
+  "navAuditLogs": "Audit Logs",
+  "cashShiftTitle": "Cash shift",
+  "cashShiftSubtitle": "Manage your cash drawer and review shift history.",
+  "systemSettingsTitle": "System settings",
+  "systemSettingsSubtitle": "Configure cash operations, discounts, backup, and security.",
+  "auditLogsTitle": "Audit logs",
+  "auditLogsSubtitle": "Review important changes made in this business.",
+  "shiftOpenChip": "Shift open · {time}",
+  "@shiftOpenChip": { "placeholders": { "time": {} } },
+  "shiftOpenWarning": "This shift has been open for more than 12 hours.",
+  "voidSaleAction": "Void sale",
+  "voidSaleReasonRequired": "Reason (required)",
+  "saleVoidedNotice": "Sale voided.",
+  "voidedSaleBanner": "VOIDED"
 }

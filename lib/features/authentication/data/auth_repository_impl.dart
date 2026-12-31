@@ -210,12 +210,18 @@ class AuthRepositoryImpl implements AuthRepository {
         AuthenticationFailure('Incorrect username or password.'),
       );
     }
+    final lockedMessage = await _activeLockMessage(user);
+    if (lockedMessage != null) {
+      return FailureResult(AuthenticationFailure(lockedMessage));
+    }
     if (!await _hasher.verify(password, user.passwordHash)) {
       _recordAuthFailure(key);
-      return const FailureResult(
-        AuthenticationFailure('Incorrect username or password.'),
+      final message = await _recordPersistentLoginFailure(user.id);
+      return FailureResult(
+        AuthenticationFailure(message ?? 'Incorrect username or password.'),
       );
     }
+    await _clearPersistentLoginFailures(user.id);
     _clearAuthFailures(key);
     return Success(_mapUser(user));
   }
@@ -232,17 +238,81 @@ class AuthRepositoryImpl implements AuthRepository {
                 row.deletedAt.isNull(),
           ))
         .getSingleOrNull();
-    if (user == null ||
-        !user.isActive ||
-        user.quickPinHash == null ||
-        !await _hasher.verify(pin, user.quickPinHash!)) {
+    if (user == null || !user.isActive) {
       _recordAuthFailure(key);
       return const FailureResult(
         AuthenticationFailure('Incorrect username or quick PIN.'),
       );
     }
+    final lockedMessage = await _activeLockMessage(user);
+    if (lockedMessage != null) {
+      return FailureResult(AuthenticationFailure(lockedMessage));
+    }
+    if (user.quickPinHash == null ||
+        !await _hasher.verify(pin, user.quickPinHash!)) {
+      _recordAuthFailure(key);
+      final message = await _recordPersistentLoginFailure(user.id);
+      return FailureResult(
+        AuthenticationFailure(message ?? 'Incorrect username or quick PIN.'),
+      );
+    }
+    await _clearPersistentLoginFailures(user.id);
     _clearAuthFailures(key);
     return Success(_mapUser(user));
+  }
+
+  Future<String?> _activeLockMessage(UserRow user) async {
+    final now = DateTime.now();
+    final lockedUntil = user.lockedUntil;
+    if (lockedUntil == null) return null;
+    if (lockedUntil.isAfter(now)) return _loginLockMessage(lockedUntil, now);
+    await (_database.update(_database.users)
+          ..where((row) => row.id.equals(user.id)))
+        .write(const UsersCompanion(
+      failedLoginCount: Value(0),
+      lockedUntil: Value(null),
+    ));
+    return null;
+  }
+
+  Future<String?> _recordPersistentLoginFailure(String userId) async {
+    return _database.transaction(() async {
+      final user = await (_database.select(_database.users)
+            ..where((row) => row.id.equals(userId)))
+          .getSingle();
+      final now = DateTime.now();
+      if (user.lockedUntil != null && user.lockedUntil!.isAfter(now)) {
+        return _loginLockMessage(user.lockedUntil!, now);
+      }
+      final failures = user.lockedUntil == null ? user.failedLoginCount : 0;
+      final nextCount = failures + 1;
+      final lockUntil =
+          nextCount >= 5 ? now.add(const Duration(minutes: 15)) : null;
+      await (_database.update(_database.users)
+            ..where((row) => row.id.equals(userId)))
+          .write(UsersCompanion(
+        failedLoginCount: Value(nextCount),
+        lockedUntil: Value(lockUntil),
+        updatedAt: Value(now),
+      ));
+      return lockUntil == null ? null : _loginLockMessage(lockUntil, now);
+    });
+  }
+
+  Future<void> _clearPersistentLoginFailures(String userId) async {
+    await (_database.update(_database.users)
+          ..where((row) => row.id.equals(userId)))
+        .write(UsersCompanion(
+      failedLoginCount: const Value(0),
+      lockedUntil: const Value(null),
+      updatedAt: Value(DateTime.now()),
+    ));
+  }
+
+  String _loginLockMessage(DateTime lockedUntil, DateTime now) {
+    final remainingSeconds = lockedUntil.difference(now).inSeconds;
+    final minutes = (remainingSeconds + 59) ~/ 60;
+    return 'Locked — try again in $minutes min.';
   }
 
   @override
@@ -680,6 +750,23 @@ class AuthRepositoryImpl implements AuthRepository {
             organizationId: organizationId,
             membershipId: membershipId,
             operation: (membership) async {
+              final openShift = await (_database.select(_database.cashShifts)
+                    ..where(
+                      (row) =>
+                          row.organizationId.equals(organizationId) &
+                          row.cashierId.equals(membership.userId) &
+                          row.status.equals('open') &
+                          row.deletedAt.isNull(),
+                    )
+                    ..limit(1))
+                  .getSingleOrNull();
+              if (openShift != null) {
+                return const FailureResult(
+                  ValidationFailure(
+                    'Close the employee’s open cash shift before deactivation.',
+                  ),
+                );
+              }
               await (_database.update(_database.memberships)
                     ..where((row) => row.id.equals(membership.id)))
                   .write(const MembershipsCompanion(status: Value('inactive')));
@@ -749,6 +836,129 @@ class AuthRepositoryImpl implements AuthRepository {
           error: error, stackTrace: stack);
       return const FailureResult(
           DatabaseFailure('Could not reset the employee password.'));
+    }
+  }
+
+  @override
+  Future<Result<void>> unlockEmployee({
+    required String callerUserId,
+    required String organizationId,
+    required String membershipId,
+  }) async {
+    try {
+      return await _database.transaction(() => _withEmployee(
+            callerUserId: callerUserId,
+            organizationId: organizationId,
+            membershipId: membershipId,
+            operation: (membership) async {
+              final unlockedAt = DateTime.now();
+              await (_database.update(_database.users)
+                    ..where((row) => row.id.equals(membership.userId)))
+                  .write(UsersCompanion(
+                failedLoginCount: const Value(0),
+                lockedUntil: const Value(null),
+                updatedAt: Value(unlockedAt),
+              ));
+              await AuditEventWriter(_database).record(
+                organizationId: organizationId,
+                branchId: null,
+                actorUserId: callerUserId,
+                action: 'USER_UNLOCKED',
+                entityType: 'employee',
+                entityId: membership.userId,
+                referenceType: 'membership',
+                referenceId: membership.id,
+                occurredAt: unlockedAt,
+              );
+              return const Success(null);
+            },
+          ));
+    } catch (error, stack) {
+      AppLogger.error('Employee unlock failed',
+          error: error, stackTrace: stack);
+      return const FailureResult(
+          DatabaseFailure('Could not unlock the employee.'));
+    }
+  }
+
+  @override
+  Future<Result<EmployeeSalesStats>> employeeSalesStats({
+    required String callerUserId,
+    required String organizationId,
+    required String employeeUserId,
+  }) async {
+    if (!await _canManageEmployees(callerUserId, organizationId)) {
+      return const FailureResult(
+        PermissionFailure(
+            'You do not have permission to view employee statistics.'),
+      );
+    }
+    try {
+      final targetMembership = await (_database.select(_database.memberships)
+            ..where(
+              (row) =>
+                  row.userId.equals(employeeUserId) &
+                  row.organizationId.equals(organizationId) &
+                  row.deletedAt.isNull(),
+            ))
+          .getSingleOrNull();
+      if (targetMembership == null) {
+        return const FailureResult(NotFoundFailure('Employee not found.'));
+      }
+      final now = DateTime.now();
+      final start = DateTime(now.year, now.month, now.day);
+      final end = start.add(const Duration(days: 1));
+      final aggregate = await _database.customSelect(
+        'SELECT COUNT(*) AS total_count, '
+        'COALESCE(SUM(total_minor), 0) AS total_revenue, '
+        'COALESCE(SUM(CASE WHEN completed_at >= ? AND completed_at < ? '
+        'THEN 1 ELSE 0 END), 0) AS today_count, '
+        'COALESCE(SUM(CASE WHEN completed_at >= ? AND completed_at < ? '
+        'THEN total_minor ELSE 0 END), 0) AS today_revenue '
+        'FROM sales WHERE organization_id = ? AND created_by = ? '
+        "AND status = 'completed'",
+        variables: [
+          Variable.withDateTime(start),
+          Variable.withDateTime(end),
+          Variable.withDateTime(start),
+          Variable.withDateTime(end),
+          Variable.withString(organizationId),
+          Variable.withString(employeeUserId),
+        ],
+        readsFrom: {_database.sales},
+      ).getSingle();
+      final recent = await (_database.select(_database.sales)
+            ..where(
+              (row) =>
+                  row.organizationId.equals(organizationId) &
+                  row.createdBy.equals(employeeUserId) &
+                  row.status.equals('completed') &
+                  row.completedAt.isNotNull(),
+            )
+            ..orderBy([(row) => OrderingTerm.desc(row.completedAt)])
+            ..limit(10))
+          .get();
+      return Success(EmployeeSalesStats(
+        totalCount: aggregate.read<int>('total_count'),
+        totalRevenueMinor: aggregate.read<int>('total_revenue'),
+        todayCount: aggregate.read<int>('today_count'),
+        todayRevenueMinor: aggregate.read<int>('today_revenue'),
+        recentSales: [
+          for (final sale in recent)
+            EmployeeSaleSummary(
+              id: sale.id,
+              receiptNumber: sale.receiptNumber,
+              totalMinor: sale.totalMinor,
+              completedAt: sale.completedAt,
+            ),
+        ],
+      ));
+    } catch (error, stack) {
+      AppLogger.error('Employee sales statistics failed',
+          error: error, stackTrace: stack);
+      return const FailureResult(
+        DatabaseFailure('Could not load employee sales statistics.'),
+      );
     }
   }
 

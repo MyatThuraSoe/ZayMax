@@ -5,9 +5,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/logging/app_logger.dart';
+import '../../l10n/app_localizations.dart';
 
 const appLocalePreferenceKey = 'app_locale';
 const supportedAppLocales = [Locale('en'), Locale('my')];
+const appLocalizationDelegates = <LocalizationsDelegate<dynamic>>[
+  AppLocalizations.delegate,
+  ...GlobalMaterialLocalizations.delegates,
+];
 
 final appLocaleProvider = NotifierProvider<AppLocaleController, Locale>(
   AppLocaleController.new,

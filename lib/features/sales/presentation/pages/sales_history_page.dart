@@ -161,6 +161,7 @@ class SalesHistoryPage extends ConsumerWidget {
                                       label: Text(l10n.items), numeric: true),
                                   DataColumn(
                                       label: Text(l10n.total), numeric: true),
+                                  const DataColumn(label: Text('Status')),
                                 ],
                                 rows: [
                                   for (final sale
@@ -178,6 +179,8 @@ class SalesHistoryPage extends ConsumerWidget {
                                         DataCell(Text('${sale.itemQuantity}')),
                                         DataCell(Text(
                                             Money(sale.totalMinor).format())),
+                                        DataCell(
+                                            Chip(label: Text(sale.status))),
                                       ],
                                     ),
                                 ],
@@ -232,6 +235,7 @@ class SaleReceiptPage extends ConsumerWidget {
     final session = ref.watch(sessionControllerProvider);
     final receipt = ref.watch(saleReceiptProvider(saleId));
     final canRefund = session.can(ZxPermission.refundTransactions.code);
+    final canVoid = session.can(ZxPermission.voidSales.code);
     final receiptData = receipt.value;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -253,11 +257,21 @@ class SaleReceiptPage extends ConsumerWidget {
                   icon: const Icon(Icons.print_outlined),
                   label: Text(l10n.printReceipt),
                 ),
-              if (canRefund)
+              if (canRefund && receiptData?.status != 'voided')
                 FilledButton.icon(
                   onPressed: () => context.go('/sales/$saleId/return'),
                   icon: const Icon(Icons.assignment_return_outlined),
                   label: Text(l10n.returnItems),
+                ),
+              if (canVoid && receiptData?.status == 'completed')
+                FilledButton.icon(
+                  onPressed: () => _confirmVoidSale(context, ref, saleId),
+                  icon: const Icon(Icons.block_outlined),
+                  label: Text(l10n.voidSaleAction),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: Theme.of(context).colorScheme.error,
+                    foregroundColor: Theme.of(context).colorScheme.onError,
+                  ),
                 ),
             ],
           ),
@@ -444,6 +458,71 @@ class SaleReceiptPage extends ConsumerWidget {
   }
 }
 
+Future<void> _confirmVoidSale(
+  BuildContext context,
+  WidgetRef ref,
+  String saleId,
+) async {
+  final l10n = AppLocalizations.of(context)!;
+  final reason = TextEditingController();
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setState) => AlertDialog(
+        title: Text(l10n.voidSaleAction),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            const Text(
+                'This action reverses the sale and restocks its items. It cannot be undone.'),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: reason,
+              autofocus: true,
+              maxLines: 3,
+              onChanged: (_) => setState(() {}),
+              decoration:
+                  InputDecoration(labelText: l10n.voidSaleReasonRequired),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel')),
+          FilledButton(
+            onPressed: reason.text.trim().isEmpty
+                ? null
+                : () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error),
+            child: Text(l10n.voidSaleAction),
+          ),
+        ],
+      ),
+    ),
+  );
+  final note = reason.text;
+  reason.dispose();
+  if (confirmed != true || !context.mounted) return;
+  final result = await ref.read(salesActionsProvider).voidSale(
+        saleId: saleId,
+        reason: note,
+      );
+  if (!context.mounted) return;
+  result.fold(
+    (failure) => ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(failure.message)),
+    ),
+    (_) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.saleVoidedNotice)),
+      );
+      context.go('/sales/$saleId');
+    },
+  );
+}
+
 class _ReceiptBody extends StatelessWidget {
   const _ReceiptBody({required this.receipt, this.configuration});
   final SaleReceipt receipt;
@@ -458,6 +537,21 @@ class _ReceiptBody extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (receipt.isVoided)
+          Container(
+            margin: const EdgeInsets.only(bottom: AppSpacing.md),
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.errorContainer,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(children: [
+              Text(l10n.voidedSaleBanner,
+                  style: textTheme.titleLarge
+                      ?.copyWith(fontWeight: FontWeight.w800)),
+              if (receipt.voidReason != null) Text(receipt.voidReason!),
+            ]),
+          ),
         if (config?.showShopName ?? true)
           Center(
             child:

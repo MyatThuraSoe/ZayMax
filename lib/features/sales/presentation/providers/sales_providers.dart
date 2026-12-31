@@ -544,6 +544,33 @@ class SalesActions {
     return result;
   }
 
+  Future<Result<void>> voidSale({
+    required String saleId,
+    required String reason,
+  }) async {
+    final session = _ref.read(sessionControllerProvider);
+    final organizationId = session.business?.id;
+    final userId = session.user?.id;
+    if (organizationId == null || userId == null) {
+      return const FailureResult(
+        PermissionFailure('Select a business before voiding a sale.'),
+      );
+    }
+    if (!session.can(ZxPermission.voidSales.code)) {
+      return const FailureResult(
+        PermissionFailure('You are not allowed to void sales.'),
+      );
+    }
+    final deviceId = await _ref.read(deviceIdentityProvider).getOrCreate();
+    return _ref.read(salesRepositoryProvider).voidSale(
+          organizationId: organizationId,
+          userId: userId,
+          deviceId: deviceId,
+          saleId: saleId,
+          reason: reason,
+        );
+  }
+
   Future<Result<String>> createCustomer({
     required String name,
     String? phone,

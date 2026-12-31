@@ -386,5 +386,21 @@
   "onAccount": "စာရင်းကျန်ငွေ",
   "change": "ပြန်အမ်းငွေ",
   "notePrefix": "မှတ်ချက်: {note}",
-  "thankYouForPurchase": "ဝယ်ယူအားပေးမှုအတွက် ကျေးဇူးတင်ပါသည်"
+  "thankYouForPurchase": "ဝယ်ယူအားပေးမှုအတွက် ကျေးဇူးတင်ပါသည်",
+  "navCashShift": "ငွေသားအဆိုင်း",
+  "navSystemSettings": "ဆက်တင်များ",
+  "navAuditLogs": "စစ်ဆေးမှတ်တမ်းများ",
+  "cashShiftTitle": "ငွေသားအဆိုင်း",
+  "cashShiftSubtitle": "ငွေသားအံဆွဲကို စီမံပြီး အဆိုင်းမှတ်တမ်းကို ကြည့်ပါ။",
+  "systemSettingsTitle": "စနစ်ဆက်တင်များ",
+  "systemSettingsSubtitle": "ငွေသားလုပ်ငန်း၊ လျှော့ဈေး၊ အရန်သိမ်းခြင်းနှင့် လုံခြုံရေးကို ပြင်ဆင်ပါ။",
+  "auditLogsTitle": "စစ်ဆေးမှတ်တမ်းများ",
+  "auditLogsSubtitle": "ဤလုပ်ငန်းတွင် ပြုလုပ်ထားသော အရေးကြီးပြောင်းလဲမှုများကို ကြည့်ပါ။",
+  "shiftOpenChip": "အဆိုင်းဖွင့်ထားသည် · {time}",
+  "@shiftOpenChip": { "placeholders": { "time": {} } },
+  "shiftOpenWarning": "ဤအဆိုင်းကို ဖွင့်ထားသည်မှာ ၁၂ နာရီကျော်ပါပြီ။",
+  "voidSaleAction": "အရောင်းပယ်ဖျက်ရန်",
+  "voidSaleReasonRequired": "အကြောင်းပြချက် (လိုအပ်သည်)",
+  "saleVoidedNotice": "အရောင်းကို ပယ်ဖျက်ပြီးပါပြီ။",
+  "voidedSaleBanner": "ပယ်ဖျက်ပြီး"
 }

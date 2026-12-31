@@ -37,6 +37,8 @@ class BranchMember {
     required this.username,
     required this.isOwner,
     required this.isActive,
+    required this.failedLoginCount,
+    required this.lockedUntil,
     required this.roleId,
     required this.roleName,
     required this.branchIds,
@@ -48,6 +50,8 @@ class BranchMember {
   final String username;
   final bool isOwner;
   final bool isActive;
+  final int failedLoginCount;
+  final DateTime? lockedUntil;
   final String? roleId;
   final String? roleName;
 

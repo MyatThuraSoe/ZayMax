@@ -44,6 +44,13 @@ void main() {
             ownerUserId: userId,
           ),
         );
+    await database.into(database.organizationSettings).insert(
+          OrganizationSettingsCompanion.insert(
+            organizationId: organizationId,
+            key: 'require_open_shift_for_cash',
+            value: 'false',
+          ),
+        );
     await database.into(database.memberships).insert(
           MembershipsCompanion.insert(
             id: 'membership-owner',

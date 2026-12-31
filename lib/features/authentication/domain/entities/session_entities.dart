@@ -45,3 +45,35 @@ class BranchSummary {
   final String name;
   final bool isMain;
 }
+
+@immutable
+class EmployeeSaleSummary {
+  const EmployeeSaleSummary({
+    required this.id,
+    required this.receiptNumber,
+    required this.totalMinor,
+    required this.completedAt,
+  });
+
+  final String id;
+  final String receiptNumber;
+  final int totalMinor;
+  final DateTime completedAt;
+}
+
+@immutable
+class EmployeeSalesStats {
+  const EmployeeSalesStats({
+    required this.totalCount,
+    required this.totalRevenueMinor,
+    required this.todayCount,
+    required this.todayRevenueMinor,
+    required this.recentSales,
+  });
+
+  final int totalCount;
+  final int totalRevenueMinor;
+  final int todayCount;
+  final int todayRevenueMinor;
+  final List<EmployeeSaleSummary> recentSales;
+}

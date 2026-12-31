@@ -6,12 +6,16 @@ import '../../../core/database/app_database.dart';
 import '../../../core/errors/app_failure.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/permissions/branch_access.dart';
+import '../../../core/permissions/permission_check.dart';
+import '../../../core/permissions/permissions.dart';
 import '../../../core/sync/data/sync_outbox_repository_impl.dart';
 import '../../../core/sync/data/sync_outbox_writer.dart';
 import '../../../core/sync/domain/sync_entities.dart';
 import '../../../core/utils/result.dart';
 import '../../inventory/domain/entities/inventory_entities.dart';
 import '../../inventory/domain/services/stock_rules.dart';
+import '../../settings/data/organization_settings_repository_impl.dart';
+import '../../shifts/domain/services/shift_attribution.dart';
 import '../domain/entities/sales_entities.dart';
 import '../domain/repositories/sales_repository.dart';
 import '../domain/services/sale_rules.dart';
@@ -339,6 +343,33 @@ class SalesRepositoryImpl implements SalesRepository {
           organizationId: organizationId,
           occurredAt: now,
         );
+        if (draft.discount != null && discount > 0) {
+          await _enforceDiscountCap(
+            organizationId: organizationId,
+            userId: userId,
+            subtotalMinor: subtotal,
+            discountMinor: discount,
+          );
+        }
+        final shiftId = await ShiftAttribution(_database).openShiftIdFor(
+          organizationId: organizationId,
+          branchId: draft.branchId,
+          userId: userId,
+          at: now,
+        );
+        final settings = await OrganizationSettingsRepositoryImpl(_database)
+            .read(organizationId);
+        if (settings.requireOpenShiftForCash &&
+            shiftId == null &&
+            allocations.any(
+              (allocation) =>
+                  allocation.tender.paymentMethod == SalePaymentMethod.cash &&
+                  allocation.appliedMinor > 0,
+            )) {
+          throw const _SaleRuleException(
+            'Open a cash shift before accepting a cash payment.',
+          );
+        }
         final unpaidMinor = total > totalTendered ? total - totalTendered : 0;
         if (unpaidMinor > 0) {
           final customer = await (_database.select(_database.customers)
@@ -397,6 +428,7 @@ class SalesRepositoryImpl implements SalesRepository {
                 idempotencyKey: draft.idempotencyKey,
                 createdBy: userId,
                 deviceId: Value(deviceId),
+                shiftId: Value(shiftId),
                 completedAt: Value(now),
                 createdAt: Value(now),
                 updatedAt: Value(now),
@@ -527,6 +559,7 @@ class SalesRepositoryImpl implements SalesRepository {
                   paymentMethod: Value(allocation.tender.paymentMethod.code),
                   idempotencyKey: 'sale:$saleId:payment:$index',
                   createdBy: Value(userId),
+                  shiftId: Value(shiftId),
                   occurredAt: now,
                 ),
               );
@@ -759,6 +792,8 @@ class SalesRepositoryImpl implements SalesRepository {
       branchName: result.readTable(_database.branches).name,
       cashierName: result.readTable(_database.users).displayName,
       customerName: result.readTableOrNull(_database.customers)?.name,
+      status: sale.status,
+      voidReason: sale.voidReason,
       note: sale.note,
       lines: [
         for (final row in rows)
@@ -773,6 +808,326 @@ class SalesRepositoryImpl implements SalesRepository {
           ),
       ],
     );
+  }
+
+  @override
+  Future<Result<void>> voidSale({
+    required String organizationId,
+    required String userId,
+    required String deviceId,
+    required String saleId,
+    required String reason,
+  }) async {
+    final trimmedReason = reason.trim();
+    if (trimmedReason.isEmpty) {
+      return const FailureResult(
+        ValidationFailure('A reason is required to void a sale.'),
+      );
+    }
+    try {
+      final sale = await (_database.select(_database.sales)
+            ..where(
+              (row) =>
+                  row.id.equals(saleId) &
+                  row.organizationId.equals(organizationId),
+            ))
+          .getSingleOrNull();
+      if (sale == null) {
+        return const FailureResult(NotFoundFailure('Sale not found.'));
+      }
+      await _branchAccess.require(
+        userId: userId,
+        organizationId: organizationId,
+        branchId: sale.branchId,
+        action: 'void sales in this branch',
+      );
+      if (!await PermissionCheck(_database).has(
+        userId: userId,
+        organizationId: organizationId,
+        permissionCode: ZxPermission.voidSales.code,
+      )) {
+        return const FailureResult(
+          PermissionFailure('You are not allowed to void sales.'),
+        );
+      }
+      final now = DateTime.now();
+      await _database.transaction(() async {
+        final current = await (_database.select(_database.sales)
+              ..where(
+                (row) =>
+                    row.id.equals(saleId) &
+                    row.organizationId.equals(organizationId),
+              ))
+            .getSingle();
+        // Idempotent: a repeated void call must not double-reverse anything.
+        if (current.status == 'voided') return;
+        if (current.status != 'completed') {
+          throw const _SaleRuleException(
+            'Only completed sales can be voided. Use returns instead.',
+          );
+        }
+        final existingReturn = await (_database.select(_database.saleReturns)
+              ..where((row) => row.saleId.equals(saleId))
+              ..limit(1))
+            .getSingleOrNull();
+        if (existingReturn != null) {
+          throw const _SaleRuleException(
+            'This sale has returns. Use returns instead of voiding.',
+          );
+        }
+        await _database.requireAccountingPeriodOpen(
+          organizationId: organizationId,
+          occurredAt: now,
+        );
+        // Cash reversals hit the shift open now, not the original sale's
+        // shift, so the current drawer stays correct.
+        final shiftId = await ShiftAttribution(_database).openShiftIdFor(
+          organizationId: organizationId,
+          branchId: current.branchId,
+          userId: userId,
+          at: now,
+        );
+        final payments =
+            await (_database.select(_database.financialTransactions)
+                  ..where(
+                    (row) =>
+                        row.referenceType.equals('sale') &
+                        row.referenceId.equals(saleId) &
+                        row.transactionType.equals('sale_payment'),
+                  ))
+                .get();
+        var cashReversalMinor = 0;
+        for (var index = 0; index < payments.length; index++) {
+          final payment = payments[index];
+          if (payment.paymentMethod == 'cash') {
+            cashReversalMinor += payment.amountMinor;
+          }
+          await _database.into(_database.financialTransactions).insert(
+                FinancialTransactionsCompanion.insert(
+                  id: _uuid.v4(),
+                  organizationId: organizationId,
+                  branchId: Value(current.branchId),
+                  transactionType: 'sale_void',
+                  referenceType: const Value('sale'),
+                  referenceId: Value(saleId),
+                  amountMinor: -payment.amountMinor,
+                  paymentMethod: Value(payment.paymentMethod),
+                  note: Value('Void reversal for ${current.receiptNumber}'),
+                  idempotencyKey: 'sale_void:$saleId:payment:$index',
+                  createdBy: Value(userId),
+                  shiftId: Value(shiftId),
+                  occurredAt: now,
+                ),
+              );
+        }
+        final items = await (_database.select(_database.saleItems)
+              ..where((row) => row.saleId.equals(saleId)))
+            .get();
+        for (var index = 0; index < items.length; index++) {
+          final item = items[index];
+          final level = await (_database.select(_database.inventoryLevels)
+                ..where(
+                  (row) =>
+                      row.branchId.equals(current.branchId) &
+                      row.productVariantId.equals(item.productVariantId),
+                ))
+              .getSingleOrNull();
+          final currentQuantity = level?.quantityOnHand ?? 0;
+          final next = StockRules.quantityAfter(
+            currentQuantity: currentQuantity,
+            quantityDelta: item.quantity,
+          );
+          if (level == null) {
+            await _database.into(_database.inventoryLevels).insert(
+                  InventoryLevelsCompanion.insert(
+                    id: _uuid.v4(),
+                    organizationId: organizationId,
+                    branchId: current.branchId,
+                    productVariantId: item.productVariantId,
+                    quantityOnHand: Value(next),
+                  ),
+                );
+          } else {
+            await (_database.update(_database.inventoryLevels)
+                  ..where((row) => row.id.equals(level.id)))
+                .write(
+              InventoryLevelsCompanion(
+                quantityOnHand: Value(next),
+                updatedAt: Value(now),
+                version: Value(level.version + 1),
+              ),
+            );
+          }
+          await _database.into(_database.stockMovements).insert(
+                StockMovementsCompanion.insert(
+                  id: _uuid.v4(),
+                  organizationId: organizationId,
+                  branchId: current.branchId,
+                  productVariantId: item.productVariantId,
+                  movementType: StockMovementType.voidRestock.code,
+                  quantityDelta: item.quantity,
+                  quantityAfter: next,
+                  referenceType: const Value('sale'),
+                  referenceId: Value(saleId),
+                  reason: const Value('Void restock'),
+                  createdBy: Value(userId),
+                  deviceId: Value(deviceId),
+                  idempotencyKey: Value('sale_void:$saleId:item:$index'),
+                  createdAt: Value(now),
+                ),
+              );
+        }
+        var creditReversedMinor = 0;
+        if (current.customerId != null) {
+          final creditRows =
+              await (_database.select(_database.customerTransactions)
+                    ..where(
+                      (row) =>
+                          row.referenceType.equals('sale') &
+                          row.referenceId.equals(saleId) &
+                          row.transactionType.equals('sale_credit'),
+                    ))
+                  .get();
+          creditReversedMinor = creditRows.fold<int>(
+            0,
+            (sum, row) => sum + row.amountMinor,
+          );
+          if (creditReversedMinor > 0) {
+            final balanceExpression =
+                _database.customerTransactions.amountMinor.sum();
+            final balanceRow =
+                await (_database.selectOnly(_database.customerTransactions)
+                      ..addColumns([balanceExpression])
+                      ..where(
+                        _database.customerTransactions.organizationId
+                                .equals(organizationId) &
+                            _database.customerTransactions.customerId
+                                .equals(current.customerId!),
+                      ))
+                    .getSingle();
+            final balanceAfter =
+                (balanceRow.read(balanceExpression) ?? 0) - creditReversedMinor;
+            await _database.into(_database.customerTransactions).insert(
+                  CustomerTransactionsCompanion.insert(
+                    id: _uuid.v4(),
+                    organizationId: organizationId,
+                    customerId: current.customerId!,
+                    transactionType: 'sale_void',
+                    referenceType: const Value('sale'),
+                    referenceId: Value(saleId),
+                    amountMinor: -creditReversedMinor,
+                    balanceAfterMinor: balanceAfter,
+                    note: Value('Void reversal for ${current.receiptNumber}'),
+                    createdBy: Value(userId),
+                    shiftId: Value(shiftId),
+                    createdAt: Value(now),
+                  ),
+                );
+          }
+        }
+        await (_database.update(_database.sales)
+              ..where((row) => row.id.equals(saleId)))
+            .write(
+          SalesCompanion(
+            status: const Value('voided'),
+            voidReason: Value(trimmedReason),
+            voidedBy: Value(userId),
+            voidedAt: Value(now),
+            updatedAt: Value(now),
+            version: Value(current.version + 1),
+          ),
+        );
+        await AuditEventWriter(_database).record(
+          organizationId: organizationId,
+          branchId: current.branchId,
+          actorUserId: userId,
+          action: 'SALE_VOID',
+          entityType: 'sale',
+          entityId: saleId,
+          referenceType: 'customer',
+          referenceId: current.customerId,
+          occurredAt: now,
+          details: {
+            'total_minor': current.totalMinor,
+            'cash_reversal_minor': cashReversalMinor,
+            'credit_reversed_minor': creditReversedMinor,
+            'restock_lines': items.length,
+          },
+        );
+        await _syncOutbox.enqueue(
+          organizationId: organizationId,
+          entityType: 'sale',
+          entityId: saleId,
+          operation: SyncOperation.upsert,
+          payload: {
+            'id': saleId,
+            'receipt_number': current.receiptNumber,
+            'status': 'voided',
+            'total_minor': current.totalMinor,
+            'voided_at': now.toIso8601String(),
+          },
+          baseVersion: current.version,
+          localVersion: current.version + 1,
+          deviceId: deviceId,
+          userId: userId,
+        );
+      });
+      return const Success(null);
+    } on BranchAccessException catch (error) {
+      return FailureResult(error.toFailure());
+    } on _SaleRuleException catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } on StateError catch (error) {
+      return FailureResult(ValidationFailure(error.message));
+    } catch (error, stack) {
+      AppLogger.error('Sale void failed', error: error, stackTrace: stack);
+      return const FailureResult(
+        DatabaseFailure('Could not void the sale. Nothing was changed.'),
+      );
+    }
+  }
+
+  /// Manual discounts are capped per role (owners exempt). Enforced here in
+  /// the write path so a bypassed UI cannot exceed the cap.
+  Future<void> _enforceDiscountCap({
+    required String organizationId,
+    required String userId,
+    required int subtotalMinor,
+    required int discountMinor,
+  }) async {
+    final membership = await (_database.select(_database.memberships)
+          ..where(
+            (row) =>
+                row.userId.equals(userId) &
+                row.organizationId.equals(organizationId) &
+                row.status.equals('active') &
+                row.deletedAt.isNull(),
+          ))
+        .getSingleOrNull();
+    if (membership != null && membership.isOwner) return;
+    final settings = await OrganizationSettingsRepositoryImpl(_database)
+        .read(organizationId);
+    final managesShifts = await PermissionCheck(_database).has(
+      userId: userId,
+      organizationId: organizationId,
+      permissionCode: ZxPermission.manageShifts.code,
+    );
+    final capBasisPoints = settings.discountCapBasisPoints(
+      isOwner: false,
+      managesShifts: managesShifts,
+    );
+    if (subtotalMinor <= 0) return;
+    // Ceiling so a fixed amount just over the cap cannot slip through.
+    final effectiveBasisPoints =
+        (discountMinor * 10000 + subtotalMinor - 1) ~/ subtotalMinor;
+    if (effectiveBasisPoints > capBasisPoints) {
+      final capPercent = capBasisPoints / 100;
+      throw _SaleRuleException(
+        'This discount exceeds your limit of '
+        '${capPercent.toStringAsFixed(capPercent.truncateToDouble() == capPercent ? 0 : 1)}%. '
+        'Ask a manager to apply a larger discount.',
+      );
+    }
   }
 
   Future<SaleRow?> _saleByIdempotencyKey(String key) =>

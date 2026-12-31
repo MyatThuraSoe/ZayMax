@@ -22,7 +22,10 @@ enum ZxPermission {
   manageEmployees('manage_employees', 'Manage employees'),
   manageRoles('manage_roles', 'Manage roles'),
   manageBranches('manage_branches', 'Manage branches'),
-  manageSettings('manage_settings', 'Manage settings');
+  manageSettings('manage_settings', 'Manage settings'),
+  manageShifts('manage_shifts', 'Manage cash shifts'),
+  voidSales('void_sales', 'Void sales'),
+  viewAuditLogs('view_audit_logs', 'View audit logs');
 
   const ZxPermission(this.code, this.label);
   final String code;
@@ -66,6 +69,9 @@ abstract final class DefaultRoles {
       ZxPermission.manageExpenses,
       ZxPermission.viewAccounting,
       ZxPermission.manageEmployees,
+      ZxPermission.manageShifts,
+      ZxPermission.voidSales,
+      ZxPermission.viewAuditLogs,
     },
     cashier: {
       ZxPermission.viewProducts,
@@ -136,6 +142,14 @@ abstract final class DefaultRoles {
   static const Map<String, Set<ZxPermission>> backfillV13 = {
     accountant: {
       ZxPermission.manageAccounting,
+    },
+  };
+
+  static const Map<String, Set<ZxPermission>> backfillV23 = {
+    branchManager: {
+      ZxPermission.manageShifts,
+      ZxPermission.voidSales,
+      ZxPermission.viewAuditLogs,
     },
   };
 }

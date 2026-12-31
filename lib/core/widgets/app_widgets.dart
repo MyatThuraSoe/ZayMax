@@ -155,3 +155,20 @@ class ZxTextField extends StatelessWidget {
         decoration: InputDecoration(labelText: label),
       );
 }
+
+class HelpTip extends StatelessWidget {
+  const HelpTip(this.message, {super.key});
+
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = message?.trim();
+    if (text == null || text.isEmpty) return const SizedBox.shrink();
+    return Tooltip(
+      message: text,
+      child: Icon(Icons.help_outline,
+          size: 18, color: Theme.of(context).colorScheme.outline),
+    );
+  }
+}

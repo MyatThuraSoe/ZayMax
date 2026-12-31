@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import 'identity_tables.dart';
 import 'product_tables.dart';
 import 'sales_tables.dart';
+import 'shift_tables.dart';
 
 /// Append-only customer account/history entries. Positive amounts increase
 /// the customer's balance; negative amounts reduce it.
@@ -18,6 +19,7 @@ class CustomerTransactions extends Table {
   IntColumn get balanceAfterMinor => integer()();
   TextColumn get note => text().nullable()();
   TextColumn get createdBy => text().nullable().references(Users, #id)();
+  TextColumn get shiftId => text().nullable().references(CashShifts, #id)();
   DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
 
   @override

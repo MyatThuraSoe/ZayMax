@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import 'identity_tables.dart';
+import 'shift_tables.dart';
 
 @DataClassName('ExpenseCategoryRow')
 class ExpenseCategories extends Table {
@@ -65,6 +66,7 @@ class FinancialTransactions extends Table {
   TextColumn get note => text().nullable()();
   TextColumn get idempotencyKey => text().unique()();
   TextColumn get createdBy => text().nullable().references(Users, #id)();
+  TextColumn get shiftId => text().nullable().references(CashShifts, #id)();
   DateTimeColumn get occurredAt => dateTime()();
   DateTimeColumn get createdAt => dateTime().clientDefault(DateTime.now)();
 

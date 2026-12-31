@@ -113,6 +113,8 @@ class BranchRepositoryImpl implements BranchRepository {
             username: user.username,
             isOwner: membership.isOwner,
             isActive: membership.status == 'active',
+            failedLoginCount: user.failedLoginCount,
+            lockedUntil: user.lockedUntil,
             roleId: assignedRole?.id,
             roleName: assignedRole?.name,
             branchIds: links.map((row) => row.branchId).toSet(),

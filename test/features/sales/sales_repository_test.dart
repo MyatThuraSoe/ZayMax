@@ -134,6 +134,13 @@ void main() {
             sellingPriceMinor: 3500,
           ),
         );
+    await database.into(database.organizationSettings).insert(
+          OrganizationSettingsCompanion.insert(
+            organizationId: org,
+            key: 'require_open_shift_for_cash',
+            value: 'false',
+          ),
+        );
   });
 
   tearDown(() => database.close());
@@ -767,5 +774,131 @@ void main() {
     final foreign =
         await sales.saleReceipt(organizationId: otherOrg, saleId: sale.id);
     expect(foreign, isNull);
+  });
+
+  test('cash checkout requires a shift but non-cash checkout remains available',
+      () async {
+    await database.into(database.organizationSettings).insertOnConflictUpdate(
+          OrganizationSettingsCompanion.insert(
+            organizationId: org,
+            key: 'require_open_shift_for_cash',
+            value: 'true',
+          ),
+        );
+    await stock(variantA, 4);
+
+    final cashResult = await sales.completeCashSale(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: const SaleDraft(
+        branchId: branch,
+        lines: [
+          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000)
+        ],
+        tenderedMinor: 5000,
+        idempotencyKey: 'cash-requires-shift',
+      ),
+    );
+    expect(cashResult, isA<FailureResult<CompletedSale>>());
+
+    final nonCashResult = await sales.completeCashSale(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: const SaleDraft(
+        branchId: branch,
+        lines: [
+          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000)
+        ],
+        tenderedMinor: 0,
+        idempotencyKey: 'noncash-no-shift',
+        payments: [
+          SalePaymentDraft(
+              paymentMethod: SalePaymentMethod.card, amountMinor: 5000)
+        ],
+      ),
+    );
+    expect(nonCashResult, isA<Success<CompletedSale>>());
+  });
+
+  test('checkout enforces the manager discount cap in the repository',
+      () async {
+    await stock(variantA, 4);
+    await (database.update(database.memberships)
+          ..where((row) => row.userId.equals(user)))
+        .write(const MembershipsCompanion(isOwner: Value(false)));
+
+    final result = await sales.completeCashSale(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: const SaleDraft(
+        branchId: branch,
+        lines: [
+          SaleLineDraft(variantId: variantA, quantity: 1, unitPriceMinor: 5000)
+        ],
+        tenderedMinor: 3000,
+        idempotencyKey: 'discount-cap-rejected',
+        discount: SaleDiscountDraft(
+          type: SaleDiscountType.percentage,
+          value: 4000,
+          reason: 'Over manager cap',
+        ),
+      ),
+    );
+
+    expect(result, isA<FailureResult<CompletedSale>>());
+    expect(await onHand(variantA), 4);
+    expect(await database.select(database.sales).get(), isEmpty);
+  });
+
+  test('void reverses ledger and restores stock exactly once', () async {
+    await stock(variantA, 4);
+    final completed = (await sales.completeCashSale(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      draft: const SaleDraft(
+        branchId: branch,
+        lines: [
+          SaleLineDraft(variantId: variantA, quantity: 2, unitPriceMinor: 5000)
+        ],
+        tenderedMinor: 10000,
+        idempotencyKey: 'void-regression',
+      ),
+    ) as Success<CompletedSale>)
+        .value;
+    expect(await onHand(variantA), 2);
+
+    final voided = await sales.voidSale(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      saleId: completed.id,
+      reason: 'Duplicate checkout',
+    );
+    expect(voided, isA<Success<void>>());
+    expect(await onHand(variantA), 4);
+
+    final sum = database.financialTransactions.amountMinor.sum();
+    final row = await (database.selectOnly(database.financialTransactions)
+          ..addColumns([sum])
+          ..where(
+            database.financialTransactions.referenceType.equals('sale') &
+                database.financialTransactions.referenceId.equals(completed.id),
+          ))
+        .getSingle();
+    expect(row.read(sum), 0);
+
+    final repeated = await sales.voidSale(
+      organizationId: org,
+      userId: user,
+      deviceId: 'device-1',
+      saleId: completed.id,
+      reason: 'Duplicate checkout',
+    );
+    expect(repeated, isA<Success<void>>());
+    expect(await onHand(variantA), 4);
   });
 }

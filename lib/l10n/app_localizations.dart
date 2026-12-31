@@ -2384,6 +2384,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Thank you for your purchase'**
   String get thankYouForPurchase;
+
+  /// No description provided for @navCashShift.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash Shift'**
+  String get navCashShift;
+
+  /// No description provided for @navSystemSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get navSystemSettings;
+
+  /// No description provided for @navAuditLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Audit Logs'**
+  String get navAuditLogs;
+
+  /// No description provided for @cashShiftTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash shift'**
+  String get cashShiftTitle;
+
+  /// No description provided for @cashShiftSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage your cash drawer and review shift history.'**
+  String get cashShiftSubtitle;
+
+  /// No description provided for @systemSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'System settings'**
+  String get systemSettingsTitle;
+
+  /// No description provided for @systemSettingsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure cash operations, discounts, backup, and security.'**
+  String get systemSettingsSubtitle;
+
+  /// No description provided for @auditLogsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Audit logs'**
+  String get auditLogsTitle;
+
+  /// No description provided for @auditLogsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Review important changes made in this business.'**
+  String get auditLogsSubtitle;
+
+  /// No description provided for @shiftOpenChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Shift open · {time}'**
+  String shiftOpenChip(Object time);
+
+  /// No description provided for @shiftOpenWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This shift has been open for more than 12 hours.'**
+  String get shiftOpenWarning;
+
+  /// No description provided for @voidSaleAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Void sale'**
+  String get voidSaleAction;
+
+  /// No description provided for @voidSaleReasonRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason (required)'**
+  String get voidSaleReasonRequired;
+
+  /// No description provided for @saleVoidedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Sale voided.'**
+  String get saleVoidedNotice;
+
+  /// No description provided for @voidedSaleBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'VOIDED'**
+  String get voidedSaleBanner;
 }
 
 class _AppLocalizationsDelegate

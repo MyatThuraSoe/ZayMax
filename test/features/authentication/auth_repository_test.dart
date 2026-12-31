@@ -69,6 +69,56 @@ void main() {
     expect(auditEvent.entityId, employee.id);
   });
 
+  test('five failed passwords persist a lock that an owner can clear',
+      () async {
+    final employee = (await repository.createEmployee(
+      callerUserId: owner.id,
+      organizationId: organizationId,
+      displayName: 'Cashier Lockout',
+      username: 'cashier-lockout',
+      password: 'cashier-password',
+      roleId: cashierRoleId,
+      branchIds: {mainBranchId},
+    ) as Success<AppUser>)
+        .value;
+    final membership = await (database.select(database.memberships)
+          ..where((row) => row.userId.equals(employee.id)))
+        .getSingle();
+
+    for (var attempt = 0; attempt < 5; attempt++) {
+      expect(
+        await repository.authenticate('cashier-lockout', 'wrong-password'),
+        isA<FailureResult<AppUser>>(),
+      );
+    }
+
+    final lockedUser = await (database.select(database.users)
+          ..where((row) => row.id.equals(employee.id)))
+        .getSingle();
+    expect(lockedUser.failedLoginCount, 5);
+    expect(lockedUser.lockedUntil, isNotNull);
+    expect(
+      await repository.authenticate('cashier-lockout', 'cashier-password'),
+      isA<FailureResult<AppUser>>(),
+    );
+
+    expect(
+      await repository.unlockEmployee(
+        callerUserId: owner.id,
+        organizationId: organizationId,
+        membershipId: membership.id,
+      ),
+      isA<Success<void>>(),
+    );
+    expect(
+      await repository.authenticate('cashier-lockout', 'cashier-password'),
+      isA<Success<AppUser>>(),
+    );
+    final auditActions = (await database.select(database.auditEvents).get())
+        .map((row) => row.action);
+    expect(auditActions, contains('USER_UNLOCKED'));
+  });
+
   test(
       'deactivation removes business access and owner can reset employee password',
       () async {

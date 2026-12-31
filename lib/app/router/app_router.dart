@@ -33,7 +33,10 @@ import '../../features/purchases/presentation/pages/supplier_return_page.dart';
 import '../../features/purchases/presentation/pages/suppliers_page.dart';
 import '../../features/reports/presentation/pages/reports_page.dart';
 import '../../features/settings/presentation/pages/app_info_page.dart';
+import '../../features/settings/presentation/pages/audit_log_page.dart';
 import '../../features/settings/presentation/pages/shop_info_page.dart';
+import '../../features/settings/presentation/pages/system_settings_page.dart';
+import '../../features/shifts/presentation/pages/cash_shift_page.dart';
 import '../../features/returns/presentation/pages/sale_return_page.dart';
 import '../../features/sales/presentation/pages/pos_page.dart';
 import '../../features/sales/presentation/pages/sales_history_page.dart';
@@ -134,6 +137,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 !session.can(ZxPermission.editProducts.code)) {
               return '/access-denied';
             }
+          }
+          if (location == '/shift' &&
+              !session.can(ZxPermission.processSales.code) &&
+              !session.can(ZxPermission.manageShifts.code)) {
+            return '/access-denied';
+          }
+          if ((location == '/settings' ||
+                  location.startsWith('/settings/system')) &&
+              !session.can(ZxPermission.manageSettings.code)) {
+            return '/access-denied';
+          }
+          if (location.startsWith('/settings/audit-logs') &&
+              !session.can(ZxPermission.viewAuditLogs.code)) {
+            return '/access-denied';
           }
           if (location.startsWith('/settings/branches') &&
               !session.can(ZxPermission.manageBranches.code)) {
@@ -336,8 +353,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             builder: (_, __) => const ExpensesPage(),
           ),
           GoRoute(
+            path: '/shift',
+            builder: (_, __) => const CashShiftPage(),
+          ),
+          GoRoute(
             path: '/settings',
-            redirect: (_, __) => '/settings/app-info',
+            redirect: (_, __) => '/settings/system',
+          ),
+          GoRoute(
+            path: '/settings/system',
+            builder: (_, __) => const SystemSettingsPage(),
+          ),
+          GoRoute(
+            path: '/settings/audit-logs',
+            builder: (_, __) => const AuditLogPage(),
           ),
           GoRoute(
             path: '/settings/app-info',
