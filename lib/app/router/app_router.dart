@@ -34,6 +34,18 @@ import '../../features/purchases/presentation/pages/supplier_detail_page.dart';
 import '../../features/purchases/presentation/pages/supplier_return_page.dart';
 import '../../features/purchases/presentation/pages/suppliers_page.dart';
 import '../../features/reports/presentation/pages/reports_page.dart';
+import '../../features/reports/presentation/pages/report_cashier_performance_page.dart';
+import '../../features/reports/presentation/pages/report_dead_stock_page.dart';
+import '../../features/reports/presentation/pages/report_customer_ltv_page.dart';
+import '../../features/reports/presentation/pages/report_customer_retention_page.dart';
+import '../../features/reports/presentation/pages/report_sales_timing_heatmap_page.dart';
+import '../../features/reports/presentation/pages/report_employee_shifts_page.dart';
+import '../../features/reports/presentation/pages/report_drawer_sessions_page.dart';
+import '../../features/reports/presentation/pages/report_end_of_day_page.dart';
+import '../../features/reports/presentation/pages/report_payables_aging_page.dart';
+import '../../features/reports/presentation/pages/report_receivables_aging_page.dart';
+import '../../features/reports/presentation/pages/report_category_comparison_page.dart';
+import '../../features/reports/presentation/pages/report_profit_by_supplier_page.dart';
 import '../../features/settings/presentation/pages/app_info_page.dart';
 import '../../features/settings/presentation/pages/audit_log_page.dart';
 import '../../features/settings/presentation/pages/shop_info_page.dart';
@@ -367,6 +379,56 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/reports',
             builder: (_, __) => const ReportsPage(),
+            routes: [
+              GoRoute(
+                path: 'cashier-performance',
+                builder: (_, __) => const CashierPerformanceReportPage(),
+              ),
+              GoRoute(
+                path: 'dead-stock',
+                builder: (_, __) => const DeadStockReportPage(),
+              ),
+              GoRoute(
+                path: 'customer-ltv',
+                builder: (_, __) => const CustomerLtvReportPage(),
+              ),
+              GoRoute(
+                path: 'customer-retention',
+                builder: (_, __) => const CustomerRetentionReportPage(),
+              ),
+              GoRoute(
+                path: 'sales-timing-heatmap',
+                builder: (_, __) => const SalesTimingHeatmapReportPage(),
+              ),
+              GoRoute(
+                path: 'employee-shifts',
+                builder: (_, __) => const EmployeeShiftsReportPage(),
+              ),
+              GoRoute(
+                path: 'drawer-sessions',
+                builder: (_, __) => const DrawerSessionsReportPage(),
+              ),
+              GoRoute(
+                path: 'end-of-day',
+                builder: (_, __) => const EndOfDayReportPage(),
+              ),
+              GoRoute(
+                path: 'payables-aging',
+                builder: (_, __) => const PayablesAgingReportPage(),
+              ),
+              GoRoute(
+                path: 'receivables-aging',
+                builder: (_, __) => const ReceivablesAgingReportPage(),
+              ),
+              GoRoute(
+                path: 'category-comparison',
+                builder: (_, __) => const CategoryComparisonReportPage(),
+              ),
+              GoRoute(
+                path: 'profit-by-supplier',
+                builder: (_, __) => const ProfitBySupplierReportPage(),
+              ),
+            ],
           ),
           GoRoute(
             path: '/accounting',
